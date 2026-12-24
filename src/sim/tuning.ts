@@ -1,5 +1,5 @@
 // Numbers for the chamber sim. Change feel and balance here, not in the logic.
-import type { BattleSling, Loadout } from './types';
+import type { BattleSling, Loadout, Scale } from './types';
 
 /** Centre-to-centre distance at which a flying orb stops. Under 1, so it can squeeze through a one-orb gap. */
 export const TOUCH_DISTANCE = 0.86;
@@ -37,6 +37,9 @@ export const CHARGE_MAX = 60;
 export const WARD_FACTOR = 0.5;
 /** Harm of a pitch flask to each enemy beside it, as a multiple of `Loadout.power`. */
 export const PITCH_POWER = 3;
+
+/** The first area in the first cycle. */
+export const NO_SCALE: Scale = { health: 1, harm: 1, guard: 1, motes: 1 };
 
 export const PLAIN_SLING: BattleSling = { id: 'censer-sling', shot: 'plain', pressWeight: 1 };
 

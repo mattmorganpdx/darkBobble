@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { battle } from '../sim/battle';
 import V1 from './fixtures/save-v1.json';
+import V3 from './fixtures/save-v3.json';
 import { newCharacter } from './character';
-import { enterChamber, newGame, travel } from './run';
-import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, type StorageLike } from './save';
+import { enterChamber, finishChamber, newGame, travel } from './run';
+import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, VISITS_KEY, type StorageLike } from './save';
+import { done } from './test-kit';
+import { callOn } from './wanderers';
 
 function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
   const data = { ...initial };
@@ -48,14 +51,16 @@ describe('saves', () => {
 
   it('are brought up from version 0 with the character and remnant intact', () => {
     const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(VERSION_0) }))!;
-    expect(state).toMatchObject({ ...VERSION_0, version: SAVE_VERSION, seed: 0, attempts: 0, from: null, kindled: ['choir-lantern'] });
+    const { cleared, shortcuts, bossesSlain, ...kept } = VERSION_0;
+    expect(state).toMatchObject({ ...kept, version: SAVE_VERSION, seed: 0, attempts: 0, from: null, progress: done({ kindled: ['choir-lantern'], cleared, shortcuts, slain: bossesSlain }) });
     expect(travel(state, 'font')).not.toBeNull();
   });
 
   // Written by the build before there was gear, one turn into the Listing Nave.
   it('are brought up from version 1 in the middle of a battle, with bare hands, and play on', () => {
     const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V1) }))!;
-    expect(state).toMatchObject({ ...V1, version: SAVE_VERSION });
+    const { kindled, cleared, shortcuts, bossesSlain, ...kept } = V1;
+    expect(state).toMatchObject({ ...kept, version: SAVE_VERSION, progress: done({ kindled, cleared, shortcuts, slain: bossesSlain }) });
     expect(state.character).toEqual({ ...newCharacter('lampwright'), motes: V1.character.motes, lifetimeMotes: V1.character.lifetimeMotes });
     const entered = enterChamber({ ...state, battle: null })!;
     const fresh = battle.start(entered.chamber, entered.loadout, entered.carried, entered.seed);
@@ -68,8 +73,52 @@ describe('saves', () => {
   });
 
   it('from version 2 start counting deaths and turns, and get the hints', () => {
-    const { tally: _, hints: __, ...old } = { ...newGame('lampwright', 1), version: 2 };
-    expect(migrate(old)).toEqual(newGame('lampwright', 1));
+    const { tally: _, hints: __, progress: ___, met: ____, read: _____, ...old } = { ...newGame('lampwright', 1), version: 2, kindled: [], cleared: [], shortcuts: [], bossesSlain: [], opened: [] };
+    expect(migrate(old)).toEqual({ ...newGame('lampwright', 1), progress: done({}) });
+  });
+
+  // Written by the build before there was more than one area: the Chandler dead, the lift open, a remnant in the Font, and
+  // three turns into the Nave again. Osk had been called on twice and Marl once, which was kept beside it.
+  describe('from version 3', () => {
+    const VISITS = { seed: V3.seed, times: { 'Osk the Pew-Opener': 2, 'Marl, Who Mends': 1 } };
+    const stored = (visits: unknown = VISITS) => fakeStorage({ [SAVE_KEY]: JSON.stringify(V3), [VISITS_KEY]: typeof visits === 'string' ? visits : JSON.stringify(visits) });
+    const state = load(stored())!;
+
+    it('keep everything, by area', () => {
+      const { kindled, cleared, shortcuts, bossesSlain, opened, version, battle: fight, ...kept } = V3;
+      expect(version).toBe(3);
+      expect(opened).toEqual(['chapel/almonry/1:chest']);
+      const { progress, met, read, battle: now, version: is, ...rest } = state;
+      expect(rest).toEqual(kept);
+      expect(is).toBe(SAVE_VERSION);
+      expect(progress).toEqual({ chapel: { kindled, cleared, shortcuts, slain: bossesSlain, opened: ['almonry:chest'] } });
+      expect(read).toEqual([]);
+      expect(now).toEqual({ ...fight, scale: { health: 1, harm: 1, guard: 1, motes: 1 } });
+      expect(met).toEqual({ 'Osk the Pew-Opener': { visits: 2, stage: 0, here: 0, given: false }, 'Marl, Who Mends': { visits: 1, stage: 0, here: 0, given: false } });
+      expect(callOn(state, 'Osk the Pew-Opener').visits).toBe(3);
+      expect(migrate(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    });
+
+    it('play on as they would have', () => {
+      const entered = enterChamber({ ...state, battle: null })!;
+      expect(entered.chamber.id).toBe(state.battle!.chamber);
+      const fresh = battle.start(entered.chamber, entered.loadout, entered.carried, entered.seed);
+      expect(Object.keys(state.battle!).sort()).toEqual(Object.keys(fresh).sort());
+      const fight = structuredClone(state.battle!);
+      expect(battle.act(fight, { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
+      // The chest was had before.
+      const chest = { ...state, at: 'almonry', from: 'nave', battle: null };
+      expect(finishChamber(chest, { ...fight, phase: 'won', loot: [{ source: 'chest', roll: 1 }] })!.found).toEqual([]);
+    });
+
+    it.each([['of another Vigil', { ...VISITS, seed: 1 }], ['that make no sense', { seed: V3.seed, times: { Osk: -2, Marl: 'x' } }], ['that cannot be read', '{'], ['that are not there', null]])('forget visits %s', (_, visits) => {
+      expect(load(stored(visits))).toEqual({ ...state, met: {} });
+    });
+  });
+
+  it('may have been in an area this build does not have', () => {
+    const state = { ...newGame('lampwright', 1), progress: { ...done({ kindled: ['door-lantern'] }), ...done({ cleared: ['a-room'] }, 'drained-sea') } };
+    expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(state) }))).toEqual(state);
   });
 
   const good = newGame('lampwright', 1);
@@ -81,6 +130,9 @@ describe('saves', () => {
     ['holding a stat that is not a number', JSON.stringify({ ...good, character: { ...good.character, stats: { vigor: 'x' } } })],
     ['holding gear nobody made', JSON.stringify({ ...good, character: { ...good.character, sling: { id: 'spoon', plus: 0 } } })],
     ['with a tally that is not a count', JSON.stringify({ ...good, tally: { deaths: -1, turns: 0 } })],
+    ['with progress that is not a list', JSON.stringify({ ...good, progress: { chapel: { kindled: 'all' } } })],
+    ['with a chamber cleared that does not exist', JSON.stringify({ ...good, progress: done({ cleared: ['nowhere'] }) })],
+    ['with somebody met who is no one', JSON.stringify({ ...good, met: { ibbot: 3 } })],
     ['at a node that does not exist', JSON.stringify({ ...good, at: 'nowhere' })],
     ['in an area named like an object method', JSON.stringify({ ...good, area: 'toString' })],
   ])('are refused but kept aside when %s', (_, text) => {

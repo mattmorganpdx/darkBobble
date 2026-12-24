@@ -1,9 +1,11 @@
 // Plays one battle: input to the sim, the sim's events to the renderer, and the sound as each is shown.
 import type { AudioApi } from '../audio';
 import { attachInput, type Input } from '../input/input';
-import { Renderer } from '../render/renderer';
+import { marksFor } from '../render/layout';
+import { Renderer, type Place } from '../render/renderer';
 import { battle as sim } from '../sim/battle';
 import { COLS, type BattleEvent, type BattlePhase, type BattleState, type Command } from '../sim/types';
+import type { Mark } from '../world/messages';
 import { PAUSE } from './art';
 import { art, button, el } from './dom';
 import type { Hint } from './hints';
@@ -19,6 +21,8 @@ const AIM_HUM = 0.6;
 const HINT = { least: 2.2, most: 9, between: 0.5 };
 /** Orb diameters between the vigil line and a hint: clear of the chamber's name, which shares the space at first. */
 const HINT_ABOVE_LINE = 1.75;
+/** Seconds a message from the wall is up, unless a shot takes it away. */
+const READING = 6;
 
 export interface ChamberHooks {
   /** A command changed the battle. The screen has yet to show it. */
@@ -28,6 +32,8 @@ export interface ChamberHooks {
   pause(): void;
   /** What to tell the player now, once. */
   hint(battle: BattleState): Hint | null;
+  /** A message on the wall has been read. */
+  read(mark: Mark): void;
 }
 
 export class Chamber implements Screen {
@@ -40,6 +46,8 @@ export class Chamber implements Screen {
   /** The hint on show: how long it has been up, and whether the player has moved on. `null` between hints. */
   private hint: { age: number; done: boolean } | null = null;
   private quiet = 0;
+  private readonly scratched = el('p', { class: 'scratched', role: 'status' });
+  private reading = 0;
   private state: BattleState | null = null;
   private aim: number | null = null;
   private hum = 0;
@@ -60,7 +68,7 @@ export class Chamber implements Screen {
     this.renderer.onEvent = (event) => this.shown(event);
     this.pauseButton = button(art(PAUSE), () => on.pause(), { id: 'pause' });
     this.pauseButton.setAttribute('aria-label', 'Pause');
-    this.el = el('div', { class: 'screen chamber' }, this.caption, this.pauseButton);
+    this.el = el('div', { class: 'screen chamber' }, this.caption, this.scratched, this.pauseButton);
     this.input = attachInput(canvas, this.renderer, {
       aim: (angle) => {
         if (angle !== this.aim) this.hum = AIM_HUM;
@@ -72,6 +80,7 @@ export class Chamber implements Screen {
       },
       swap: () => void this.act({ kind: 'swap' }),
       phial: () => void this.act({ kind: 'phial' }),
+      read: (mark) => this.show(mark),
       press: () => !this.live,
       battle: () => (this.live && !this.renderer.busy ? this.state : null),
       use: (command) => this.act(command),
@@ -87,16 +96,18 @@ export class Chamber implements Screen {
     return this.state?.phase === 'playing' && !this.paused;
   }
 
-  open(state: BattleState, title: string): void {
+  open(state: BattleState, title: string, place: Place = {}): void {
     this.state = state;
     this.audio.setSling(state.loadout.sling.shot);
     this.audio.setRites(state.loadout.rites.map((rite) => rite.cost));
+    this.audio.setFoes(state.enemies.map((enemy) => enemy.def));
     this.paused = false;
     this.pending = null;
     this.aim = null;
     this.dropHint();
+    this.dropMessage();
     this.resize();
-    this.renderer.load(state, title);
+    this.renderer.load(state, title, place);
     // A boss's chamber is laid out differently.
     this.arrange();
     this.el.classList.remove('over');
@@ -140,6 +151,7 @@ export class Chamber implements Screen {
     const events = sim.act(this.state!, command);
     if (events.length === 0) return false;
     if (this.hint) this.hint.done = true;
+    this.dropMessage();
     this.renderer.play(events, this.state!);
     if (this.state!.phase !== 'playing') this.el.classList.add('over');
     this.on.acted(this.state!);
@@ -170,6 +182,28 @@ export class Chamber implements Screen {
     this.caption.style.cssText = `left:${field.x}px;width:${unit * COLS}px;top:${vigilY - unit * HINT_ABOVE_LINE}px`;
   }
 
+  /** Puts up what is scratched on the wall, over the scratches. */
+  private show(mark: Mark): void {
+    if (!this.live) return;
+    this.dropHint();
+    const { layout } = this.renderer;
+    const [rect] = marksFor(layout, [mark]);
+    const { field, unit } = layout;
+    const inset = rect.w + 4;
+    this.scratched.textContent = mark.text;
+    this.scratched.style.cssText = `top:${rect.y + rect.h / 2}px;left:${field.x + (mark.side === 'left' ? inset : unit)}px;width:${unit * (COLS - 1) - inset}px;text-align:${mark.side}`;
+    this.scratched.classList.add('up');
+    this.reading = READING;
+    this.renderer.markRead(mark.id);
+    this.audio.ui('tap');
+    this.on.read(mark);
+  }
+
+  private dropMessage(): void {
+    this.reading = 0;
+    this.scratched.classList.remove('up');
+  }
+
   private teach(dt: number): void {
     const { hint, state } = this;
     if (hint) {
@@ -178,7 +212,8 @@ export class Chamber implements Screen {
       return;
     }
     this.quiet -= dt;
-    if (this.quiet > 0 || !this.live || this.renderer.busy) return;
+    // One thing to read at a time.
+    if (this.quiet > 0 || this.reading > 0 || !this.live || this.renderer.busy) return;
     const next = this.on.hint(state!);
     if (!next) return;
     this.hint = { age: 0, done: false };
@@ -224,6 +259,7 @@ export class Chamber implements Screen {
     const aiming = this.live && !renderer.busy && this.aim !== null;
     renderer.setAim(this.aim, aiming ? sim.trace(state, this.aim!) : null);
     renderer.frame(dt);
+    if (this.reading > 0 && (this.reading -= dt) <= 0) this.dropMessage();
     this.teach(dt);
     this.audio.danger(state.phase === 'playing' ? renderer.danger() : 0);
     this.describe();

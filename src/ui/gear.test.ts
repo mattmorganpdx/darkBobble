@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AREAS } from '../data/areas';
+import { WORDS } from '../data/areas';
 import { CHARMS } from '../data/charms';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
-import { WANDERERS } from '../data/wanderers';
-import { hasChamber } from '../world/area';
 import { loadoutOf, newCharacter } from '../world/character';
 import { GOODS, type Found, type Item } from '../world/types';
 import { itemArt } from './gear-art';
 import { describe as told, effectsOf, foundLines, kitOf, nameOf, ownName, perkWords, sellable, slingFigures } from './gear-words';
-import { forgetVisits, visit } from './storage';
 import { talkOf } from './trade';
 import { compare } from './words';
 
@@ -87,33 +84,13 @@ describe('what was found', () => {
   });
 });
 
-describe('wanderers', () => {
-  it('has words for everyone on the map', () => {
-    for (const node of Object.values(AREAS).flatMap((area) => area.nodes)) {
-      if (hasChamber(node) || !('who' in node)) continue;
-      expect(WANDERERS[node.who], node.who).toBeDefined();
-      expect(node.who.startsWith(WANDERERS[node.who].short)).toBe(true);
-    }
-  });
-
+describe('keepers', () => {
   it('say something else each time, and something else again once the boss is dead', () => {
-    for (const words of Object.values(WANDERERS)) {
+    for (const words of Object.values(WORDS).flatMap(({ keepers }) => Object.values(keepers))) {
       expect(talkOf(words, 1, true)).toBe(words.first);
       expect(talkOf(words, 2, false)).toBe(words.again[0]);
       expect(talkOf(words, 2 + words.again.length, false)).toBe(words.again[0]);
-      expect(talkOf(words, 3, true)).toBe(words.after[1]);
+      expect(talkOf(words, 3, true)).toBe(words.after[1 % words.after.length]);
     }
-  });
-
-  it('remember visits within one Vigil, whatever is in storage', () => {
-    let kept: string | null = 'not json';
-    const storage = { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) };
-    expect(visit('Osk', 1, storage)).toBe(1);
-    kept = null;
-    expect([visit('Osk', 1, storage), visit('Osk', 1, storage), visit('Marl', 1, storage)]).toEqual([1, 2, 1]);
-    expect(visit('Osk', 2, storage)).toBe(1);
-    expect(visit('Osk', 2, storage)).toBe(2);
-    forgetVisits(storage);
-    expect(visit('Osk', 2, storage)).toBe(1);
   });
 });

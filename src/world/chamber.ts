@@ -5,6 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import type { Cell, CellRef, ChamberDef, Humour } from '../sim/types';
 import { cellKey } from '../sim/grid';
 import { rowLength } from '../sim/types';
+import { FEATURE_RULES } from './features';
 import { allCells, floating, fromCentre, makeGrid, mirror, neighbours, shapeCells, type Grid } from './grid';
 import { drawSilhouette, type Silhouette } from './silhouette';
 import type { ChamberParams, Placement } from './types';
@@ -17,12 +18,19 @@ const MIN_PER_HUMOUR = 3;
 
 export function generateChamber(id: string, name: string, params: ChamberParams, seed: number, remnant = 0): ChamberDef {
   const rng = rngOf({ rng: seed });
-  const outline = drawSilhouette(params.rows, params.shapes, params.density, rng);
+  const outline = drawSilhouette(params, rng);
   const board: Board = makeGrid<Cell | null>(params.rows, null);
   const enemies = placeEnemies(board, outline, params, rng);
   placeRelics(board, outline, params, rng);
   placeStone(board, outline, enemies, params.stone, rng);
+  // Each has a generator of its own, so that adding one to a chamber leaves the rest of it as it was.
+  const features = (params.features ?? []).map(({ kind, share }, i) => ({ ...FEATURE_RULES[kind], share, rng: rngOf({ rng: seed ^ Math.imul(i + 1, 0x9e3779b1) }) }));
+  // Half the clot at least is orbs, and enough of them for three matches of each humour.
+  const orbs = allCells(board.length).filter((c) => outline.filled[c.row][c.col] && !board[c.row][c.col]).length;
+  const most = Math.max(0, Math.floor(orbs - Math.max(orbs / 2, params.humours.length * MIN_PER_HUMOUR * 3)));
+  for (const { stone, share, rng: own } of features) stone?.({ board, share, rng: own, suits: (c) => suitsStone(board, outline, enemies, c), most });
   paint(board, outline, params, rng);
+  for (const { mark, share, rng: own } of features) mark?.({ board, share, rng: own });
   // Its own generator, so the rest of the chamber is the same with or without it.
   if (remnant > 0) placeRemnant(board, outline, enemies, remnant, rngOf({ rng: seed ^ 0x5eed }));
   return { id, name, goal: params.goal, rows: board, enemies, humours: [...params.humours], missLimit: params.missLimit };
@@ -93,12 +101,11 @@ function findSites(board: Board, { filled, necks }: Silhouette, { depth, place }
 }
 
 /** Stone never touches the ceiling or a rooted enemy: nothing could cut it loose. */
-function placeStone(board: Board, { filled, necks }: Silhouette, enemies: ChamberDef['enemies'], share: number, rng: Rng): void {
-  const suits = (c: CellRef): boolean =>
-    filled[c.row][c.col] &&
-    !necks[c.row][c.col] &&
-    !board[c.row][c.col] &&
-    !touchesRooted(board, c, enemies);
+const suitsStone = (board: Board, { filled, necks }: Silhouette, enemies: ChamberDef['enemies'], c: CellRef): boolean =>
+  c.row > 0 && filled[c.row][c.col] && !necks[c.row][c.col] && !board[c.row][c.col] && !touchesRooted(board, c, enemies);
+
+function placeStone(board: Board, outline: Silhouette, enemies: ChamberDef['enemies'], share: number, rng: Rng): void {
+  const suits = (c: CellRef): boolean => suitsStone(board, outline, enemies, c);
   for (const c of allCells(board.length)) {
     const m = mirror(c);
     if (c.row === 0 || c.col > m.col || !suits(c) || !suits(m)) continue;
@@ -167,7 +174,9 @@ function paint(board: Board, { filled, necks }: Silhouette, params: ChamberParam
       const c = rng.pick(spare);
       set(c, short);
       const m = mirror(c);
-      if (board[m.row][m.col]?.kind === 'orb') set(m, short);
+      const facing = board[m.row][m.col];
+      // Not one that can no longer be spared.
+      if (facing?.kind === 'orb' && counts.get(facing.humour)! > MIN_PER_HUMOUR) set(m, short);
     }
   }
 }
@@ -188,12 +197,15 @@ function grow(start: CellRef, size: number, rows: number, rng: Rng, allowed: (c:
 function placeRemnant(board: Board, { necks }: Silhouette, enemies: ChamberDef['enemies'], motes: number, rng: Rng): void {
   const counts = countHumours(board);
   const middle = (board.length - 1) / 2;
-  const sites = allCells(board.length).flatMap((c) => {
-    const cell = board[c.row][c.col];
-    if (c.row === 0 || necks[c.row][c.col] || cell?.kind !== 'orb' || counts[cell.humour]! <= MIN_PER_HUMOUR) return [];
-    if (touchesRooted(board, c, enemies)) return [];
-    return [{ c, off: Math.max(0, Math.abs(c.row - middle) - board.length / 6) }];
-  });
+  const sitesWhere = (suits: (c: CellRef, humour: Humour) => boolean) =>
+    allCells(board.length).flatMap((c) => {
+      const cell = board[c.row][c.col];
+      if (c.row === 0 || cell?.kind !== 'orb' || !suits(c, cell.humour) || touchesRooted(board, c, enemies)) return [];
+      return [{ c, off: Math.max(0, Math.abs(c.row - middle) - board.length / 6) }];
+    });
+  const good = sitesWhere((c, humour) => !necks[c.row][c.col] && counts[humour]! > MIN_PER_HUMOUR);
+  // In a very small clot, anywhere it can fall from.
+  const sites = good.length > 0 ? good : sitesWhere(() => true);
   const nearest = Math.min(...sites.map((s) => s.off));
   const { c } = rng.pick(sites.filter((s) => s.off === nearest));
   board[c.row][c.col] = { kind: 'relic', relic: 'remnant', value: motes };
@@ -242,6 +254,7 @@ export function chamberProblems(def: ChamberDef): string[] {
       if (cell?.kind !== 'enemy' || cell.id !== id) problems.push(`enemy ${id} (${kind}) is missing from ${c.row},${c.col}`);
     }
     if (enemy.weakness && !humours.includes(enemy.weakness)) problems.push(`${kind} is weak to ${enemy.weakness}, which is not here`);
+    if (enemy.shield && !humours.includes(enemy.shield)) problems.push(`only ${enemy.shield} breaks the shield of ${kind}, and it is not here`);
   });
   const found = cells.filter((c) => at(c)?.kind === 'enemy').length;
   if (found !== expected) problems.push(`${found} enemy cells, expected ${expected}`);

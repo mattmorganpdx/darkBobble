@@ -1,83 +1,13 @@
-// The still parts of the scene, painted once per screen size: the shaft, its arch, the altar and the sling's stand.
-import { rngOf } from '../core/rng';
-import { COLS } from '../sim/types';
-import { diamond, linear, radial, TAU, type Ctx } from './canvas';
-import { WALL, type Layout } from './layout';
-import { alpha, INK } from './palette';
+// The Chapel behind the field: a drowned window a long way back, an altar for the sling, candles, and a carved ceiling. And
+// the Chapel on the map: the building in section, and the water it went down into.
+import { rngOf } from '../../../core/rng';
+import { COLS } from '../../../sim/types';
+import { archPath, masonry, type Candle, type Room, type Scene } from '../../backdrop-kit';
+import { diamond, linear, radial, TAU, type Ctx } from '../../canvas';
+import { alpha, INK } from '../../palette';
+import type { Chart } from '../theme';
 
-export interface Candle {
-  x: number;
-  y: number;
-  size: number;
-}
-
-export interface Backdrop {
-  image: HTMLCanvasElement;
-  /** The carved ceiling. Its bottom edge is row 0's top. */
-  ceiling: HTMLCanvasElement;
-  ceilingHeight: number;
-  fog: HTMLCanvasElement;
-  /** Wicks, for the renderer to put flames on. */
-  candles: Candle[];
-}
-
-function surface(width: number, height: number, dpr: number): [HTMLCanvasElement, Ctx] {
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(width * dpr);
-  canvas.height = Math.ceil(height * dpr);
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(dpr, dpr);
-  return [canvas, ctx];
-}
-
-function masonry(ctx: Ctx, x: number, y: number, w: number, h: number, course: number, tint: [number, number, number], seed: number): void {
-  const rng = rngOf({ rng: seed });
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  for (let row = 0; row * course < h; row++) {
-    let at = x - rng.float() * course * 2;
-    while (at < x + w) {
-      const wide = course * (1.3 + rng.float() * 1.4);
-      const top = y + row * course;
-      const k = 0.65 + rng.float() * 0.6;
-      const [r, g, b] = tint.map((c) => Math.round(c * k));
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(at + 1, top + 1, wide - 2, course - 2);
-      ctx.fillStyle = 'rgba(255,240,215,0.045)';
-      ctx.fillRect(at + 1, top + 1, wide - 2, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(at + 1, top + course - 3, wide - 2, 2);
-      for (let i = 0; i < 5; i++) {
-        ctx.fillStyle = rng.chance(0.5) ? 'rgba(0,0,0,0.16)' : 'rgba(255,240,215,0.025)';
-        ctx.fillRect(at + rng.float() * wide, top + rng.float() * course, 2 + rng.float() * wide * 0.3, 1 + rng.float() * 2);
-      }
-      if (rng.chance(0.12)) {
-        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        let cx = at + wide * rng.float();
-        ctx.moveTo(cx, top);
-        for (let j = 1; j <= 4; j++) ctx.lineTo((cx += (rng.float() - 0.5) * 9), top + (course * j) / 4);
-        ctx.stroke();
-      }
-      at += wide;
-    }
-  }
-  ctx.restore();
-}
-
-/** A pointed arch standing on `base`, `half` wide either side of `x`, springing at `spring`. */
-function archPath(ctx: Ctx, x: number, base: number, spring: number, half: number): void {
-  ctx.moveTo(x - half, base);
-  ctx.lineTo(x - half, spring);
-  ctx.quadraticCurveTo(x - half, spring - half * 1.05, x, spring - half * 1.65);
-  ctx.quadraticCurveTo(x + half, spring - half * 1.05, x + half, spring);
-  ctx.lineTo(x + half, base);
-}
-
-function paintShaft(ctx: Ctx, l: Layout, left: number, right: number, ledge: number): void {
+function wall({ ctx, l, left, right, ledge }: Room): void {
   const u = l.unit;
   const mid = (left + right) / 2;
   masonry(ctx, left, 0, right - left, ledge, u * 0.74, [31, 29, 35], 11);
@@ -175,9 +105,8 @@ function paintShaft(ctx: Ctx, l: Layout, left: number, right: number, ledge: num
   }
 }
 
-function paintAltar(ctx: Ctx, l: Layout, left: number, right: number, ledge: number): void {
+function altar({ ctx, l, left, right, ledge }: Room): void {
   const u = l.unit;
-  const mid = l.sling.x;
   masonry(ctx, left, ledge, right - left, l.height - ledge, u * 0.9, [30, 26, 27], 5);
   ctx.fillStyle = linear(ctx, 0, ledge, 0, l.height, [
     [0, 'rgba(0,0,0,0.1)'],
@@ -209,27 +138,9 @@ function paintAltar(ctx: Ctx, l: Layout, left: number, right: number, ledge: num
   ]);
   ctx.fillStyle = gilt;
   ctx.fillRect(left, ledge + u * 0.2, right - left, 1.5);
-
-  // The stand the sling turns on.
-  ctx.beginPath();
-  ctx.moveTo(mid - u * 0.3, l.sling.y + u * 0.5);
-  ctx.quadraticCurveTo(mid - u * 0.26, ledge - u * 0.3, mid - u * 0.85, ledge - u * 0.12);
-  ctx.lineTo(mid + u * 0.85, ledge - u * 0.12);
-  ctx.quadraticCurveTo(mid + u * 0.26, ledge - u * 0.3, mid + u * 0.3, l.sling.y + u * 0.5);
-  ctx.closePath();
-  ctx.fillStyle = linear(ctx, mid - u * 0.8, 0, mid + u * 0.8, 0, [
-    [0, '#20170b'],
-    [0.38, '#8f6d38'],
-    [0.5, '#4c381a'],
-    [1, '#140e07'],
-  ]);
-  ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = '#0a0705';
-  ctx.stroke();
 }
 
-function paintCandles(ctx: Ctx, l: Layout, left: number, right: number, ledge: number): Candle[] {
+function lights({ ctx, l, left, right, ledge }: Room): Candle[] {
   const u = l.unit;
   const foot = ledge - u * 0.1;
   const spots = [
@@ -268,11 +179,7 @@ function paintCandles(ctx: Ctx, l: Layout, left: number, right: number, ledge: n
   });
 }
 
-function paintCeiling(l: Layout, left: number, right: number, dpr: number): [HTMLCanvasElement, number] {
-  const u = l.unit;
-  const height = u * 7;
-  const [canvas, ctx] = surface(l.width, height, dpr);
-  const w = right - left;
+function ceiling(ctx: Ctx, u: number, left: number, w: number, height: number): void {
   masonry(ctx, left, 0, w, height, u * 0.8, [46, 42, 47], 31);
   ctx.fillStyle = linear(ctx, 0, 0, 0, height, [
     [0, 'rgba(0,0,0,0.9)'],
@@ -296,57 +203,54 @@ function paintCeiling(l: Layout, left: number, right: number, dpr: number): [HTM
     ctx.fillStyle = alpha(INK.gold, 0.8);
     ctx.fill();
   }
-  return [canvas, height];
 }
 
-function paintFog(): HTMLCanvasElement {
-  const rng = rngOf({ rng: 77 });
-  const [canvas, ctx] = surface(512, 256, 1);
-  for (let i = 0; i < 46; i++) {
-    const r = 30 + rng.float() * 60;
-    const x = rng.float() * 512;
-    const y = r + rng.float() * (256 - 2 * r);
-    // Drawn three times so the texture wraps sideways.
-    for (const dx of [-512, 0, 512]) {
-      ctx.fillStyle = radial(ctx, x + dx, y, r, [
-        [0, 'rgba(150,165,185,0.09)'],
-        [1, 'rgba(150,165,185,0)'],
-      ]);
-      ctx.fillRect(x + dx - r, y - r, 2 * r, 2 * r);
-    }
-  }
-  return canvas;
-}
+export const scene: Scene = { wall, altar, lights, ceiling };
 
-export function paintBackdrop(l: Layout, dpr: number): Backdrop {
-  const [image, ctx] = surface(l.width, l.height, dpr);
-  const left = l.field.x - WALL;
-  const right = l.field.x + COLS * l.unit + WALL;
-  const ledge = l.sling.y + l.unit * 1.12;
-  ctx.fillStyle = INK.night;
-  ctx.fillRect(0, 0, l.width, l.height);
-
-  paintShaft(ctx, l, left, right, ledge);
-  ctx.fillStyle = linear(ctx, 0, 0, 0, ledge, [
-    [0, 'rgba(5,4,7,0.86)'],
-    [0.45, 'rgba(5,4,7,0.42)'],
-    [1, 'rgba(5,4,7,0.12)'],
-  ]);
-  ctx.fillRect(left, 0, right - left, ledge);
-  paintAltar(ctx, l, left, right, ledge);
-  const candles = paintCandles(ctx, l, left, right, ledge);
-
-  // On a wide screen the shaft is a column in the dark.
-  if (left > 1) {
-    for (const [edge, dir] of [[left, -1], [right, 1]] as const) {
-      ctx.fillStyle = linear(ctx, edge, 0, edge + dir * 60, 0, [
-        [0, '#1a171b'],
-        [0.06, '#0a090b'],
-        [1, '#060507'],
-      ]);
-      ctx.fillRect(dir < 0 ? 0 : edge, 0, dir < 0 ? edge : l.width - edge, l.height);
-    }
-  }
-  const [ceiling, ceilingHeight] = paintCeiling(l, left, right, dpr);
-  return { image, ceiling, ceilingHeight, fog: paintFog(), candles };
+/** The rock, the drowned chapel cut through the middle, and the light under the last door. */
+export function ground({ w, h, door, isSealed, rng }: Chart): string {
+  const jitter = (by: number): number => (rng.float() - 0.5) * by;
+  // The building, in section: a pointed roof, storeys on pillars, and the water it went down into.
+  const left = w * 0.045;
+  const right = w - left;
+  const storeys = [0.2, 0.4, 0.6, 0.8].map((k) => k * h);
+  const arch = (x: number, top: number, base: number, half: number): string =>
+    `M${x - half} ${base} V${top + half * 1.3} Q${x - half} ${top + half * 0.35} ${x} ${top} Q${x + half} ${top + half * 0.35} ${x + half} ${top + half * 1.3} V${base}`;
+  const bays = storeys
+    .map((y, i) => {
+      const n = i % 2 === 0 ? 4 : 3;
+      const bay = (right - left) / n;
+      return Array.from({ length: n }, (_, k) => arch(left + bay * (k + 0.5), y + 8, y + h * 0.2, bay * 0.4)).join(' ');
+    })
+    .join(' ');
+  const cracks = Array.from({ length: 9 }, () => {
+    let x = rng.float() * w;
+    let y = rng.float() * h;
+    let d = `M${x.toFixed(0)} ${y.toFixed(0)}`;
+    for (let i = 0; i < 5; i++) d += ` L${(x += jitter(34)).toFixed(0)} ${(y += rng.float() * 22).toFixed(0)}`;
+    return d;
+  }).join(' ');
+  const water = h * 0.445;
+  const ripple = (y: number, by: number): string => {
+    let d = `M0 ${y.toFixed(1)}`;
+    for (let x = 0; x < w; x += 28) d += ` q7 ${-by} 14 0 t14 0`;
+    return d;
+  };
+  const glow = isSealed ? 0.5 : 0.08;
+  return `
+<g fill="none">
+  <defs>
+    <linearGradient id="chapel-deep" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#211d22"/><stop offset=".42" stop-color="#18171e"/><stop offset=".46" stop-color="#101a24"/><stop offset="1" stop-color="#07080c"/></linearGradient>
+    <linearGradient id="chapel-sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5f93b0" stop-opacity=".26"/><stop offset="1" stop-color="#1c3446" stop-opacity="0"/></linearGradient>
+    <radialGradient id="chapel-maw" gradientUnits="userSpaceOnUse" cx="${door.x}" cy="${door.y}" r="${w * 0.46}"><stop offset="0" stop-color="#b3301a" stop-opacity="${glow}"/><stop offset=".5" stop-color="#5c1410" stop-opacity="${glow * 0.5}"/><stop offset="1" stop-color="#5c1410" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${w}" height="${h}" fill="url(#chapel-deep)"/>
+  <path stroke="#8a744a" stroke-opacity=".17" fill="#050407" fill-opacity=".3" d="${bays}"/>
+  <path stroke="#8a744a" stroke-opacity=".32" stroke-width="1.3" d="M${left} ${h} V${h * 0.17} L${w / 2} ${-h * 0.03} L${right} ${h * 0.17} V${h} ${storeys.map((y) => `M${left} ${y} H${right} M${left} ${y + 5} H${right}`).join(' ')}"/>
+  <path stroke="#000" stroke-opacity=".45" d="${cracks}"/>
+  <rect y="${water}" width="${w}" height="${h * 0.34}" fill="url(#chapel-sheen)"/>
+  <path stroke="#8fc3da" stroke-opacity=".42" d="${ripple(water, 4)}"/>
+  <path stroke="#8fc3da" stroke-opacity=".16" d="${ripple(water + 9, 3)} ${ripple(water + 22, 2)}"/>
+  <rect width="${w}" height="${h}" fill="url(#chapel-maw)"/>
+</g>`;
 }

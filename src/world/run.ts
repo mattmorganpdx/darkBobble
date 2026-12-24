@@ -7,6 +7,7 @@ import { ITEM_KINDS, type BattleState } from '../sim/types';
 import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
 import { takeLoot } from './loot';
+import { isCleared, progressIn, withProgress } from './progress';
 import { SAVE_VERSION } from './save';
 import type { Character, Died, Entered, Finished, GameState, OriginId, Raised, Rested, Retreated, Stat, Travelled } from './types';
 
@@ -23,15 +24,13 @@ export function newGame(origin: OriginId, seed: number): GameState {
     at: area.start,
     from: null,
     lastLantern: area.start,
-    kindled: [],
-    cleared: [],
-    shortcuts: [],
-    bossesSlain: [],
+    progress: {},
     carried: { health: loadoutOf(character).maxHealth, phials: character.phialsMax, curse: 0 },
     remnant: null,
-    opened: [],
     lockedChests: [],
     sold: {},
+    met: {},
+    read: [],
     tally: { deaths: 0, turns: 0 },
     hints: { on: true, seen: [] },
     battle: null,
@@ -39,13 +38,13 @@ export function newGame(origin: OriginId, seed: number): GameState {
 }
 
 function isPassable(state: GameState, id: string): boolean {
-  return !hasChamber(nodeOf(AREAS[state.area], id)) || state.cleared.includes(id);
+  return !hasChamber(nodeOf(AREAS[state.area], id)) || isCleared(state, { id });
 }
 
 /** From anywhere with no chamber to clear, anywhere joined to it. From a chamber not yet cleared, only back. */
 export function canTravel(state: GameState, node: string): boolean {
   if (state.battle) return false;
-  const joined = openEdges(AREAS[state.area], state.shortcuts).some(
+  const joined = openEdges(AREAS[state.area], progressIn(state).shortcuts).some(
     ([a, b]) => (a === state.at && b === node) || (b === state.at && a === node),
   );
   return joined && (isPassable(state, state.at) || node === state.from);
@@ -90,7 +89,8 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   const reclaimed = remnantHere(state);
   const freed = battle.player.motes - (hasCollected(state, battle) ? reclaimed : 0);
   const motes = freed + reclaimed;
-  const opened = area.shortcuts.find((s) => s.lever === node.id && !state.shortcuts.includes(s.id)) ?? null;
+  const { cleared, shortcuts, slain: dead } = progressIn(state);
+  const opened = area.shortcuts.find((s) => s.lever === node.id && !shortcuts.includes(s.id)) ?? null;
   const slain = node.kind === 'boss' ? node.boss : null;
   const taken = takeLoot(state, node, battle);
   const character = addLifetime(withItems(taken.character, battle), freed);
@@ -98,12 +98,14 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
     state: {
       ...state,
       character: { ...character, motes: character.motes + motes },
-      cleared: [...state.cleared, node.id],
-      shortcuts: opened ? [...state.shortcuts, opened.id] : state.shortcuts,
-      bossesSlain: slain ? [...state.bossesSlain, slain] : state.bossesSlain,
+      progress: withProgress(state, {
+        cleared: [...cleared, node.id],
+        shortcuts: opened ? [...shortcuts, opened.id] : shortcuts,
+        slain: slain ? [...dead, slain] : dead,
+        opened: taken.opened,
+      }),
       carried: carriedFrom(battle),
       remnant: reclaimed ? null : state.remnant,
-      opened: taken.opened,
       lockedChests: taken.lockedChests,
       tally: tallied(state, battle),
       battle: null,
@@ -179,20 +181,21 @@ export function rest(state: GameState): Rested | null {
   return restAt(state, state.at);
 }
 
-function restAt(state: GameState, lantern: string): Rested {
+/** Only this area's chambers fill again. */
+export function restAt(state: GameState, lantern: string): Rested {
   const area = AREAS[state.area];
   const { maxHealth } = loadoutOf(state.character);
   const { phialsMax } = state.character;
   const isBoss = (id: string): boolean => nodeOf(area, id).kind === 'boss';
-  const kindled = !state.kindled.includes(lantern);
+  const { kindled: lit, cleared } = progressIn(state);
+  const kindled = !lit.includes(lantern);
   return {
     state: {
       ...state,
       at: lantern,
       from: null,
       lastLantern: lantern,
-      kindled: kindled ? [...state.kindled, lantern] : state.kindled,
-      cleared: state.cleared.filter(isBoss),
+      progress: withProgress(state, { kindled: kindled ? [...lit, lantern] : lit, cleared: cleared.filter(isBoss) }),
       carried: { health: maxHealth, phials: phialsMax, curse: 0 },
     },
     lantern,
@@ -200,7 +203,7 @@ function restAt(state: GameState, lantern: string): Rested {
     healed: maxHealth - state.carried.health,
     phials: phialsMax - state.carried.phials,
     curseLifted: state.carried.curse,
-    reset: state.cleared.filter((id) => !isBoss(id)),
+    reset: cleared.filter((id) => !isBoss(id)),
   };
 }
 

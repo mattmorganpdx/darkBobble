@@ -1,0 +1,8 @@
+// Every trait, by its id. One line for each, under the area that brought it, so that areas can be added side by side.
+// 1. The Sunken Chapel
+export { shed } from './shed';
+// 2. The Tallow Catacombs
+// 3. The Drowned Archive
+// 4. The Moth Gardens
+// 5. The Foundry of Bells
+// 6. The Lightless Throne

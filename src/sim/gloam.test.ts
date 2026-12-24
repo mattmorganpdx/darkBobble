@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { rngOf } from '../core/rng';
-import { CHAPEL } from '../data/areas/chapel';
 import { ENEMIES } from '../data/enemies';
-import { chamberFor, hasChamber } from '../world/area';
+import { chambersOf, EVERY_AREA } from '../testing/areas';
+import { chamberFor } from '../world/area';
 import { loadoutOf, newCharacter } from '../world/character';
+import type { AreaDef } from '../world/types';
 import { battle } from './battle';
 import { cellAt, distance, floating, lowestRow, neighbours, type Rows } from './grid';
 import { begin, eventOf, foe, kinds, orb, rowsOf, shoot } from './test-kit';
@@ -414,8 +415,8 @@ describe('the Chandler', () => {
   });
 
   it('is what the Chapel needs: rooted, seven cells, weak to Tide, three phases', () => {
-    const { rooted, shape, weakness, phases, boss, onStagger } = ENEMIES.chandler;
-    expect({ rooted, cells: shape.length + 1, weakness, phases: phases!.length + 1, boss, onStagger }).toEqual({ rooted: true, cells: 7, weakness: 'tide', phases: 3, boss: true, onStagger: 'shed' });
+    const { rooted, shape, weakness, phases, boss, traits } = ENEMIES.chandler;
+    expect({ rooted, cells: shape.length + 1, weakness, phases: phases!.length + 1, boss, traits }).toEqual({ rooted: true, cells: 7, weakness: 'tide', phases: 3, boss: true, traits: ['shed'] });
   });
 
   it('and every enemy in the data can be played', () => {
@@ -434,11 +435,11 @@ describe('the Chandler', () => {
   });
 });
 
-describe('properties, in every chamber of the Chapel', { timeout: 120_000 }, () => {
-  const nodes = CHAPEL.nodes.filter(hasChamber).map((n) => n.id);
+describe('properties, in every chamber of every area', { timeout: 240_000 }, () => {
+  const chambers = chambersOf(EVERY_AREA);
   const loadout = loadoutOf(newCharacter('lampwright'));
-  const play = (node: string, seed: number, each: (state: BattleState, events: BattleEvent[]) => void = () => {}) => {
-    const state = battle.start(chamberFor(CHAPEL, node, 1 + (seed % 5)), loadout, { health: loadout.maxHealth, phials: 4, curse: 0 }, seed);
+  const play = (area: AreaDef, node: string, seed: number, each: (state: BattleState, events: BattleEvent[]) => void = () => {}) => {
+    const state = battle.start(chamberFor(area, node, 1 + (seed % 5)), loadout, { health: loadout.maxHealth, phials: 4, curse: 0 }, seed);
     const rng = rngOf({ rng: seed * 31 });
     const log: BattleEvent[] = [];
     while (state.phase === 'playing') {
@@ -451,13 +452,13 @@ describe('properties, in every chamber of the Chapel', { timeout: 120_000 }, () 
     return { state, log };
   };
 
-  it.each(nodes)('%s: the same seed and commands give the same battle', (node) => {
-    for (let seed = 1; seed <= 5; seed++) expect(play(node, seed)).toEqual(play(node, seed));
+  it.each(chambers)('%s: the same seed and commands give the same battle', (_, area, node) => {
+    for (let seed = 1; seed <= 5; seed++) expect(play(area, node, seed)).toEqual(play(area, node, seed));
   });
 
-  it.each(nodes)('%s: nothing a random player does breaks the board', (node) => {
+  it.each(chambers)('%s: nothing a random player does breaks the board', (_, area, node) => {
     for (let seed = 1; seed <= 40; seed++) {
-      play(node, seed, (state, events) => {
+      play(area, node, seed, (state, events) => {
         expect(state.turn).toBeLessThan(1000);
         expect(events.at(-1)?.kind).toBe(state.phase === 'playing' ? 'queue' : 'end');
         expect(JSON.parse(JSON.stringify(state))).toStrictEqual(state);

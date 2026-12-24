@@ -1,7 +1,8 @@
 // Enemy records: making them from data, and reading what they are and what they mean to do.
 import { ENEMIES } from '../data/enemies';
-import { shapeCells } from './grid';
-import type { BattleEvent, BattleState, CellRef, Enemy, EnemyAction, EnemyDef } from './types';
+import { distance, shapeCells } from './grid';
+import { NO_SCALE } from './tuning';
+import type { BattleEvent, BattleState, CellRef, Enemy, EnemyAction, EnemyDef, Scale } from './types';
 
 export function defOf({ def }: Pick<Enemy, 'def'>): EnemyDef {
   const found = ENEMIES[def];
@@ -10,6 +11,8 @@ export function defOf({ def }: Pick<Enemy, 'def'>): EnemyDef {
 }
 
 export const isRooted = (enemy: Enemy): boolean => defOf(enemy).rooted;
+/** Whether it has drawn in where nothing reaches it. Of anything with a def and a countdown, so that the renderer can ask too. */
+export const isHidden = ({ def, countdown }: Pick<Enemy, 'def' | 'countdown'>): boolean => countdown > (ENEMIES[def]?.hides ?? Infinity);
 export const living = (state: BattleState): Enemy[] => state.enemies.filter((e) => e.health > 0);
 
 function patternOf(enemy: Enemy): EnemyAction[] {
@@ -17,19 +20,44 @@ function patternOf(enemy: Enemy): EnemyAction[] {
   return enemy.phase === 0 ? pattern : phases[enemy.phase - 1].pattern;
 }
 
+/** Only what hurts and what heals counts for more further down. A row is a row. */
+function scaled(action: EnemyAction, { harm, health }: Scale): EnemyAction {
+  const factor = action.kind === 'strike' ? harm : action.kind === 'mend' ? health : 1;
+  return { ...action, amount: Math.round(action.amount * factor) };
+}
+
 /** Makes up its mind: the action at `step` of its pattern, and the wait before it. */
-export function choose(enemy: Enemy, step: number): void {
+export function choose({ scale }: Pick<BattleState, 'scale'>, enemy: Enemy, step: number): void {
   const pattern = patternOf(enemy);
   enemy.step = step % pattern.length;
-  enemy.intent = { ...pattern[enemy.step] };
+  enemy.intent = scaled(pattern[enemy.step], scale);
   enemy.countdown = enemy.intent.windup;
 }
 
-export function newEnemy(id: number, def: string, at: CellRef): Enemy {
-  const { health, shape, pattern } = defOf({ def });
-  const enemy: Enemy = { id, def, cells: shapeCells(at, shape), health, maxHealth: health, step: 0, phase: 0, countdown: 0, intent: pattern[0], staggered: false };
-  choose(enemy, 0);
+/** The health it starts with. */
+export const healthOf = (def: string, scale: Scale = NO_SCALE): number => Math.round((ENEMIES[def]?.health ?? 1) * scale.health);
+
+export function newEnemy(id: number, def: string, at: CellRef, scale: Scale = NO_SCALE): Enemy {
+  const { shape, pattern, shield } = defOf({ def });
+  const health = healthOf(def, scale);
+  const enemy: Enemy = { id, def, cells: shapeCells(at, shape), health, maxHealth: health, step: 0, phase: 0, countdown: 0, intent: pattern[0], staggered: false, ...(shield && { shielded: true as const }) };
+  choose({ scale }, enemy, 0);
   return enemy;
+}
+
+/** Orb diameters from the nearest cell of one to the nearest of the other. */
+const apart = (a: Enemy, b: Enemy): number => Math.min(...a.cells.flatMap((p) => b.cells.map((q) => distance(p, q))));
+
+/** What the auras of the others come to for this one. */
+export function auraOn(state: BattleState, enemy: Enemy): { harm: number; armour: number } {
+  let [harm, armour] = [1, 0];
+  for (const other of living(state)) {
+    const { aura } = defOf(other);
+    if (!aura || other === enemy || apart(other, enemy) > aura.reach) continue;
+    harm *= aura.harm ?? 1;
+    armour += aura.armour ?? 0;
+  }
+  return { harm, armour };
 }
 
 export const intentOf = (enemy: Enemy): BattleEvent => ({ kind: 'intent', enemy: enemy.id, intent: { ...enemy.intent }, countdown: enemy.countdown });

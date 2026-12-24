@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { rngOf } from '../core/rng';
-import { CHAPEL } from '../data/areas/chapel';
 import { ENEMIES } from '../data/enemies';
 import { battle } from '../sim/battle';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
 import type { BattleEvent, BattleState, Enemy } from '../sim/types';
-import { chamberFor, hasChamber } from '../world/area';
+import { chambersOf, EVERY_AREA } from '../testing/areas';
+import { chamberFor, hasChamber, nodeOf } from '../world/area';
 import { Foes } from './foes';
 
 const strike = { kind: 'strike', amount: 8, windup: 3 } as const;
@@ -64,6 +64,22 @@ describe('Foes', () => {
     expect([foes.get(0)!.health, foes.get(1)!.health]).toEqual([5, 20]);
   });
 
+  it('knows how much health a summoned one has, however far down', () => {
+    const foes = new Foes();
+    foes.load({ enemies: [enemy()], scale: { health: 3, harm: 1, guard: 1, motes: 1 } } as unknown as BattleState);
+    const cells = [{ at: { row: 3, col: 3 }, cell: { kind: 'enemy', id: 7 } as const }];
+    expect(foes.summon({ kind: 'act', enemy: 0, action: { kind: 'summon', amount: 1, windup: 3, summons: 'spill' }, cells }, 1)[0].maxHealth).toBe(3 * ENEMIES.spill.health);
+  });
+
+  it('passes the wide bar from one boss to the next as they die', () => {
+    const foes = withFoes(enemy({ def: 'chandler' }), enemy({ id: 1, def: 'chandler' }));
+    expect(foes.boss?.id).toBe(0);
+    foes.remove(0);
+    expect(foes.boss?.id).toBe(1);
+    foes.remove(1);
+    expect(foes.boss?.id).toBe(1);
+  });
+
   it('gives the wide bar to the boss', () => {
     expect(withFoes(enemy({ maxHealth: 9999 }), enemy({ id: 1, def: 'chandler' })).boss?.id).toBe(1);
     expect(withFoes(enemy()).boss).toBeNull();
@@ -78,6 +94,8 @@ function show(foes: Foes, events: BattleEvent[], now: number): void {
     else if (e.kind === 'phase') foes.enterPhase(e, now);
     else if (e.kind === 'intent') foes.intend(e);
     else if (e.kind === 'slain') foes.remove(e.enemy);
+    else if (e.kind === 'shield') foes.shield(e);
+    else if (e.kind === 'move') foes.move(e, now);
     else if (e.kind === 'act') {
       foes.act(e.enemy, now);
       foes.summon(e, now);
@@ -86,16 +104,19 @@ function show(foes: Foes, events: BattleEvent[], now: number): void {
   }
 }
 
-describe('Foes in the Chapel', { timeout: 120_000 }, () => {
-  const shown = (e: Pick<Enemy, 'id' | 'health' | 'countdown' | 'phase' | 'staggered' | 'cells'>) => ({ id: e.id, health: e.health, countdown: e.countdown, phase: e.phase, staggered: e.staggered, cells: e.cells });
-  const nodes = CHAPEL.nodes.filter((n) => hasChamber(n) && n.chamber.enemies.length > 0).map((n) => n.id);
+describe('Foes in every area', { timeout: 240_000 }, () => {
+  const shown = (e: Pick<Enemy, 'id' | 'health' | 'countdown' | 'phase' | 'staggered' | 'cells'> & { shielded?: boolean }) => ({ shielded: e.shielded === true, id: e.id, health: e.health, countdown: e.countdown, phase: e.phase, staggered: e.staggered, cells: e.cells });
+  const chambers = chambersOf(EVERY_AREA).filter(([, area, id]) => {
+    const node = nodeOf(area, id);
+    return hasChamber(node) && node.chamber.enemies.length > 0;
+  });
   const seen = new Set<string>();
 
-  it.each(nodes)('keeps up with the sim in %s from its events alone', (node) => {
+  it.each(chambers)('keeps up with the sim in %s from its events alone', (_, area, node) => {
     // Enough health to last through every phase, and enough power to get there.
     const loadout = { ...DEFAULT_LOADOUT, maxHealth: 1e6, power: 25 };
     for (let seed = 1; seed <= 6; seed++) {
-      const state = battle.start(chamberFor(CHAPEL, node, 1), loadout, { health: 1e6, phials: 0, curse: 0 }, seed);
+      const state = battle.start(chamberFor(area, node, 1), loadout, { health: 1e6, phials: 0, curse: 0 }, seed);
       const foes = new Foes();
       foes.load(state);
       const rng = rngOf({ rng: seed });
@@ -114,7 +135,7 @@ describe('Foes in the Chapel', { timeout: 120_000 }, () => {
     }
   });
 
-  it('saw everything the Chapel does to be kept up with', () => {
-    expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'stagger', 'phase', 'slain', 'summon', 'grow', 'strike']));
+  it('saw everything the Gloam do to be kept up with', () => {
+    expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'stagger', 'phase', 'slain', 'summon', 'grow', 'strike', 'shield', 'blocked', 'move', 'blast']));
   });
 });

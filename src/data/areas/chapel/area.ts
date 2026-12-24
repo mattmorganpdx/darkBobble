@@ -1,17 +1,20 @@
-import type { AreaDef } from '../../world/types';
-import { CHAPEL_LOOT, CHAPEL_STOCK } from './chapel-gear';
+import type { AreaDef } from '../../../world/types';
+import { CHAPEL_LOOT, CHAPEL_STOCK } from './gear';
+import { NAMES } from './words';
 
 /** Area 1 (GDD §6.3). The way down runs top to bottom; the lift is the long line back up the left. */
 export const CHAPEL: AreaDef = {
   id: 'chapel',
   name: 'The Sunken Chapel',
+  depth: 1,
+  theme: 'chapel',
   start: 'door-lantern',
   nodes: [
-    { id: 'door-lantern', kind: 'lantern', name: 'Lantern at the Drowned Door', x: 0.16, y: 0.07 },
+    { id: 'door-lantern', kind: 'lantern', name: NAMES['door-lantern'], x: 0.16, y: 0.07 },
     {
       id: 'narthex',
       kind: 'chamber',
-      name: 'The Narthex',
+      name: NAMES.narthex,
       x: 0.55,
       y: 0.13,
       chamber: {
@@ -30,7 +33,7 @@ export const CHAPEL: AreaDef = {
     {
       id: 'nave',
       kind: 'chamber',
-      name: 'The Listing Nave',
+      name: NAMES.nave,
       x: 0.42,
       y: 0.26,
       chamber: {
@@ -49,7 +52,7 @@ export const CHAPEL: AreaDef = {
     {
       id: 'almonry',
       kind: 'treasure',
-      name: "The Almoner's Cupboard",
+      name: NAMES.almonry,
       x: 0.82,
       y: 0.3,
       chamber: {
@@ -68,10 +71,11 @@ export const CHAPEL: AreaDef = {
         ],
       },
     },
+    { id: 'last-pew', kind: 'wanderer', name: NAMES['last-pew'], who: 'ibbot', x: 0.12, y: 0.39 },
     {
       id: 'choir-stair',
       kind: 'chamber',
-      name: 'The Choir Stair',
+      name: NAMES['choir-stair'],
       x: 0.62,
       y: 0.4,
       chamber: {
@@ -90,13 +94,13 @@ export const CHAPEL: AreaDef = {
         relics: [{ relic: 'motes', value: 120, depth: 0.25, place: 'centre' }],
       },
     },
-    { id: 'choir-lantern', kind: 'lantern', name: 'Lantern Under the Choir', x: 0.42, y: 0.51 },
-    { id: 'poor-box', kind: 'merchant', name: 'The Poor-Box', who: 'Osk the Pew-Opener', x: 0.86, y: 0.47, stock: CHAPEL_STOCK },
-    { id: 'cold-forge', kind: 'smith', name: 'The Cold Forge', who: 'Marl, Who Mends', x: 0.1, y: 0.58 },
+    { id: 'choir-lantern', kind: 'lantern', name: NAMES['choir-lantern'], x: 0.42, y: 0.51 },
+    { id: 'poor-box', kind: 'merchant', name: NAMES['poor-box'], who: 'Osk the Pew-Opener', x: 0.86, y: 0.47, stock: CHAPEL_STOCK },
+    { id: 'cold-forge', kind: 'smith', name: NAMES['cold-forge'], who: 'Marl, Who Mends', x: 0.1, y: 0.58 },
     {
       id: 'font',
       kind: 'chamber',
-      name: 'The Font Without a Floor',
+      name: NAMES.font,
       x: 0.72,
       y: 0.6,
       chamber: {
@@ -118,7 +122,7 @@ export const CHAPEL: AreaDef = {
     {
       id: 'sextons-walk',
       kind: 'elite',
-      name: "The Sexton's Walk",
+      name: NAMES['sextons-walk'],
       x: 0.48,
       y: 0.71,
       chamber: {
@@ -137,7 +141,7 @@ export const CHAPEL: AreaDef = {
     {
       id: 'bell-rope',
       kind: 'chamber',
-      name: 'The Bell-Rope Room',
+      name: NAMES['bell-rope'],
       x: 0.78,
       y: 0.81,
       chamber: {
@@ -159,7 +163,7 @@ export const CHAPEL: AreaDef = {
     {
       id: 'chandlers-door',
       kind: 'boss',
-      name: "The Chandler's Door",
+      name: NAMES['chandlers-door'],
       boss: 'chandler',
       x: 0.26,
       y: 0.92,
@@ -181,6 +185,7 @@ export const CHAPEL: AreaDef = {
     ['door-lantern', 'narthex'],
     ['narthex', 'nave'],
     ['nave', 'almonry'],
+    ['nave', 'last-pew'],
     ['nave', 'choir-stair'],
     ['choir-stair', 'choir-lantern'],
     ['choir-lantern', 'font'],

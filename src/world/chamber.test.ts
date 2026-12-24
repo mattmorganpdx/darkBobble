@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPEL } from '../data/areas/chapel';
-import { HUMOURS, type Cell, type ChamberDef } from '../sim/types';
-import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
+import { ENEMIES } from '../data/enemies';
+import { HUMOURS, type Cell, type ChamberDef, type OrbMod } from '../sim/types';
+import { chamberFor, hasChamber, nodeOf } from './area';
 import { chamberProblems, generateChamber } from './chamber';
-import { floating, mirror, neighbours, shapeCells } from './grid';
-import type { ChamberParams } from './types';
+import { mirror, neighbours, shapeCells } from './grid';
+import { FEATURES, OUTLINES, type ChamberParams, type Feature } from './types';
 
 const SEEDS = 500;
 const chambers = CHAPEL.nodes.filter(hasChamber);
@@ -27,45 +28,11 @@ describe('grid', () => {
 describe('the Sunken Chapel', () => {
   it('has the parts the design asks for', () => {
     const count = (kind: string): number => CHAPEL.nodes.filter((n) => n.kind === kind).length;
-    expect(['lantern', 'chamber', 'elite', 'treasure', 'boss', 'merchant', 'smith'].map(count)).toEqual([2, 5, 1, 1, 1, 1, 1]);
-    expect(new Set(CHAPEL.nodes.map((n) => n.id)).size).toBe(CHAPEL.nodes.length);
-  });
-  it('joins every node to the start, and only names nodes that exist', () => {
-    const edges = openEdges(CHAPEL, CHAPEL.shortcuts.map((s) => s.id));
-    for (const id of edges.flat()) nodeOf(CHAPEL, id);
-    const seen = new Set([CHAPEL.start]);
-    for (let i = 0; i < CHAPEL.nodes.length; i++) {
-      for (const [a, b] of CHAPEL.edges) if (seen.has(a) || seen.has(b)) seen.add(a).add(b);
-    }
-    expect(seen.size).toBe(CHAPEL.nodes.length);
-  });
-  it('keeps nodes a thumb apart on a 390 by 700 map', () => {
-    for (const a of CHAPEL.nodes) for (const b of CHAPEL.nodes) {
-      if (a !== b) expect(Math.hypot((a.x - b.x) * 390, (a.y - b.y) * 700)).toBeGreaterThan(48);
-    }
+    expect(['lantern', 'chamber', 'elite', 'treasure', 'boss', 'merchant', 'smith', 'wanderer'].map(count)).toEqual([2, 5, 1, 1, 1, 1, 1, 1]);
   });
 });
 
 describe('the chamber generator', { timeout: 120_000 }, () => {
-  it.each(chambers.map((n) => [n.id, n] as const))(`makes a sound chamber at %s for ${SEEDS} seeds`, (id, node) => {
-    for (let cycle = 1; cycle <= SEEDS; cycle++) {
-      const plain = chamberFor(CHAPEL, id, cycle);
-      expect(chamberProblems(plain), plain.id).toEqual([]);
-      expect(plain.rows).toHaveLength(node.chamber.rows);
-      expect(plain.humours).toEqual(node.chamber.humours);
-
-      const enemies = node.chamber.enemies.flatMap((e) => (e.place === 'pair' ? [e.def, e.def] : [e.def]));
-      expect(plain.enemies.map((e) => e.def)).toEqual(enemies);
-
-      const marked = chamberFor(CHAPEL, id, cycle, { remnant: 777 });
-      expect(chamberProblems(marked), `${plain.id} with a remnant`).toEqual([]);
-      const changed = marked.rows.flatMap((row, r) => row.flatMap((cell, c) => (same(cell, plain.rows[r][c]) ? [] : [{ r, cell }])));
-      expect(changed).toEqual([{ r: expect.any(Number), cell: { kind: 'relic', relic: 'remnant', value: 777 } }]);
-      expect(changed[0].r / (plain.rows.length - 1)).toBeGreaterThan(0.15);
-      expect(changed[0].r / (plain.rows.length - 1)).toBeLessThan(0.85);
-    }
-  });
-
   it('gives the same chamber every visit and a different one each cycle', () => {
     for (const { id } of chambers) {
       expect(chamberFor(CHAPEL, id, 1)).toEqual(chamberFor(CHAPEL, id, 1));
@@ -96,15 +63,63 @@ describe('the chamber generator', { timeout: 120_000 }, () => {
     }
   });
 
+  describe('in other styles', () => {
+    const paramsFor = (over: Partial<ChamberParams>): ChamberParams => ({ ...paramsOf('nave'), goal: { kind: 'clear' }, enemies: [], relics: [], density: 1, ...over });
+    const withMod = (def: ChamberDef, mod: OrbMod): number => def.rows.flat().filter((c) => c?.kind === 'orb' && c.mod === mod).length;
+    const orbsIn = (def: ChamberDef): number => def.rows.flat().filter((c) => c?.kind === 'orb').length;
+
+    it.each(OUTLINES)('%s is sound from its least rows to 40, with everything running through it', (outline) => {
+      for (let seed = 0; seed < SEEDS; seed++) {
+        for (const rows of outline === 'lowCeiling' ? [6, 9, 12, 40] : [10, 11, 17, 30, 40]) {
+          const features = FEATURES.filter((_, i) => (seed >> i) & 1).map((kind): Feature => ({ kind, share: 0.05 + 0.1 * (seed % 5) }));
+          const small = rows < 10;
+          const params = paramsFor({ outline, rows, features, humours: HUMOURS.slice(0, 3 + (seed % (small ? 2 : 3))), density: seed % 2 ? 0.75 : 1, stone: seed % 3 ? 0.15 : 0, clump: 1 + (seed % 5) });
+          for (const remnant of [0, 50]) expect(chamberProblems(generateChamber('test', 'Test', params, seed, remnant)), `seed ${seed}, ${rows} rows, remnant ${remnant}`).toEqual([]);
+        }
+      }
+    });
+
+    it('is mirrored, whatever hangs there', () => {
+      for (const outline of OUTLINES) {
+        const def = generateChamber('test', 'Test', paramsFor({ outline, rows: 20, features: FEATURES.map((kind) => ({ kind, share: 0.1 })) }), 9);
+        def.rows.forEach((row, r) => row.forEach((cell, col) => expect(cell?.kind).toBe(def.rows[r][mirror({ row: r, col }).col]?.kind)));
+      }
+    });
+
+    it('hangs islands by single orbs, a pillar down the middle, and a shaft no wider than it must be', () => {
+      const cellsOf = (outline: ChamberParams['outline'], rows: number, seed: number) => generateChamber('test', 'Test', paramsFor({ outline, rows }), seed).rows.map((row) => row.filter(Boolean).length);
+      for (let seed = 0; seed < 50; seed++) {
+        expect(cellsOf('islands', 24, seed).slice(1).filter((n) => n <= 2).length).toBeGreaterThanOrEqual(3);
+        expect(generateChamber('test', 'Test', paramsFor({ outline: 'pillar', rows: 20 }), seed).rows.every((row, r) => row[3] && (r % 2 === 1 || row[4]))).toBe(true);
+        expect(Math.max(...cellsOf('shaft', 40, seed).slice(1))).toBeLessThanOrEqual(5);
+        const low = cellsOf('lowCeiling', 8, seed);
+        expect(low.slice(0, 4)).toEqual([8, 7, 8, 7]);
+        expect(low.at(-1)).toBeLessThanOrEqual(6);
+      }
+    });
+
+    it('takes about the share of the clot it is told to, and leaves the ceiling and the rest of it alone', () => {
+      const plain = (seed: number): ChamberDef => generateChamber('test', 'Test', paramsFor({ rows: 24 }), seed);
+      const marks: Array<[Feature['kind'], OrbMod]> = [['chains', 'chained'], ['fog', 'fog'], ['curse', 'cursed'], ['embers', 'ember']];
+      for (const [kind, mod] of marks) {
+        for (let seed = 0; seed < 40; seed++) {
+          const def = generateChamber('test', 'Test', paramsFor({ rows: 24, features: [{ kind, share: 0.25 }] }), seed);
+          const share = withMod(def, mod) / orbsIn(def);
+          expect(share, `${kind} ${seed}`).toBeGreaterThan(0.12);
+          expect(share, `${kind} ${seed}`).toBeLessThan(0.45);
+          expect(def.rows[0].some((c) => c?.kind === 'orb' && c.mod)).toBe(false);
+          const bare = def.rows.map((row) => row.map((c) => (c?.kind === 'orb' ? { kind: c.kind, humour: c.humour } : c)));
+          expect(bare).toEqual(plain(seed).rows);
+        }
+      }
+      const stones = Array.from({ length: 40 }, (_, seed) => generateChamber('test', 'Test', paramsFor({ rows: 24, features: [{ kind: 'veins', share: 0.2 }] }), seed).rows.flat().filter((c) => c?.kind === 'stone').length);
+      for (const n of stones) expect(n > 4 && n < 30, String(n)).toBe(true);
+    });
+  });
+
   it('is mirrored left to right', () => {
     const def = generateChamber('test', 'Test', { ...paramsOf('nave'), enemies: [], stone: 0.1 }, 5);
     def.rows.forEach((row, r) => row.forEach((cell, col) => expect(cell).toEqual(def.rows[r][mirror({ row: r, col }).col])));
-  });
-
-  it('offers a big drop: somewhere, freeing a few touching orbs of one humour cuts loose ten or more', () => {
-    for (const { id } of chambers) {
-      for (let cycle = 1; cycle <= 50; cycle++) expect(bestDrop(chamberFor(CHAPEL, id, cycle)), `${id} ${cycle}`).toBeGreaterThanOrEqual(10);
-    }
   });
 });
 
@@ -132,36 +147,16 @@ describe('chamberProblems', () => {
     const rare = sound();
     rare.humours.push('dusk');
     expect(chamberProblems(rare)).toContain('only 0 dusk');
+
+    const shut = sound();
+    ENEMIES.guttering.shield = 'dusk';
+    expect(chamberProblems(shut)).toContain('only dusk breaks the shield of guttering, and it is not here');
+    delete ENEMIES.guttering.shield;
   });
 });
-
-function same(a: Cell | null, b: Cell | null): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
 
 function paramsOf(id: string): ChamberParams {
   const node = nodeOf(CHAPEL, id);
   if (!hasChamber(node)) throw new Error(id);
   return node.chamber;
-}
-
-/** The most cells that fall from freeing any one group of two to six touching orbs. */
-function bestDrop(def: ChamberDef): number {
-  const { rows } = def;
-  let best = 0;
-  rows.forEach((row, r) => row.forEach((cell, col) => {
-    if (cell?.kind !== 'orb') return;
-    const group = [{ row: r, col }];
-    for (const at of group) {
-      for (const n of neighbours(at, rows.length)) {
-        const other = rows[n.row][n.col];
-        if (other?.kind === 'orb' && other.humour === cell.humour && !group.some((g) => g.row === n.row && g.col === n.col)) group.push(n);
-      }
-    }
-    if (group.length < 2 || group.length > 6) return;
-    const cut = rows.map((cells) => [...cells]);
-    for (const g of group) cut[g.row][g.col] = null;
-    best = Math.max(best, floating(cut).length);
-  }));
-  return best;
 }

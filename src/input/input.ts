@@ -1,12 +1,14 @@
 // Touch, mouse and keyboard, turned into aims and commands. What the rites and items make of a press is in ./gear.
 import type { Layout, Rect } from '../render/layout';
 import { ITEM_KINDS, MAX_ANGLE, type Point } from '../sim/types';
+import type { Mark } from '../world/messages';
 import { aimAt, SLING_REACH } from './aim';
 import { Gear, type GearHandlers, type GearView } from './gear';
 
 export interface InputTarget extends GearView {
   layout: Layout;
   toField(x: number, y: number): Point;
+  markAt(x: number, y: number): Mark | null;
 }
 
 export interface InputHandlers extends GearHandlers {
@@ -15,6 +17,8 @@ export interface InputHandlers extends GearHandlers {
   fire(angle: number): void;
   swap(): void;
   phial(): void;
+  /** A tap on a message on the wall. */
+  read(mark: Mark): void;
   /** Any press, before anything else is made of it. Return true to swallow it (an end banner being dismissed). */
   press(): boolean;
 }
@@ -24,6 +28,8 @@ const TURN = 1.5;
 const TURN_FINE = 0.3;
 /** Smallest touch target radius, in CSS pixels. */
 const TOUCH = 26;
+/** How far a finger may stray, in CSS pixels, and still have tapped the wall. Any further and it is aiming. */
+const STRAY = 9;
 
 const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 const near = (p: Point, x: number, y: number, radius: number): boolean => Math.hypot(p.x - x, p.y - y) <= Math.max(TOUCH, radius);
@@ -36,7 +42,8 @@ export interface Input {
 export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: InputHandlers): Input {
   /** The pointer in use. Others are ignored, so a resting palm does not steal the aim. */
   let pointer: number | null = null;
-  let gesture: 'aim' | 'swap' | 'phial' | 'gear' | 'none' = 'none';
+  let gesture: 'aim' | 'swap' | 'phial' | 'gear' | 'mark' | 'none' = 'none';
+  let mark: { of: Mark; x: number; y: number } | null = null;
   const gear = new Gear(target, on);
   let angle = 0;
   const held = new Set<string>();
@@ -62,6 +69,11 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     pointer = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
     gesture = gear.down(e.clientX, e.clientY) ? 'gear' : spotAt(e.clientX, e.clientY);
+    const under = gesture === 'aim' ? target.markAt(e.clientX, e.clientY) : null;
+    if (under) {
+      gesture = 'mark';
+      mark = { of: under, x: e.clientX, y: e.clientY };
+    }
     if (gesture === 'aim') aimTo(e.clientX, e.clientY);
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -70,6 +82,7 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     if (hovering && gear.hover(e.clientX, e.clientY)) return on.aim(null);
     // As from the sling, a drag that starts on a button and leaves it aims.
     if (gesture === 'gear' && gear.move(e.clientX, e.clientY) === 'left') gesture = 'aim';
+    if (gesture === 'mark' && mark && Math.hypot(e.clientX - mark.x, e.clientY - mark.y) > STRAY) gesture = 'aim';
     // A press on the sling that drags off it becomes an aim.
     if (gesture === 'swap' && !hovering && spotAt(e.clientX, e.clientY) !== 'swap') gesture = 'aim';
     if (hovering || gesture === 'aim') aimTo(e.clientX, e.clientY);
@@ -81,7 +94,8 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     if (gesture === 'gear') {
       gear.up();
       if (gear.asking) on.aim(null);
-    } else if (gesture === 'swap') on.swap();
+    } else if (gesture === 'mark' && mark) on.read(mark.of);
+    else if (gesture === 'swap') on.swap();
     else if (gesture === 'phial' && spot === 'phial') on.phial();
     else if (gesture === 'aim') {
       const final = aimTo(e.clientX, e.clientY);

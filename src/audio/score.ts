@@ -3,11 +3,12 @@
 
 import { rngOf } from '../core/rng';
 import { voicing } from './pitch';
-import type { Bar, Note, Track } from './types';
+import { moodOf, soundOf } from './tracks';
+import { COMMON_TRACKS, type Bar, type BossScore, type Chord, type CommonTrack, type Drone, type ExploreScore, type Note, type Track, type VoiceName } from './types';
 
 type Rng = ReturnType<typeof rngOf>;
 
-const CHORDS = {
+const CHORDS: Record<Chord, readonly number[]> = {
   Dm: [2, 5, 9],
   Edim: [4, 7, 10],
   F: [5, 9, 0],
@@ -15,8 +16,7 @@ const CHORDS = {
   Am: [9, 0, 4],
   Bb: [10, 2, 5],
   C: [0, 4, 7],
-} as const;
-type Chord = keyof typeof CHORDS;
+};
 
 /** Where each chord may go: repeats make a way more likely. */
 const WANDER: Record<Chord, readonly Chord[]> = {
@@ -38,34 +38,36 @@ function fresh(rng: Rng, from: readonly number[], last: number): number {
   return rng.pick(others.length > 0 ? others : from);
 }
 
-const choir = (midis: readonly number[], at: number, spread: number, length: number, gain: number): Note[] =>
-  midis.map((midi, i) => ({ voice: 'choir', at: at + i * spread, length: length - i * spread, gain, midi, pan: (i - (midis.length - 1) / 2) * 0.25, wet: 0.6 }));
+const choir = (midis: readonly number[], at: number, spread: number, length: number, gain: number, voice: VoiceName = 'choir'): Note[] =>
+  midis.map((midi, i) => ({ voice, at: at + i * spread, length: length - i * spread, gain, midi, pan: (i - (midis.length - 1) / 2) * 0.25, wet: 0.6 }));
 
 const drone = (midi: number, seconds: number, gain: number): Note => ({ voice: 'drone', at: 0, length: seconds + 2.5, gain, midi, wet: 0.2 });
 
-/** The descent: a drone, a few bells far off, voices that come and go. */
-function chapel(): Writer {
-  const seconds = 9;
-  let chord: Chord = 'Dm';
-  let lastBell = 0;
-  let toll = 2;
+const dronesOf = (drones: Drone[], seconds: number): Note[] => drones.map(({ midi, gain }) => drone(midi, seconds, gain));
+
+/** The descent, as an area has it. */
+function explore({ seconds, drones, first, wander, pad, rings, toll, noises = [] }: ExploreScore): Writer {
+  const ways = { ...WANDER, ...wander };
+  let chord = first;
+  let last = 0;
+  let tollAt = toll?.first ?? -1;
   return (bar, rng) => {
-    if (bar > 0) chord = rng.pick(WANDER[chord]);
-    const notes: Note[] = [drone(38, seconds, 0.11), drone(45, seconds, 0.05)];
+    if (bar > 0) chord = rng.pick(ways[chord]);
+    const notes = dronesOf(drones, seconds);
     // The hall is left empty now and then, but never twice in a row for long: the drone goes on.
-    if (bar > 0 && !rng.chance(0.2)) {
-      notes.push(...choir(voicing(CHORDS[chord], 53), 0.4 + rng.float() * 0.8, 0.5, seconds + 0.8, 0.055));
+    if (bar > 0 && !rng.chance(pad.rest)) {
+      notes.push(...choir(voicing(CHORDS[chord], pad.low), 0.4 + rng.float() * 0.8, pad.spread, seconds + 0.8, pad.gain, pad.voice));
     }
-    const slots = [0, 1, 2, 3, 4, 5].filter(() => rng.chance(0.36));
+    const slots = Array.from({ length: rings.slots }, (_, i) => i).filter(() => rng.chance(rings.chance));
     for (const slot of slots) {
-      const tones = [...voicing(CHORDS[chord], 62), ...voicing(CHORDS[chord], 74)];
-      lastBell = fresh(rng, tones, lastBell);
-      notes.push({ voice: 'bell', at: slot * 1.4 + rng.float() * 0.3, length: 4, gain: 0.075 + rng.float() * 0.035, midi: lastBell, pan: rng.float() * 0.8 - 0.4, wet: 0.7 });
+      last = fresh(rng, rings.lows.flatMap((low) => voicing(CHORDS[chord], low)), last);
+      notes.push({ voice: rings.voice, at: slot * rings.every + rng.float() * 0.3, length: rings.length, gain: rings.gain + rng.float() * rings.more, midi: last, pan: rng.float() * 0.8 - 0.4, wet: 0.7 });
     }
-    if (bar === toll) {
-      notes.push({ voice: 'bell', at: 0.1, length: 7, gain: 0.13, midi: 50, wet: 0.7 });
-      toll += 4 + rng.int(3);
+    if (toll && bar === tollAt) {
+      notes.push({ voice: toll.voice, at: 0.1, length: toll.length, gain: toll.gain, midi: toll.midi, wet: 0.7 });
+      tollAt += toll.least + rng.int(toll.spare + 1);
     }
+    for (const { note, chance } of noises) if (rng.chance(chance)) notes.push({ ...note, at: rng.float() * seconds * 0.8 });
     return { seconds, notes };
   };
 }
@@ -138,49 +140,37 @@ function smith(): Writer {
   };
 }
 
-/** The same hall with something awake in it. Layers come and go over sixteen bars. */
-function chapelBoss(): Writer {
-  const BEAT = 0.58;
+/** The same place with something awake in it. */
+function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell }: BossScore): Writer {
   const seconds = BEAT * 4;
-  const PHRASES: readonly (readonly Chord[])[] = [
-    ['Dm', 'Dm', 'Bb', 'Edim'],
-    ['Dm', 'Gm', 'Dm', 'Am'],
-    ['Bb', 'Gm', 'Edim', 'Am'],
-  ];
-  /** Eighths, as steps of the chord: 0 root, 1 third, 2 fifth, 3 the root above. */
-  const FIGURES: readonly (readonly (number | null)[])[] = [
-    [0, 0, 1, 0, 0, 2, 0, 1],
-    [0, null, 0, 1, 0, null, 2, 1],
-    [0, 0, 3, 0, 0, 2, 0, 1],
-  ];
-  let phrase = PHRASES[0];
-  let figure = FIGURES[0];
+  let [phrase] = phrases;
+  let [figure] = strings.figures;
   return (bar, rng) => {
     const place = bar % 4;
     const section = Math.floor(bar / 4) % 4;
     if (place === 0 && bar > 0) {
-      phrase = rng.pick(PHRASES);
-      figure = rng.pick(FIGURES);
+      phrase = rng.pick(phrases);
+      figure = rng.pick(strings.figures);
     }
     const tones = CHORDS[phrase[place]];
-    const root = voicing([tones[0]], 45)[0];
+    const root = voicing([tones[0]], strings.low)[0];
     const steps = [root, ...voicing(tones.slice(1), root), root + 12];
-    const notes: Note[] = [drone(38, seconds, 0.07)];
-    for (const beat of place === 3 ? [0, 1.5, 2, 3, 3.5] : [0, 1.5, 2]) {
-      notes.push({ voice: 'thud', at: beat * BEAT, length: 0.3, gain: beat === 0 ? 0.17 : 0.1, midi: 45, to: 33, wet: 0.2 });
+    const notes = dronesOf(drones, seconds);
+    for (const beat of place === 3 ? pulse.turn : pulse.beats) {
+      notes.push({ voice: pulse.voice, at: beat * BEAT, length: pulse.length, gain: beat === 0 ? pulse.heavy : pulse.light, midi: pulse.midi, ...(pulse.to !== undefined && { to: pulse.to }), wet: 0.2 });
     }
     // The strings drop out for the third section, which leaves the pulse and the voices.
     if (section !== 2) {
       figure.forEach((step, i) => {
         if (step === null) return;
-        notes.push({ voice: 'stroke', at: i * (BEAT / 2), length: 0.26, gain: i % 4 === 0 ? 0.095 : 0.065, midi: steps[step], pan: 0.12, wet: 0.25 });
+        notes.push({ voice: strings.voice, at: i * (BEAT / 2), length: strings.length, gain: i % 4 === 0 ? strings.heavy : strings.light, midi: steps[step], pan: 0.12, wet: 0.25 });
       });
     }
     if (section > 0 && place % 2 === 0) {
-      notes.push(...choir(voicing(tones, section === 3 ? 62 : 57), 0, 0.06, seconds * 2 + 0.4, 0.045));
+      notes.push(...choir(voicing(tones, section === 3 ? pad.high : pad.low), 0, 0.06, seconds * 2 + 0.4, pad.gain, pad.voice));
     }
-    if (place === 0) notes.push({ voice: 'bell', at: 0, length: 4, gain: 0.12, midi: 50, wet: 0.6 });
-    else if (rng.chance(0.3)) notes.push({ voice: 'bell', at: rng.int(4) * BEAT, length: 2.5, gain: 0.07, midi: rng.pick(voicing(tones, 74)), pan: rng.float() * 0.6 - 0.3, wet: 0.6 });
+    if (place === 0) notes.push({ voice: bell.voice, at: 0, length: 4, gain: bell.gain, midi: bell.midi, wet: 0.6 });
+    else if (rng.chance(bell.chance)) notes.push({ voice: bell.voice, at: rng.int(4) * BEAT, length: 2.5, gain: bell.soft, midi: rng.pick(voicing(tones, bell.low)), pan: rng.float() * 0.6 - 0.3, wet: 0.6 });
     return { seconds, notes };
   };
 }
@@ -251,12 +241,19 @@ function victory(): Writer {
   };
 }
 
-const WRITERS: Record<Track, () => Writer> = { title, lantern: () => lantern(), merchant: () => lantern(true), smith, chapel, 'chapel-boss': chapelBoss, death, victory };
+const COMMON: Record<CommonTrack, () => Writer> = { title, lantern: () => lantern(), merchant: () => lantern(true), smith, death, victory };
+const isCommon = (track: Track): track is CommonTrack => (COMMON_TRACKS as readonly string[]).includes(track);
+
+function writerOf(track: Track): Writer {
+  if (isCommon(track)) return COMMON[track]();
+  const sound = soundOf(track);
+  return moodOf(track) === 'boss' ? boss(sound.boss) : explore(sound.explore);
+}
 
 /** The track as an endless run of bars: call it for the next one. The same seed gives the same music. */
 export function createScore(track: Track, seed: number): () => Bar {
   const rng = rngOf({ rng: seed | 0 });
-  const write = WRITERS[track]();
+  const write = writerOf(track);
   let bar = 0;
   return () => write(bar++, rng);
 }

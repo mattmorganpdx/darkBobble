@@ -5,7 +5,7 @@ import { ENEMIES } from '../../data/enemies';
 import { battle } from '../../sim/battle';
 import { riteTargets } from '../../sim/rites';
 import { trace } from '../../sim/trace';
-import { DEFAULT_LOADOUT } from '../../sim/tuning';
+import { DEFAULT_LOADOUT, NO_SCALE } from '../../sim/tuning';
 import { rowLength, type ActionKind, type BattleEvent, type BattleState, type Cell, type CellRef, type Command, type Enemy, type EnemyAction, type EquippedRite, type Humour, type Loadout, type RiteEffect, type ShotKind } from '../../sim/types';
 import { emptyHand, type Hand } from '../controls';
 import { Renderer } from '../renderer';
@@ -63,6 +63,7 @@ function stage(map: string[], cast: Cast, over: { player?: Partial<BattleState['
     items: { pitch: 0, cure: 0, wick: 0 },
     loot: [],
     spent: [],
+    scale: { ...NO_SCALE },
     rng: 1,
   };
 }

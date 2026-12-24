@@ -1,11 +1,10 @@
 // The two who can be dealt with: a merchant, for motes, and a smith, for shards.
-import { AREAS } from '../data/areas';
+import { AREAS, WORDS } from '../data/areas';
 import { MAX_PLUS } from '../data/tuning-gear';
-import { WANDERERS, type Wanderer } from '../data/wanderers';
 import { nodeOf } from '../world/area';
 import { loadoutOf } from '../world/character';
 import { offers, reinforceCost, sellPrice } from '../world/gear';
-import type { Character, GameState, Item, OwnedSling } from '../world/types';
+import type { Character, GameState, Item, Keeper, OwnedSling } from '../world/types';
 import { art, button, el } from './dom';
 import { figureArt, itemArt } from './gear-art';
 import { slingRow } from './equipment';
@@ -14,26 +13,27 @@ import { changeLine, motes, plate, row, shards } from './pieces';
 import type { Screen } from './shell';
 import { compare, count, plural } from './words';
 
-/** What a wanderer has to say: `visits` counts this one, and `over` is whether the area's boss is dead. */
-export function talkOf({ first, again, after }: Wanderer, visits: number, over: boolean): string[] {
+/** What a keeper has to say: `visits` counts this one, and `over` is whether the area's boss is dead. */
+export function talkOf({ first, again, after }: Keeper, visits: number, over: boolean): string[] {
   if (visits <= 1) return first;
   const lines = over ? after : again;
   return lines[(visits - 2) % lines.length];
 }
 
 /** The one at the node stood at. */
-export function wandererHere(game: GameState): { who: string; words: Wanderer } | null {
+export function keeperHere(game: GameState): { who: string; words: Keeper } | null {
   const node = nodeOf(AREAS[game.area], game.at);
   if (node.kind !== 'merchant' && node.kind !== 'smith') return null;
-  return { who: node.who, words: WANDERERS[node.who] };
+  return { who: node.who, words: WORDS[game.area].keepers[node.who] };
 }
 
-const speech = (kind: 'merchant' | 'smith', words: Wanderer, talk: string[]): HTMLElement =>
+/** `who` is a keeper's name or a wanderer's id. */
+export const speech = (who: string, about: string, talk: string[]): HTMLElement =>
   el(
     'div',
     { class: 'speech' },
-    art(figureArt(kind)),
-    el('div', {}, el('p', { class: 'about' }, words.about), el('div', { class: 'says', 'aria-live': 'polite' }, ...talk.map((line) => el('p', {}, line)))),
+    art(figureArt(who)),
+    el('div', {}, el('p', { class: 'about' }, about), el('div', { class: 'says', 'aria-live': 'polite' }, ...talk.map((line) => el('p', {}, line)))),
   );
 
 export interface Dealing {
@@ -56,10 +56,30 @@ export interface MerchantActions {
 
 const held = ({ inventory }: Character, item: Item): string | undefined => (isGoods(item) && inventory[item.kind] > 0 ? `You have ${count(inventory[item.kind])}` : undefined);
 
+/** What is for sale here, and the button for the one chosen. */
+export function wares(game: GameState, { chosen, fresh }: Pick<Dealing, 'chosen' | 'fresh'>, on: Pick<MerchantActions, 'choose' | 'buy'>): { rows: HTMLElement[]; picked: Item; act: HTMLElement } {
+  const { character } = game;
+  const all = offers(game);
+  const offer = all.find((o) => o.ware.id === chosen) ?? all.find((o) => o.buyable) ?? all[0];
+  const rows = all.map(({ ware: { id, item }, price, left, owned }) => {
+    const gone = owned || left === 0;
+    const tag = owned ? undefined : left === 0 ? undefined : left !== null ? `${left} left` : held(character, item);
+    const price_ = owned ? 'Owned' : left === 0 ? 'Gone' : motes(price);
+    const short = beyond(character, item);
+    const lines = [effectsOf(item).join(' '), item.kind === 'rite' && riteCost(item.id), short && el('span', { class: 'worse' }, short)];
+    const node = row({ icon: itemArt(item), name: nameOf(item), tag, lines, side: price_ }, { id: `ware-${id}`, press: () => on.choose(id), chosen: id === offer.ware.id, fresh: id === fresh, dim: gone });
+    if (!gone && price > character.motes) node.classList.add('dear');
+    return node;
+  });
+  const { ware, price, left, owned, buyable } = offer;
+  const why = owned ? 'You have it' : left === 0 ? 'None left' : buyable ? `Buy for ${count(price)}` : `${count(price - character.motes)} short`;
+  const act = button(why, () => on.buy(ware.id), { look: 'main', cue: 'none', off: !buyable, id: 'confirm' });
+  return { rows, picked: ware.item, act };
+}
+
 export function merchantScreen(game: GameState, { talk, side, chosen, fresh }: Dealing, on: MerchantActions): Screen {
   const { character } = game;
-  const { who, words } = wandererHere(game)!;
-  const wares = offers(game);
+  const { who, words } = keeperHere(game)!;
   const goods = sellable(character);
   const tab = (to: Dealing['side'], label: string): HTMLElement => {
     const node = button(label, () => on.turn(to), { id: `tab-${to}` });
@@ -72,21 +92,7 @@ export function merchantScreen(game: GameState, { talk, side, chosen, fresh }: D
   let picked: Item | undefined;
   let act: HTMLElement | null = null;
   if (side === 'buy') {
-    const offer = wares.find((o) => o.ware.id === chosen) ?? wares.find((o) => o.buyable) ?? wares[0];
-    rows = wares.map(({ ware: { id, item }, price, left, owned }) => {
-      const gone = owned || left === 0;
-      const tag = owned ? undefined : left === 0 ? undefined : left !== null ? `${left} left` : held(character, item);
-      const price_ = owned ? 'Owned' : left === 0 ? 'Gone' : motes(price);
-      const short = beyond(character, item);
-      const lines = [effectsOf(item).join(' '), item.kind === 'rite' && riteCost(item.id), short && el('span', { class: 'worse' }, short)];
-      const node = row({ icon: itemArt(item), name: nameOf(item), tag, lines, side: price_ }, { id: `ware-${id}`, press: () => on.choose(id), chosen: id === offer.ware.id, fresh: id === fresh, dim: gone });
-      if (!gone && price > character.motes) node.classList.add('dear');
-      return node;
-    });
-    const { ware, price, left, owned, buyable } = offer;
-    picked = ware.item;
-    const why = owned ? 'You have it' : left === 0 ? 'None left' : buyable ? `Buy for ${count(price)}` : `${count(price - character.motes)} short`;
-    act = button(why, () => on.buy(ware.id), { look: 'main', cue: 'none', off: !buyable, id: 'confirm' });
+    ({ rows, picked, act } = wares(game, { chosen, fresh }, on));
   } else {
     picked = goods.find((item) => keyOf(item) === chosen) ?? goods[0];
     rows = goods.map((item) =>
@@ -107,7 +113,7 @@ export function merchantScreen(game: GameState, { talk, side, chosen, fresh }: D
       'div',
       { class: 'screen gear trade' },
       plate(who, motes(character.motes)),
-      el('div', { class: 'list scrolls' }, speech('merchant', words, talk), el('div', { class: 'tabs' }, tab('buy', 'Buy'), tab('sell', 'Sell')), ...rows),
+      el('div', { class: 'list scrolls' }, speech(who, words.about, talk), el('div', { class: 'tabs' }, tab('buy', 'Buy'), tab('sell', 'Sell')), ...rows),
       el(
         'section',
         { class: 'card' },
@@ -126,7 +132,7 @@ export interface SmithActions {
 
 export function smithScreen(game: GameState, { talk, chosen, fresh }: Pick<Dealing, 'talk' | 'chosen' | 'fresh'>, on: SmithActions): Screen {
   const { character } = game;
-  const { who, words } = wandererHere(game)!;
+  const { who, words } = keeperHere(game)!;
   const { shards: have } = character.inventory;
   const owned = [character.sling, ...character.slings];
   const sling = owned.find((s) => s.id === chosen) ?? character.sling;
@@ -145,7 +151,7 @@ export function smithScreen(game: GameState, { talk, chosen, fresh }: Pick<Deali
       el(
         'div',
         { class: 'list scrolls' },
-        speech('smith', words, talk),
+        speech(who, words.about, talk),
         ...owned.map((s) => slingRow(character, s, { id: s.id, press: () => on.choose(s.id), chosen: s === sling, fresh: s.id === fresh }, s === character.sling ? 'In hand' : undefined)),
       ),
       el(

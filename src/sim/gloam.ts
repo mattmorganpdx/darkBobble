@@ -1,9 +1,10 @@
 // The Gloam phase: every enemy counts down, and does what it said it would (GDD §4.3, §4.4).
 import { rngOf } from '../core/rng';
-import { choose, defOf, intentOf, living, newEnemy } from './enemies';
+import { auraOn, choose, defOf, intentOf, living, newEnemy } from './enemies';
 import { cellAt, distance, flood, inField, isSoul, lowestRow, neighbours, place, shapeCells } from './grid';
 import { settlePerks, wound } from './perks';
 import { pressDown } from './press';
+import { traitsOf } from './traits';
 import { GROW_MARGIN, GROW_REACH, SUMMON_LIMIT } from './tuning';
 import { setBoon, type Turn } from './turn';
 import { HUMOURS, VIGIL_ROW, type BattleEvent, type BattleState, type Cell, type CellRef, type Enemy, type EnemyAction } from './types';
@@ -66,7 +67,7 @@ function summon(state: BattleState, enemy: Enemy, def: string, count: number): E
     const isOpen = (c: CellRef): boolean => open.some((o) => o.row === c.row && o.col === c.col);
     const at = open.find((o) => shapeCells(o, shape).every((c) => inField(c.row, c.col) && isOpen(c)));
     if (!at) break;
-    const lesser = newEnemy(state.enemies.length, def, at);
+    const lesser = newEnemy(state.enemies.length, def, at, state.scale);
     state.enemies.push(lesser);
     for (const c of lesser.cells) place(state.rows, c, { kind: 'enemy', id: lesser.id });
     called.push(lesser);
@@ -90,7 +91,7 @@ function perform(turn: Turn, enemy: Enemy, action: EnemyAction): void {
   switch (action.kind) {
     case 'strike':
       acted();
-      wound(turn, amount, enemy.id);
+      wound(turn, Math.round(amount * auraOn(state, enemy).harm), enemy.id);
       break;
     case 'press':
       acted();
@@ -134,6 +135,19 @@ function perform(turn: Turn, enemy: Enemy, action: EnemyAction): void {
   }
 }
 
+/** Changes places with an orb it touches. The same cells are filled as before, so nothing comes loose. */
+function creep({ state, events }: Turn, enemy: Enemy): void {
+  const [from] = enemy.cells;
+  const ways = neighbours(from).filter((n) => isSoul(cellAt(state.rows, n)));
+  if (ways.length === 0) return;
+  const to = rngOf(state).pick(ways);
+  const cell = cellAt(state.rows, to)!;
+  state.rows[from.row][from.col] = cell;
+  state.rows[to.row][to.col] = { kind: 'enemy', id: enemy.id };
+  enemy.cells = [to];
+  events.push({ kind: 'move', enemy: enemy.id, from, to, cell: { ...cell } });
+}
+
 /** Every enemy alive when the phase began takes its turn, until one of them kills the player. */
 export function gloamPhase(turn: Turn): void {
   const { state, events } = turn;
@@ -144,13 +158,18 @@ export function gloamPhase(turn: Turn): void {
   for (const enemy of living(state)) {
     // A perk may have answered an earlier one's strike by killing this one.
     if (enemy.health <= 0) continue;
-    if (enemy.staggered) enemy.staggered = false;
+    const { staggered } = enemy;
+    const { moves } = defOf(enemy);
+    if (staggered) enemy.staggered = false;
     else if (--enemy.countdown <= 0) {
-      perform(turn, enemy, enemy.intent);
-      choose(enemy, enemy.step + 1);
+      const { intent } = enemy;
+      perform(turn, enemy, intent);
+      for (const trait of traitsOf(enemy)) if (enemy.health > 0) trait.act?.(turn, enemy, intent);
+      choose(state, enemy, enemy.step + 1);
     }
-    events.push(intentOf(enemy));
+    if (enemy.health > 0) events.push(intentOf(enemy));
     if (state.player.health <= 0) return;
+    if (moves && !staggered && enemy.health > 0 && state.turn % moves === 0) creep(turn, enemy);
     settlePerks(turn);
   }
 }

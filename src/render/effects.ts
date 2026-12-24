@@ -324,11 +324,11 @@ export class Effects {
     }
   }
 
-  drawAmbient(ctx: Ctx, sprites: Sprites, light: number): void {
+  drawAmbient(ctx: Ctx, sprites: Sprites, light: number, air: LightName = 'warm'): void {
     ctx.globalCompositeOperation = 'lighter';
     for (const e of this.embers) {
       ctx.globalAlpha = (0.35 + 0.3 * Math.sin(e.phase * 2.3)) * light;
-      stamp(ctx, sprites.light.warm, e.x, e.y, e.size * 2.4);
+      stamp(ctx, sprites.light[air], e.x, e.y, e.size * 2.4);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

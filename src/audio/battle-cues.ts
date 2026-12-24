@@ -4,7 +4,7 @@ import { COLS, type ActionKind, type BattleEvent, type Cell, type Point, type Re
 import { BOONS, ITEMS, RELEASES, RITES } from './gear-cues';
 import { HUMOUR_STEP, glassPitch, humourPitch, panOf, panOfX } from './pitch';
 import { ARPEGGIO_MAX, ARPEGGIO_STEP, FALL_LANDS, GRAINS_MAX, PERK_GAP, SCATTER_MAX, SHOT_SPEED, TWIN_GAP } from './tuning';
-import type { Cue, Note } from './types';
+import type { Cue, FoeCues, Note } from './types';
 
 export interface CueContext {
   /** Orb diameters a second. */
@@ -20,6 +20,8 @@ export interface CueContext {
   cast: RiteEffect['kind'] | null;
   /** Seconds until what falls has come down. */
   lands?: number;
+  /** The sounds of the enemy it happens to, where it has its own. */
+  foe?: FoeCues;
 }
 const DEFAULT_CONTEXT: CueContext = { shotSpeed: SHOT_SPEED, boss: false, sling: 'plain', riteCosts: [], after: null, cast: null };
 
@@ -135,9 +137,9 @@ function fall(event: Extract<BattleEvent, { kind: 'fall' }>, lands = FALL_LANDS)
   return cue('fall', 2, notes);
 }
 
-function hurt(event: Extract<BattleEvent, { kind: 'hurt' }>): Cue {
+function hurt(event: Extract<BattleEvent, { kind: 'hurt' }>, own?: Note[]): Cue {
   const hard = severity(event.amount, event.health);
-  const notes: Note[] = [
+  const notes: Note[] = own ? [...own] : [
     { voice: 'thud', at: 0, length: 0.2, gain: 0.2 + 0.14 * hard, midi: event.source === 'drop' ? 50 : 57, to: 40, wet: 0.12 },
     { voice: 'whoosh', at: 0, length: 0.09, gain: 0.12, midi: 84, to: 72, wet: 0.1 },
   ];
@@ -273,6 +275,7 @@ function end(event: Extract<BattleEvent, { kind: 'end' }>, boss: boolean): Cue {
 /** What to play for an event. Null is silence on purpose. */
 export function battleCue(event: BattleEvent, context: Partial<CueContext> = {}): Cue | null {
   const known: CueContext = { ...DEFAULT_CONTEXT, ...context };
+  const own = known.foe;
   switch (event.kind) {
     case 'shot':
       return shot(event, known);
@@ -308,9 +311,9 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
     case 'collect':
       return cue(`collect-${event.relic}`, 2, COLLECTS[event.relic](event.value));
     case 'hurt':
-      return hurt(event);
+      return hurt(event, own?.hurt);
     case 'stagger':
-      return cue('stagger', 3, [
+      return cue('stagger', 3, own?.stagger ?? [
         { voice: 'cracked', at: 0, length: 1.3, gain: 0.32, midi: 62, wet: 0.35 },
         { voice: 'thud', at: 0, length: 0.3, gain: 0.26, midi: 50, to: 36, wet: 0.2 },
       ]);
@@ -318,7 +321,7 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
       return cue(
         'phase',
         3,
-        [
+        own?.phase ?? [
           { voice: 'bell', at: 0, length: 3, gain: 0.3, midi: 45, wet: 0.5 },
           { voice: 'choir', at: 0.05, length: 2.2, gain: 0.14, midi: 52, wet: 0.5 },
           { voice: 'choir', at: 0.05, length: 2.2, gain: 0.12, midi: 58, wet: 0.5 },
@@ -326,7 +329,7 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
         { depth: 0.5, hold: 0.8, release: 1.5 },
       );
     case 'slain':
-      return cue('slain', 3, [
+      return cue('slain', 3, own?.slain ?? [
         { voice: 'choir', at: 0, length: 1.1, gain: 0.16, midi: 57, to: 50, wet: 0.5 },
         { voice: 'grind', at: 0, length: 0.45, gain: 0.2, midi: 72, to: 60, wet: 0.3 },
         { voice: 'bell', at: 0.08, length: 1.8, gain: 0.22, midi: 50, wet: 0.45 },
@@ -334,8 +337,36 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
     case 'intent':
       // Only the turn on which it can be parried is worth a sound.
       return event.countdown === 1 ? cue('intent', 0, [{ voice: 'bell', at: 0, length: 0.5, gain: 0.07, midi: 76, wet: 0.3 }, { voice: 'bell', at: 0.11, length: 0.6, gain: 0.07, midi: 70, wet: 0.3 }]) : null;
+    case 'shield':
+      // The glass of it, all at once; or closing again.
+      return event.up
+        ? cue('shield-up', 2, [69, 74, 81].map((midi, i): Note => ({ voice: 'glass', at: i * 0.07, length: 0.9, gain: 0.11, midi, wet: 0.45 })))
+        : cue('shield-broken', 3, [
+            { voice: 'cracked', at: 0, length: 0.9, gain: 0.24, midi: 74, wet: 0.35 },
+            ...[11, 9, 10, 7, 8, 5].map((step, i): Note => ({ voice: 'glass', at: 0.02 + i * 0.035, length: 0.4, gain: glassGain(glassPitch(step)), midi: glassPitch(step), pan: (i % 2 ? 1 : -1) * 0.2, wet: 0.35 })),
+          ]);
+    case 'blocked':
+      return cue(`blocked-${event.by}`, 2, event.by === 'shield'
+        ? [{ voice: 'anvil', at: 0, length: 0.5, gain: 0.2, midi: 74, wet: 0.3 }, { voice: 'tick', at: 0, length: 0.06, gain: 0.2, midi: 81, wet: 0.2 }]
+        : [{ voice: 'whoosh', at: 0, length: 0.3, gain: 0.24, midi: 69, to: 57, wet: 0.4 }]);
+    case 'move':
+      return cue('move', 1, [
+        { voice: 'grind', at: 0, length: 0.2, gain: 0.22, midi: 67, to: 62, pan: panOf(event.to), wet: 0.25 },
+        { voice: 'tick', at: 0.17, length: 0.07, gain: 0.17, midi: 69, pan: panOf(event.to), wet: 0.2 },
+      ]);
+    case 'blast':
+      return cue('blast', 3, [
+        { voice: 'flame', at: 0, length: 0.6, gain: 0.5, midi: 86, to: 65, wet: 0.25 },
+        { voice: 'thud', at: 0, length: 0.6, gain: 0.42, midi: 50, to: 29, wet: 0.3 },
+        { voice: 'anvil', at: 0.02, length: 0.6, gain: 0.12, midi: 62, wet: 0.4 },
+      ]);
+    case 'trait':
+      return cue(`trait-${event.trait}`, 2, own?.trait ?? [
+        { voice: 'choir', at: 0, length: 0.9, gain: 0.13, midi: 57, to: 58, wet: 0.45 },
+        { voice: 'bell', at: 0.04, length: 0.9, gain: 0.11, midi: 70, wet: 0.4 },
+      ]);
     case 'act':
-      return cue(`act-${event.action.kind}`, 2, ACTS[event.action.kind]);
+      return cue(`act-${event.action.kind}`, 2, own?.acts?.[event.action.kind] ?? ACTS[event.action.kind]);
     case 'wound': {
       const hard = severity(event.amount, event.health);
       return cue('wound', 3, [

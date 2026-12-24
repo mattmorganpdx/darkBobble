@@ -1,6 +1,7 @@
 // Plays the built game from the title to the grave and back, by touch, in headless Chrome. Software rendering only.
 // Usage: pnpm e2e
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { makeSaves, withGame } from './lib/game.mjs';
 
 /** Turns the bot may take over a chamber. It needs about ten. */
@@ -92,7 +93,8 @@ async function useGear(player, game, saves) {
   pass('Kindle cast and a pitch flask thrown by touch');
 
   await player.press('wick', held);
-  await page.waitForTimeout(500);
+  // The pause it asks for is in the game's own time, which runs slow when the machine is too busy for 20 frames a second.
+  await page.waitForTimeout(2000);
   assert.ok((await player.save()).battle, 'the wick burned without being asked twice');
   await player.press('wick', held);
   await player.on('lantern');
@@ -168,7 +170,7 @@ async function gear(player, game, saves) {
   await player.on('map');
   pass('a charm and a rite equipped at a Lantern');
 
-  const osk = game.WANDERERS['Osk the Pew-Opener'];
+  const osk = game.WORDS.chapel.keepers['Osk the Pew-Opener'];
   await player.tap('poor-box');
   await player.tap('go');
   await player.on('merchant');
@@ -238,6 +240,157 @@ async function gear(player, game, saves) {
   pass(`a chest opened: ${game.nameOf(found[0].item)}`);
 }
 
+/** Somebody met twice, what is scratched on a wall, and going from one Lantern to the other. */
+async function met(player, game, saves) {
+  const { page } = player;
+  const says = () => page.locator('.says').innerText();
+  const [stage] = game.WANDERERS.ibbot.stages;
+  await player.replaceSave(saves.kitted(saves.at('nave', 'narthex', { cleared: ['narthex', 'nave'] }), { inventory: { shards: 1 } }));
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('last-pew');
+  await page.locator('.card', { hasText: stage.seen }).waitFor();
+  await player.tap('go');
+  await player.on('wanderer');
+  await checkTargets(player, 'wanderer');
+  assert.ok((await says()).includes(stage.first[0]));
+  assert.equal((await player.save()).character.inventory.cure, 1, 'nothing was given on meeting');
+  await player.tap('give');
+  assert.ok((await says()).includes(stage.asks.thanks[0]));
+  const { inventory } = (await player.save()).character;
+  assert.deepEqual([inventory.shards, inventory.pitch, await page.locator('[data-id=give]').count()], [0, 2, 0]);
+  await player.tap('leave');
+  await player.on('map');
+  await player.tap('go');
+  await player.on('wanderer');
+  assert.ok((await says()).includes(stage.again[0][0]), 'the second meeting is as the first');
+  // Reloaded, they still know you.
+  await page.reload();
+  await player.on('title');
+  assert.deepEqual((await player.save()).met, { ibbot: { visits: 2, stage: 0, here: 2, given: true } });
+  pass('a wanderer met, given what they asked for, and met again');
+
+  const cycle = [...Array(99).keys()].slice(1).find((c) => game.marksIn('chapel', 'narthex', c).length === 2);
+  const marks = game.marksIn('chapel', 'narthex', cycle);
+  await player.replaceSave(saves.begin(saves.at('narthex', 'door-lantern', { cycle })));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  assert.deepEqual(await player.readWalls(), marks.map((m) => m.text));
+  const written = await player.save();
+  assert.deepEqual(written.read, marks.map((m) => m.id));
+  assert.equal(written.battle.turn, 0, 'reading the wall threw the orb');
+  // A finger that goes down on one and moves is aiming.
+  const [{ x, y, w, h }] = game.marksFor(player.layout(written.battle), marks);
+  await page.mouse.move(x + w / 2, y + h / 2);
+  await page.mouse.down();
+  await page.mouse.move(player.screen.width / 2, 300, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === 1);
+  await player.ready();
+  assert.equal(await page.locator('.scratched.up').count(), 0, 'the message is still up after a shot');
+  pass('messages read off both walls, and a drag from one aims');
+
+  await player.replaceSave(saves.at('choir-lantern', 'choir-stair', { kindled: ['door-lantern', 'choir-lantern'] }));
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('choir-lantern');
+  await player.tap('go');
+  await player.on('lantern');
+  await player.tap('travel');
+  await player.on('travel');
+  await checkTargets(player, 'travel');
+  await player.tap('confirm');
+  await player.on('lantern');
+  await page.getByRole('heading', { name: 'Lantern at the Drowned Door' }).waitFor();
+  const crossed = await player.save();
+  assert.deepEqual([crossed.at, crossed.lastLantern], ['door-lantern', 'door-lantern']);
+  pass('travelled from one Lantern to another');
+}
+
+/** A save as the build before this one left it, in the middle of a battle. */
+async function oldSave(player, game) {
+  const { page } = player;
+  const old = JSON.parse(await readFile(new URL('../src/world/fixtures/save-v3.json', import.meta.url), 'utf8'));
+  await page.evaluate(([seed]) => localStorage.setItem('ashen-vigil:visits', JSON.stringify({ seed, times: { 'Osk the Pew-Opener': 1 } })), [old.seed]);
+  await player.replaceSave(old);
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await page.waitForFunction((turn) => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle?.turn !== turn, old.battle.turn);
+  const now = await player.save();
+  assert.equal(now.version, game.newGame('lampwright', 1).version);
+  assert.deepEqual(now.progress.chapel.slain, ['chandler']);
+  assert.deepEqual(now.remnant, old.remnant);
+  await player.replaceSave({ ...now, battle: null, at: 'choir-lantern', from: null });
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('poor-box');
+  await player.tap('go');
+  await player.on('merchant');
+  assert.ok((await page.locator('.says').innerText()).includes(game.WORDS.chapel.keepers['Osk the Pew-Opener'].after[0][0]), 'visits from before were forgotten');
+  pass('a save from before there were many areas plays on');
+}
+
+/** With a second area under the first: down to it, and back up by the light. */
+async function below({ open, game }) {
+  const saves = makeSaves(game);
+  const all = game.AREAS.chapel.nodes.filter((n) => game.hasChamber(n) && n.kind !== 'boss').map((n) => n.id);
+  const player = await open({ screen: { width: 360, height: 640 }, scale: 1, save: saves.nearlySlain(saves.withMotes(saves.at('chandlers-door', 'bell-rope', { cleared: all }), 40)) });
+  const { page } = player;
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await playToEnd(player), 'won');
+  await page.locator('[data-id=onward]').waitFor();
+  await player.tap('onward');
+  await player.on('descent');
+  await page.waitForTimeout(1000);
+  await checkTargets(player, 'descent at 360x640');
+  // Not now, but from the map.
+  await player.tap('onward');
+  await player.on('map');
+  await player.tap('go');
+  await player.on('lantern');
+  await page.locator('.banner', { hasText: 'Lantern Kindled' }).waitFor();
+  await page.getByText(game.WORDS.proving.arrival[0]).waitFor();
+  const down = await player.save();
+  assert.deepEqual([down.area, down.at, down.lastLantern], ['proving', 'proving-lantern', 'proving-lantern']);
+  assert.deepEqual(down.progress.proving.kindled, ['proving-lantern']);
+  assert.deepEqual(down.progress.chapel.slain, ['chandler']);
+  pass('down the stair behind the Chandler, to a Lantern that took light');
+
+  await player.tap('leave');
+  await player.on('map');
+  await player.tap('go');
+  await player.on('chamber');
+  await player.ready();
+  const { battle } = await player.save();
+  assert.ok(battle.scale.health > 1, 'the second area is no harder than the first');
+  await player.shoot();
+  await player.ready();
+  await player.tap('pause');
+  await player.tap('abandon');
+  await player.tap('yes');
+  await player.on('death');
+  await player.tap('onward');
+  await player.on('lantern');
+  await player.tap('travel');
+  await player.on('travel');
+  await checkTargets(player, 'travel at 360x640');
+  await player.tap('to-door-lantern');
+  await player.tap('confirm');
+  await player.on('lantern');
+  const up = await player.save();
+  assert.deepEqual([up.area, up.at, up.remnant.area], ['chapel', 'door-lantern', 'proving']);
+  await player.tap('leave');
+  await player.on('map');
+  await page.locator('.afar', { hasText: 'the Proving Ground' }).waitFor();
+  await checkTargets(player, 'map at 360x640 with a remnant elsewhere');
+  pass('back up by the light, and the map says where the remnant hangs');
+  assert.deepEqual(player.errors, [], 'the page had errors below');
+}
+
 async function run({ open, game }) {
   const saves = makeSaves(game);
   const player = await open({ query: '?seed=11', scale: 1 });
@@ -261,7 +414,7 @@ async function run({ open, game }) {
   await player.on('lantern');
   await player.tap('rest');
   await page.locator('.banner', { hasText: 'Lantern Kindled' }).waitFor();
-  assert.deepEqual((await player.save()).kindled, ['door-lantern']);
+  assert.deepEqual((await player.save()).progress.chapel.kindled, ['door-lantern']);
   await checkTargets(player, 'lantern');
   await player.tap('leave');
   await player.on('map');
@@ -308,7 +461,7 @@ async function run({ open, game }) {
   assert.equal(await playToEnd(player), 'won');
   await player.on('victory');
   const won = await player.save();
-  assert.deepEqual(won.cleared, ['narthex']);
+  assert.deepEqual(won.progress.chapel.cleared, ['narthex']);
   assert.ok(won.character.motes > 0 && won.battle === null);
   await page.locator('[data-id=onward]').waitFor();
   await checkTargets(player, 'victory');
@@ -341,7 +494,7 @@ async function run({ open, game }) {
   await player.tap('back');
   await player.on('lantern');
   await player.tap('rest');
-  assert.deepEqual((await player.save()).cleared, [], 'resting did not fill the chambers');
+  assert.deepEqual((await player.save()).progress.chapel.cleared, [], 'resting did not fill the chambers');
   pass(`levelled to ${spent.character.level}, rested`);
 
   // Abandoned, which is a death: the motes stay in the chamber.
@@ -396,7 +549,7 @@ async function run({ open, game }) {
     if (result === 'lost') {
       await player.tap('onward');
       await player.on('lantern');
-      await player.replaceSave({ ...(await player.save()), cleared: ['narthex'] });
+      await player.replaceSave(saves.progressed(await player.save(), { cleared: ['narthex'] }));
       await player.tap('continue');
       await player.on('map');
     }
@@ -419,7 +572,7 @@ async function run({ open, game }) {
     result = await playToEnd(player);
   }
   assert.ok(acted, 'no Gloam ever struck');
-  assert.ok((await player.save()).cleared.includes('nave'));
+  assert.ok((await player.save()).progress.chapel.cleared.includes('nave'));
   await player.tap('onward');
   await player.on('map');
   pass(`the nave won against the Gloam${tries > 1 ? `, at try ${tries}` : ''}`);
@@ -447,10 +600,12 @@ async function run({ open, game }) {
   assert.equal(await playToEnd(player), 'won');
   await page.locator('.banner', { hasText: 'Vigil Kept' }).waitFor();
   const kept = await player.save();
-  assert.deepEqual(kept.bossesSlain, ['chandler']);
+  assert.deepEqual(kept.progress.chapel.slain, ['chandler']);
+  // Which card follows depends on whether there is anywhere to go down to.
+  const [closing, line] = game.areaBelow('chapel') ? ['descent', 'down'] : ['closing', 'shut'];
   await player.tap('onward');
-  await player.on('closing');
-  await page.getByText('The way down is not yet open').waitFor();
+  await player.on(closing);
+  await page.getByText(game.WORDS.chapel.descent[line]).waitFor();
   await page.waitForTimeout(1000);
   await checkTargets(player, 'closing');
   await player.tap('onward');
@@ -497,10 +652,12 @@ async function run({ open, game }) {
   assert.ok((await player.save()).battle, 'the save was overwritten before an origin was chosen');
   await player.tap('begin');
   await player.on('map');
-  assert.deepEqual((await player.save()).kindled, []);
+  assert.deepEqual((await player.save()).progress, {});
   pass('a new Vigil asks before it overwrites');
   await gear(player, game, saves);
   await useGear(player, game, saves);
+  await met(player, game, saves);
+  await oldSave(player, game);
   assert.deepEqual(player.errors, [], 'the page had errors');
   await page.context().close();
 
@@ -523,7 +680,7 @@ async function run({ open, game }) {
   await small.on('equipment');
   await checkTargets(small, 'equipment at 360x640');
   await small.replaceSave(laden(saves));
-  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith']]) {
+  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith'], ['last-pew', 'wanderer']]) {
     await small.tap(node === 'poor-box' ? 'continue' : 'leave');
     await small.on('map');
     await small.tap(node);
@@ -542,7 +699,7 @@ async function run({ open, game }) {
   await small.page.locator('[data-id=onward]').waitFor();
   await checkTargets(small, 'victory at 360x640');
   await small.tap('onward');
-  await small.on('closing');
+  await small.on(closing);
   await small.page.waitForTimeout(1000);
   await checkTargets(small, 'closing at 360x640');
   assert.deepEqual(small.errors, [], 'the page had errors at 360x640');
@@ -552,6 +709,7 @@ async function run({ open, game }) {
 const started = Date.now();
 try {
   await withGame(run);
+  await withGame(below, { proving: true });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (error) {
   console.error('e2e FAILED\n', error);

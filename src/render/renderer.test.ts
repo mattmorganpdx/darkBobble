@@ -5,9 +5,15 @@ import { battle } from '../sim/battle';
 import { canCast, RITE_RULES, riteTargets } from '../sim/rites';
 import { lowestRow } from '../sim/grid';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
-import { SHOT_KINDS, type BattleEvent, type BattleState, type Command, type EquippedRite, type Loadout, type RiteEffect } from '../sim/types';
+import { rowLength, SHOT_KINDS, type BattleEvent, type BattleState, type Command, type EquippedRite, type Loadout, type RiteEffect } from '../sim/types';
+import { chambersOf, EVERY_AREA, PROVING } from '../testing/areas';
 import { chamberFor, hasChamber } from '../world/area';
 import * as characters from '../world/character';
+import type { AreaDef } from '../world/types';
+import { marksIn, type Mark } from '../world/messages';
+import type { ActStage } from './acts';
+import { chapel } from './areas/chapel';
+import { marksFor } from './layout';
 import type { Renderer as RendererType } from './renderer';
 
 /** A canvas that takes every call and draws nothing. */
@@ -61,7 +67,7 @@ const shown = (r: RendererType) => ({
   items: r['gear'].items,
   boons: r['boons'],
   phase: r['phase'],
-  foes: [...r['foes'].list()].map(({ id, health, countdown, staggered, phase }) => ({ id, health, countdown, staggered, phase })),
+  foes: r['foes'].list().map(({ id, health, countdown, staggered, phase, cells, shielded }) => ({ id, health, countdown, staggered, phase, cells, shielded })),
 });
 const truth = (s: BattleState) => ({
   rows: trimmed(s.rows),
@@ -78,7 +84,7 @@ const truth = (s: BattleState) => ({
   items: s.items,
   boons: s.boons,
   phase: s.phase,
-  foes: s.enemies.filter((e) => e.health > 0).map(({ id, health, countdown, staggered, phase }) => ({ id, health, countdown, staggered, phase })),
+  foes: s.enemies.filter((e) => e.health > 0).map(({ id, health, countdown, staggered, phase, cells, shielded = false }) => ({ id, health, countdown, staggered, phase, cells, shielded })),
 });
 /** Rows below the last orb come and go. */
 const trimmed = (rows: BattleState['rows']) => rows.slice(0, lowestRow(rows) + 1);
@@ -105,12 +111,12 @@ function choose(state: BattleState, rng: ReturnType<typeof rngOf>): Command {
   return { kind: 'fire', angle: tries.reduce((a, b) => (b.worth > a.worth ? b : a)).angle };
 }
 
-function plays(loadout: Loadout, node: string, seed: number): void {
+function plays(loadout: Loadout, node: string, seed: number, area: AreaDef = CHAPEL): void {
   // Half of them begin hollowed, for a cure to undo.
   const items = { pitch: 3, cure: 2, wick: 1 };
-  const state = battle.start(chamberFor(CHAPEL, node, 1), loadout, { health: loadout.maxHealth, phials: 3, curse: seed % 2 ? 100 : 40, items }, seed);
+  const state = battle.start(chamberFor(area, node, 1), loadout, { health: loadout.maxHealth, phials: 3, curse: seed % 2 ? 100 : 40, items }, seed);
   const renderer = new Renderer(blankCanvas());
-  renderer.load(state, node);
+  renderer.load(state, node, { theme: area.theme, marks: marksIn(area.id, node, seed), read: [`${area.id}/one`] });
   const heard: BattleEvent[] = [];
   renderer.onEvent = (e) => heard.push(e);
   const rng = rngOf({ rng: seed * 31 });
@@ -174,6 +180,48 @@ describe('Renderer', () => {
       const loadout: Loadout = { ...DEFAULT_LOADOUT, maxHealth: 400, critChance: 0.5, chargeRate: 2, sling: { id: `a-${shot}`, shot, pressWeight: 1 }, rites, perks };
       plays(loadout, node, i + 50);
     });
+  });
+
+  // The registered areas with their own looks, and the proving ground with none, where every kind of enemy is.
+  it.each(chambersOf(EVERY_AREA))('keeps up in %s', { timeout: 60_000 }, (_, area, node) => {
+    for (const seed of [1, 2, 3]) plays({ ...DEFAULT_LOADOUT, maxHealth: 5000, power: 14 }, node, seed, area);
+  });
+
+  it('was shown everything an enemy can be', () => {
+    expect(['shield', 'blocked', 'move', 'blast', 'phase', 'stagger'].filter((kind) => !seen.has(kind))).toEqual([]);
+  });
+
+  it('plays a trait nobody has drawn, and one its area has', () => {
+    const chamber = chamberFor(PROVING, 'proving-door', 1);
+    const state = battle.start(chamber, DEFAULT_LOADOUT, { health: 100, phials: 0, curse: 0 }, 1);
+    const at = { row: 0, col: 0 };
+    const event: BattleEvent = { kind: 'trait', enemy: 0, trait: 'shed', cells: [{ at, cell: { kind: 'stone' } }] };
+    const show = (): RendererType => {
+      const renderer = new Renderer(blankCanvas());
+      renderer.load(state, 'here', { theme: 'chapel' });
+      renderer.play([event]);
+      for (let i = 0; i < 40 && renderer.busy; i++) renderer.frame(0.1);
+      return renderer;
+    };
+    expect(show()['rows'][0][0]).toEqual({ kind: 'stone' });
+    const own = vi.fn((it: Extract<BattleEvent, { kind: 'trait' }>, stage: ActStage) => (stage.change(it.cells[0].at, it.cells[0].cell), 0.2));
+    chapel.traits = { shed: own };
+    expect(show()['rows'][0][0]).toEqual({ kind: 'stone' });
+    expect(own).toHaveBeenCalledOnce();
+    delete chapel.traits;
+  });
+
+  it('finds the message under a finger, unless something hangs before it', () => {
+    const mark: Mark = { id: 'chapel/neck-first', text: 'The neck first.', side: 'left', height: 0.5 };
+    const renderer = new Renderer(blankCanvas());
+    const chamber = chamberFor(CHAPEL, 'narthex', 1);
+    renderer.load(battle.start(chamber, DEFAULT_LOADOUT, { health: 100, phials: 0, curse: 0 }, 1), 'here', { marks: [mark] });
+    for (let i = 0; i < 20; i++) renderer.frame(0.1);
+    const [{ x, y, w, h }] = marksFor(renderer.layout, [mark]);
+    expect(renderer.markAt(x + w / 2, y + h / 2)).toBe(mark);
+    expect(renderer.markAt(x + w * 3, y)).toBeNull();
+    renderer['rows'] = Array.from({ length: 14 }, (_, row) => Array.from({ length: rowLength(row) }, () => ({ kind: 'stone' as const })));
+    expect(renderer.markAt(x + w / 2, y + h / 2)).toBeNull();
   });
 
   it('was shown everything gear can do', () => {

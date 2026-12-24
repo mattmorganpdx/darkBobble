@@ -623,7 +623,8 @@ describe('properties, with every kind of gear', { timeout: 120_000 }, () => {
       rites: EFFECTS.map((effect, i) => ({ id: `rite-${i}`, cost: 5, effect })),
       perks: PERKS.map((p, i) => ({ ...p, from: `charm-${i}` })),
     };
-    const chamber = chamberFor(CHAPEL, node, 1 + (seed % 5));
+    // Other clots, but no harder ones: a longer battle has more in it.
+    const chamber = { ...chamberFor(CHAPEL, node, 1 + (seed % 5)), scale: undefined };
     // Nothing in the Chapel fogs, curses or chains, so some of its orbs begin that way.
     const mods = rngOf({ rng: seed });
     for (const cell of chamber.rows.flat()) if (cell?.kind === 'orb' && mods.chance(0.15)) cell.mod = mods.pick(['fog', 'cursed', 'chained', 'ember']);

@@ -22,6 +22,8 @@ export interface Turn {
   slain: number;
   /** Something fell, soul or not. */
   fell: boolean;
+  /** A trait has changed the board, so something may have come loose. */
+  stirred: boolean;
   /** Relics that have fallen and not yet been collected. */
   relics: Array<{ relic: RelicKind; value: number; from: CellRef }>;
   /** Relics that have been. */
@@ -42,6 +44,7 @@ export const newTurn = (state: BattleState, events: BattleEvent[]): Turn => ({
   dropped: 0,
   slain: 0,
   fell: false,
+  stirred: false,
   relics: [],
   collected: [],
   owed: 0,
@@ -56,7 +59,7 @@ export function gainMotes({ state, events }: Turn, amount: number): void {
 }
 
 export function payOut(turn: Turn): void {
-  gainMotes(turn, Math.round(turn.owed * moteFactor(turn.state)));
+  gainMotes(turn, Math.round(turn.owed * moteFactor(turn.state) * turn.state.scale.motes));
   turn.owed = 0;
 }
 
@@ -205,7 +208,7 @@ export function slay(turn: Turn, enemy: Enemy): void {
   enemy.health = 0;
   enemy.cells = [];
   turn.slain++;
-  const motes = Math.round(defOf(enemy).motes * moteFactor(turn.state));
+  const motes = Math.round(defOf(enemy).motes * moteFactor(turn.state) * turn.state.scale.motes);
   turn.events.push({ kind: 'slain', enemy: enemy.id, cells, motes });
   gainMotes(turn, motes);
   find(turn, 'slain', cells[0], { enemy });

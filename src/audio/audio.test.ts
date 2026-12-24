@@ -83,6 +83,8 @@ it('is safe to call where there is no Web Audio, before and after unlock', () =>
     audio.aim(null);
     audio.danger(1);
     audio.music('chapel');
+    audio.music('chapel', 'boss');
+    audio.setFoes(['guttering']);
     audio.music(null);
     audio.setLevels({ master: 1, sfx: 1, music: 1 });
     audio.suspend();

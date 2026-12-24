@@ -1,10 +1,12 @@
 import { AREAS } from '../data/areas';
 import { nodeOf } from '../world/area';
 import { canLevelUp, levelCost } from '../world/character';
+import { isKindled } from '../world/progress';
 import { STATS, type GameState, type Stat } from '../world/types';
 import { lanternArt } from './art';
 import { art, button, el } from './dom';
 import type { Screen } from './shell';
+import { canCross } from './travel';
 import { vitals } from './vitals';
 import { count, nextPoint, nextRiteSlot, STAT_WORDS } from './words';
 
@@ -12,13 +14,14 @@ export interface LanternActions {
   rest(): void;
   levelUp(): void;
   equip(): void;
+  travel(): void;
   leave(): void;
 }
 
 /** `news` is what has just happened: a waking, a rest. `kindling` plays the lighting and its banner. */
 export function lanternScreen(game: GameState, news: string[], kindling: boolean, on: LanternActions): Screen {
   const node = nodeOf(AREAS[game.area], game.at);
-  const lit = game.kindled.includes(node.id);
+  const lit = isKindled(game, node);
   const words = news.length > 0 ? news : [lit ? 'The flame leans toward you.' : 'The oil is old, but there is oil.'];
   return {
     name: 'lantern',
@@ -36,7 +39,7 @@ export function lanternScreen(game: GameState, news: string[], kindling: boolean
           'div',
           { class: 'buttons' },
           button(
-            [el('span', {}, lit ? 'Rest' : 'Kindle the Lantern'), el('small', {}, 'Heals you and fills your phials. Every chamber fills again.')],
+            [el('span', {}, lit ? 'Rest' : 'Kindle the Lantern'), el('small', {}, 'Heals you and fills your phials. The chambers here fill again.')],
             on.rest,
             { look: 'main', cue: 'none', id: 'rest' },
           ),
@@ -46,7 +49,12 @@ export function lanternScreen(game: GameState, news: string[], kindling: boolean
             button('Level up', on.levelUp, { off: !lit, id: 'levelup' }),
             button('Equipment', on.equip, { off: !lit, id: 'equipment' }),
           ),
-          button('Leave', on.leave, { cue: 'back', id: 'leave' }),
+          el(
+            'div',
+            { class: 'pair' },
+            button('Travel', on.travel, { off: !lit || !canCross(game), id: 'travel' }),
+            button('Leave', on.leave, { cue: 'back', id: 'leave' }),
+          ),
         ),
       ),
     ),

@@ -8,8 +8,9 @@ import { settlePerks } from './perks';
 import { pressDown, pushBack, restingScroll, settle } from './press';
 import { advance, refresh } from './queue';
 import { canCast, cast, RITE_RULES } from './rites';
+import { traitsOf } from './traits';
 import { trace } from './trace';
-import { CHARGE_MAX, FULL_CURSE, PUSHBACK_FREED } from './tuning';
+import { CHARGE_MAX, FULL_CURSE, NO_SCALE, PUSHBACK_FREED } from './tuning';
 import { addCharge, bare, collect, cure, dropLoose, free, heal, liftFog, newTurn, payOut, setBoon, type Turn } from './turn';
 import { VIGIL_ROW, type BattleApi, type BattleEvent, type BattleState, type Cell, type Command, type ItemKind, type Shot } from './types';
 
@@ -33,7 +34,7 @@ const start: BattleApi['start'] = (chamber, loadout, carried, seed) => {
     phase: 'playing',
     turn: 0,
     rows: chamber.rows.map((row) => row.map((cell) => cell && { ...cell })),
-    enemies: chamber.enemies.map(({ def, at }, id) => newEnemy(id, def, at)),
+    enemies: chamber.enemies.map(({ def, at }, id) => newEnemy(id, def, at, chamber.scale)),
     scroll: 0,
     misses: 0,
     missLimit: chamber.missLimit,
@@ -50,6 +51,7 @@ const start: BattleApi['start'] = (chamber, loadout, carried, seed) => {
     items: { pitch: 0, cure: 0, wick: 0, ...carried.items },
     loot: [],
     spent: [],
+    scale: { ...(chamber.scale ?? NO_SCALE) },
     rng: seed,
   };
   state.missLimit = Math.max(1, chamber.missLimit + perksOf(state, 'missLimit').reduce((sum, p) => sum + p.by, 0));
@@ -101,6 +103,16 @@ function finish(state: BattleState, phase: 'won' | 'lost' | 'retreated', cause: 
   return events;
 }
 
+const isPastVigil = (state: BattleState): boolean => lowestRow(state.rows) - state.scroll >= VIGIL_ROW;
+
+/** Lets fall what has come loose since the last time, and takes in what fell. */
+function tidy(turn: Turn): void {
+  dropLoose(turn);
+  payOut(turn);
+  collect(turn);
+  settle(turn.state, turn.events);
+}
+
 /** Everything after what the player did: perks, relics, the Gloam's answer, the Press, and the next shot. */
 function endTurn(turn: Turn, by: 'shot' | 'rite'): BattleEvent[] {
   const { state, events } = turn;
@@ -115,15 +127,12 @@ function endTurn(turn: Turn, by: 'shot' | 'rite'): BattleEvent[] {
   // A goal met now is met before the Gloam can answer.
   if (reached(turn)) return finish(state, 'won', 'goal', events);
 
-  const { slain } = turn;
+  const { slain, popped } = turn;
   gloamPhase(turn);
   if (state.player.health <= 0) return finish(state, 'lost', 'health', events);
-  if (turn.slain > slain) {
-    // Something died of its own strike.
-    dropLoose(turn);
-    payOut(turn);
-    collect(turn);
-    settle(state, events);
+  // Something died of its own strike, or a trait has been at the clot.
+  if (turn.slain > slain || turn.popped > popped || turn.stirred) {
+    tidy(turn);
     if (reached(turn)) return finish(state, 'won', 'goal', events);
   }
   if (state.boons.mend > 0) {
@@ -132,7 +141,16 @@ function endTurn(turn: Turn, by: 'shot' | 'rite'): BattleEvent[] {
   }
 
   press(turn, by === 'shot');
-  if (lowestRow(state.rows) - state.scroll >= VIGIL_ROW) return finish(state, 'lost', 'vigil', events);
+  if (isPastVigil(state)) return finish(state, 'lost', 'vigil', events);
+  const said = events.length;
+  for (const enemy of living(state)) for (const trait of traitsOf(enemy)) if (enemy.health > 0) trait.turnStart?.(turn, enemy);
+  if (events.length > said) {
+    settlePerks(turn);
+    tidy(turn);
+    if (state.player.health <= 0) return finish(state, 'lost', 'health', events);
+    if (reached(turn)) return finish(state, 'won', 'goal', events);
+    if (isPastVigil(state)) return finish(state, 'lost', 'vigil', events);
+  }
   if (by === 'shot') advance(state);
   else refresh(state);
   loadGift(turn);

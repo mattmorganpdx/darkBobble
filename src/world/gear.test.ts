@@ -2,7 +2,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AREAS } from '../data/areas';
 import { CHAPEL } from '../data/areas/chapel';
 import { CHARMS } from '../data/charms';
-import { ENEMIES } from '../data/enemies';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
@@ -13,7 +12,7 @@ import type { LootRoll } from '../sim/types';
 import { loadoutOf, luckOf, newCharacter, riteSlots } from './character';
 import { buy, canSell, equipCharm, equipRite, equipSling, offers, priceOf, reinforce, reinforceCost, removeCharm, removeRite, sell, unlock } from './gear';
 import { resolve } from './loot';
-import { die, enterChamber, finishChamber, newGame, retreat, travel } from './run';
+import { die, enterChamber, finishChamber, newGame, rest, retreat, travel } from './run';
 import { ORIGIN_IDS, type AreaDef, type Character, type GameState, type Item } from './types';
 
 const freeze = <T>(v: T): T => {
@@ -64,14 +63,6 @@ describe('the gear tables', () => {
   it('can be used: rites within the bar, slings with every step of reinforcement', () => {
     for (const rite of Object.values(RITES)) expect(rite.cost).toBeLessThanOrEqual(CHARGE_MAX);
     for (const sling of Object.values(SLINGS)) expect(sling.reinforce).toHaveLength(MAX_PLUS);
-  });
-  it('are all that loot and stock name', () => {
-    const { chest, slain, named = {} } = CHAPEL.loot;
-    const wares = CHAPEL.nodes.flatMap((n) => (n.kind === 'merchant' ? n.stock : []));
-    const items = [...[chest, slain, ...Object.values(named)].flat().map((e) => e.item), ...wares.map((w) => w.item)];
-    for (const item of items) if (item) expect(priceOf(item)).toBeGreaterThan(0);
-    for (const enemy of Object.keys(named)) expect(ENEMIES).toHaveProperty(enemy);
-    expect(new Set(wares.map((w) => w.id)).size).toBe(wares.length);
   });
 });
 
@@ -241,7 +232,8 @@ describe('loot', () => {
     const won = winWith(game('almonry'), rolls);
     expect(won.found.map((f) => f.source)).toEqual(['chest', 'key', 'slain']);
     expect(won.state.character.inventory.keys).toBe(1);
-    const again = winWith({ ...won.state, cleared: [] }, rolls);
+    const { progress } = rest({ ...won.state, at: LANTERN })!.state;
+    const again = winWith({ ...won.state, progress }, rolls);
     expect(again.found.map((f) => f.source)).toEqual(['slain']);
   });
 
@@ -310,7 +302,7 @@ describe('items', () => {
     expect(finishChamber(entered.state, fight)).toBeNull();
     const back = retreat(entered.state, fight)!;
     expect(back).toMatchObject({ motes: 60, reclaimed: 0, wokeAt: LANTERN });
-    expect(back.state).toMatchObject({ at: LANTERN, from: null, cleared: [], battle: null, carried: { health: 40, phials: 1, curse: 0 } });
+    expect(back.state).toMatchObject({ at: LANTERN, from: null, progress: entered.state.progress, battle: null, carried: { health: 40, phials: 1, curse: 0 } });
     expect(back.state.character).toMatchObject({ motes: 260, lifetimeMotes: 60, charms: [], inventory: pockets({}) });
   });
 

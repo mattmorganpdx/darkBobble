@@ -54,7 +54,8 @@ try {
       const { uiCue } = await import('/src/audio/ui-cues.ts');
       const { heartbeat } = await import('/src/audio/heartbeat.ts');
       const { DEFAULT_LEVELS } = await import('/src/audio/tuning.ts');
-      const { TRACKS, UI_CUES } = await import('/src/audio/types.ts');
+      const { UI_CUES } = await import('/src/audio/types.ts');
+      const { FOE_CUES, TRACKS } = await import('/src/audio/tracks.ts');
       const { ITEM_KINDS, SHOT_KINDS } = await import('/src/sim/types.ts');
       const { RITE_RULES } = await import('/src/sim/rites.ts');
 
@@ -86,6 +87,13 @@ try {
         stagger: { kind: 'stagger', enemy: 0 },
         phase: { kind: 'phase', enemy: 0, phase: 1 },
         slain: { kind: 'slain', enemy: 0, cells: [at], motes: 40 },
+        'shield up': { kind: 'shield', enemy: 0, up: true },
+        'shield broken': { kind: 'shield', enemy: 0, up: false },
+        'blocked by a shield': { kind: 'blocked', enemy: 0, by: 'shield' },
+        'blocked by hiding': { kind: 'blocked', enemy: 0, by: 'hiding' },
+        move: { kind: 'move', enemy: 0, from: at, to: at, cell: orb },
+        blast: { kind: 'blast', enemy: 0, cells: [at] },
+        trait: { kind: 'trait', enemy: 0, trait: 'shed', cells: [] },
         'intent (parry)': { kind: 'intent', enemy: 0, intent: act('strike').action, countdown: 1 },
         ...Object.fromEntries(['strike', 'press', 'petrify', 'shroud', 'taint', 'grow', 'mend', 'summon', 'snatch', 'recolour'].map((kind) => [`act ${kind}`, act(kind)])),
         wound: { kind: 'wound', amount: 20, health: 60, from: 0 },
@@ -117,6 +125,11 @@ try {
         'curse lifted': { kind: 'curse', amount: -30, curse: 0, hollowed: false },
         'heal perk': { kind: 'heal', amount: 15, health: 90, phials: 2, source: 'perk' },
       };
+      // Whatever enemies have of their own, in every area.
+      for (const [def, foe] of Object.entries(FOE_CUES)) {
+        for (const [action] of Object.entries(foe.acts ?? {})) events[`${def} ${action}`] = [act(action), { foe }];
+        for (const kind of ['hurt', 'stagger', 'phase', 'slain', 'trait']) if (foe[kind]) events[`${def} ${kind}`] = [events[kind], { foe }];
+      }
       /** One turn in which everything happens at once, with a boss's music under it. */
       const mayhem = [
         [0, events.shot], [0.3, events.attach], [0.32, pop(20, 'bone')], [0.33, hurt({ crit: true, weak: true })], [0.34, hurt({})],
@@ -313,6 +326,7 @@ try {
         audio.ui('reinforce', 10);
         audio.setSling('twin');
         audio.setRites([16, 24]);
+        audio.setFoes(['guttering']);
         audio.battle({ kind: 'charge', amount: 20, charge: 20, max: 60 });
         audio.battle({ kind: 'rite', slot: 0, id: 'kindle', effect: 'load', cells: [], enemies: [] });
         audio.danger(0.9);
@@ -332,8 +346,8 @@ try {
         use();
         await wait(300);
         const states = { before, made: contexts.length, unlocked: contexts[0]?.state };
-        for (const track of ['chapel', 'chapel-boss', 'chapel-boss', 'lantern', 'merchant', 'smith', null, 'death', 'victory']) {
-          audio.music(track);
+        for (const track of [['chapel'], ['chapel', 'boss'], ['chapel-boss'], ['nowhere', 'explore'], ['lantern'], ['merchant'], ['smith'], [null], ['death'], ['victory']]) {
+          audio.music(...track);
           await wait(60);
         }
         audio.suspend();

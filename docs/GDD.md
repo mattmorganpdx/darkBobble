@@ -125,6 +125,8 @@ Every enemy shows what it will do next and in how many turns.
 
 Actions are data, shared by every enemy: `strike` (damage you), `press` (sink the clot a row), `petrify` (turn nearby orbs to stone), `shroud` (fog nearby orbs), `taint` (curse nearby orbs), `grow` (add orbs around itself), `mend` (heal itself or another), `summon` (place a lesser Gloam), `snatch` (turn your loaded orb to stone), `recolour` (scramble nearby humours).
 
+Some of the Gloam are more than their actions. **Armour** dulls what orbs do to them, unless the orbs are of their weakness. A **shield** holds until one humour is freed beside it. Some **hide** until they are about to act, some **move** along the clot, some **explode** when slain where they hang, and some have an **aura** that strengthens the others around them. The drop answers all of these.
+
 ### 4.5 Bosses
 
 Multi-cell, rooted, with phases at health thresholds. Each has a pattern of intents to learn, a weakness humour, and one mechanic that is its own. A boss chamber is won by killing it; the clot around it regrows through its `grow` action so there is always something to match.
@@ -186,6 +188,8 @@ The Underkeep is a chain of **areas**. Each is a small map of nodes: Lanterns, c
 - From a Lantern you travel node to node. Health, phials and curse carry between chambers.
 - **Resting at a Lantern** refills health and phials, cures curse, and **resets every chamber** in the area (bosses and opened shortcuts stay done).
 - A chamber's layout is fixed for the cycle: the same clot every time you return. The queue is not.
+- From any lit Lantern you can **travel** to any other, in any area. It is not a rest.
+- Behind a slain boss's door is the way down to the next area. What was done in an area stays done, and resting fills only the area you rest in.
 - **Shortcuts**: some chambers hold a lever relic. Drop it and a short path from the Lantern to the boss opens for good.
 
 ### 6.2 Death
@@ -203,6 +207,8 @@ The Underkeep is a chain of **areas**. Each is a small map of nodes: Lanterns, c
 5. **The Foundry of Bells**. Pressers, armour. Boss: **the Bell That Eats**.
 6. **The Lightless Throne**. Everything. Boss: **the First Lampwright**.
 
+Each area has its own humour of trouble, its own shapes of clot, and its own look and sound. Each is worth about seven levels the first time through. How to make one is in `docs/AREAS.md`.
+
 ### 6.4 No end
 
 - **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb.
@@ -212,7 +218,7 @@ The Underkeep is a chain of **areas**. Each is a small map of nodes: Lanterns, c
 ### 6.5 Others
 
 - **Wanderers**: a handful of characters met at fixed nodes whose short stories advance when you find them again. Some sell, one reinforces slings, one teaches rites.
-- **Scratched messages**: short lines found in chambers, built from a fixed vocabulary ("bank shot ahead", "be wary of left"). Some lie.
+- **Scratched messages**: short lines on the walls beside the field, up to two in a chamber. Tap one to read it. Some lie.
 - **Oaths** (later): pick one of several orders for a standing bonus and a task list.
 
 ## 7. Presentation

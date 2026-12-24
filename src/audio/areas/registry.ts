@@ -1,0 +1,8 @@
+// What every area sounds like, by theme id. One line for each, under its number, so that areas can be added side by side.
+// 1. The Sunken Chapel
+export { chapel } from './chapel';
+// 2. The Tallow Catacombs
+// 3. The Drowned Archive
+// 4. The Moth Gardens
+// 5. The Foundry of Bells
+// 6. The Lightless Throne

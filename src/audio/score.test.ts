@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { inMode } from './pitch';
 import { createScore } from './score';
 import { MUSIC_VOICES } from './tuning';
-import { type Bar, TRACKS, type Track } from './types';
+import { moodOf, soundOf, trackOf, TRACKS } from './tracks';
+import type { Bar, Track } from './types';
 
 const bars = (track: Track, seed: number, count: number): Bar[] => {
   const next = createScore(track, seed);
   return Array.from({ length: count }, next);
 };
+
+it('names a track for each area and mood, and the Chapel’s for one without', () => {
+  expect(TRACKS).toEqual(expect.arrayContaining(['title', 'chapel', 'chapel-boss']));
+  expect([trackOf('chapel', 'explore'), trackOf('chapel', 'boss'), trackOf('nowhere', 'boss'), trackOf('toString', 'explore')]).toEqual(['chapel', 'chapel-boss', 'chapel-boss', 'chapel']);
+  expect(moodOf('chapel-boss')).toBe('boss');
+  expect(soundOf('gone-boss')).toBe(soundOf('chapel'));
+});
 
 describe.each(TRACKS)('the %s score', (track) => {
   it('is the same for the same seed and not for another', () => {
