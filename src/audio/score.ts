@@ -4,7 +4,7 @@
 import { rngOf } from '../core/rng';
 import { voicing } from './pitch';
 import { moodOf, soundOf } from './tracks';
-import { COMMON_TRACKS, type Bar, type BossScore, type Chord, type CommonTrack, type Drone, type ExploreScore, type Note, type Track, type VoiceName } from './types';
+import { COMMON_TRACKS, type Bar, type BossScore, type Chord, type CommonTrack, type Drone, type ExploreScore, type Note, type Track, type Tune, type VoiceName } from './types';
 
 type Rng = ReturnType<typeof rngOf>;
 
@@ -46,13 +46,19 @@ const drone = (midi: number, seconds: number, gain: number): Note => ({ voice: '
 const dronesOf = (drones: Drone[], seconds: number): Note[] => drones.map(({ midi, gain }) => drone(midi, seconds, gain));
 
 /** The descent, as an area has it. */
-function explore({ seconds, drones, first, wander, pad, rings, toll, noises = [] }: ExploreScore): Writer {
+function explore({ seconds, drones, first, wander, pad, rings, toll, noises = [], tune }: ExploreScore): Writer {
   const ways = { ...WANDER, ...wander };
   let chord = first;
   let last = 0;
   let tollAt = toll?.first ?? -1;
+  /** The line of the tune being sung, and the bar it began on. A few bars go by before the first. */
+  let line: Tune['lines'][number] = [];
+  let since = 0;
   return (bar, rng) => {
-    if (bar > 0) chord = rng.pick(ways[chord]);
+    if (tune && bar >= since + line.length + tune.rest) [line, since] = [rng.pick(tune.lines), bar];
+    const sung = line[bar - since];
+    if (sung) chord = sung.chord;
+    else if (bar > 0) chord = rng.pick(ways[chord]);
     const notes = dronesOf(drones, seconds);
     // The hall is left empty now and then, but never twice in a row for long: the drone goes on.
     if (bar > 0 && !rng.chance(pad.rest)) {
@@ -63,6 +69,7 @@ function explore({ seconds, drones, first, wander, pad, rings, toll, noises = []
       last = fresh(rng, rings.lows.flatMap((low) => voicing(CHORDS[chord], low)), last);
       notes.push({ voice: rings.voice, at: slot * rings.every + rng.float() * 0.3, length: rings.length, gain: rings.gain + rng.float() * rings.more, midi: last, pan: rng.float() * 0.8 - 0.4, wet: 0.7 });
     }
+    if (tune) for (const [at, long, midi] of sung?.notes ?? []) notes.push({ voice: tune.voice, at: at * tune.step, length: long * tune.step + tune.ring, gain: tune.gain, midi, wet: 0.55 });
     if (toll && bar === tollAt) {
       for (const { at, midi } of [{ at: 0, midi: toll.midi }, ...(toll.then ?? [])]) notes.push({ voice: toll.voice, at: 0.1 + at, length: toll.length, gain: toll.gain, midi, wet: 0.7 });
       tollAt += toll.least + rng.int(toll.spare + 1);

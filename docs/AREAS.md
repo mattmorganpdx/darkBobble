@@ -73,6 +73,8 @@ Patterns of actions and phases as in GDD §4. Besides those, each of these is on
 | `moves: 2` | Every second turn, changes places with an orb it touches. One cell, not rooted |
 | `explodes: 30` | Slain where it hangs, frees every orb touching it and does this much to other Gloam there. Not when dropped |
 | `aura: { reach: 2.5, harm: 1.5, armour: 6 }` | Every other Gloam within reach strikes harder, or is armoured |
+| `poses: 'motes'` | On screen it is that relic, with no intent shown, until its first phase. `belowHealth: 0.99` ends it at the first blow |
+| `shears: 3.4` | While it lives the aim guide is no longer than this, and shows no bounce |
 
 An area's chambers may use enemies from any other area by id. The scale is that of where they are met.
 
@@ -148,7 +150,7 @@ Ibbot's words are written. The node's name and its place on the map are yours. I
 - `portraits`: units are orb diameters, the origin is the middle of its cells, `reach` is half its width and height. The kit is `src/render/portrait-kit.ts`. Dark body on `body`, what glows on `lit`. Told apart by outline at 40 pixels, before colour.
 - `scene` and `ground`: the kit is `src/render/backdrop-kit.ts`. Keep the middle of the wall dark and quiet, since the glass hangs in front of it. Ids inside `ground` must begin with the area's id.
 - `accents`: the vigil line, the map's paths and places, the boss's door. Leave text and buttons as they are.
-- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). `hall` near 0 is a small dry room, and `toll.then` makes a phrase of the toll. Change the tempo, the voices, the chords and the noises, not only the notes.
+- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). `hall` near 0 is a small dry room, and `toll.then` makes a phrase of the toll. Change the tempo, the voices, the chords and the noises, not only the notes. An `ExploreScore` may have a `tune`, sung line by line over chords of its own.
 
 ## 9. Tone
 

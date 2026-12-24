@@ -171,6 +171,16 @@ describe('the parry', () => {
     const { events } = parry({ health: 38 });
     expect(kinds(events)).toEqual(expect.arrayContaining(['stagger', 'slain']));
   });
+
+  it('is over for one staggered, though another kills the player before its turn comes', () => {
+    const killer = foe({ pattern: [action('strike', 999)] });
+    const parried = foe({ poise: 1, pattern: [action('strike', 1)] });
+    const state = begin(rowsOf('tt0.1.mm', '.......'), { enemies: [{ def: killer, at: at(0, 2) }, { def: parried, at: at(0, 4) }] });
+    const events = shoot(state, orb('gilt'), at(1, 3));
+    expect(eventOf(events, 'stagger')).toEqual({ kind: 'stagger', enemy: 1 });
+    expect(state.phase).toBe('lost');
+    expect(state.enemies[1].staggered).toBe(false);
+  });
 });
 
 describe('phases', () => {
