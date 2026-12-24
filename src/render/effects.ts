@@ -1,8 +1,11 @@
-// Short-lived things: shards, freed souls, falling orbs, sparks, drifting embers and numbers. Positions are CSS pixels.
-import type { Cell } from '../sim/types';
-import { clamp01, easeOut, font, stamp, TAU, type Ctx } from './canvas';
+// Short-lived things: shards, freed souls, falling orbs, sparks, tendrils, drifting embers and numbers. Positions are
+// CSS pixels. Everything comes from capped pools.
+import type { Cell, Point } from '../sim/types';
+import { clamp01, easeOut, font, lerp, stamp, TAU, type Ctx } from './canvas';
 import { alpha, INK, type Glass } from './palette';
-import type { Sprites } from './sprites';
+import { Pool } from './pool';
+import type { LightName, Sprites } from './sprites';
+import { drawThing } from './things';
 
 interface Shard {
   x: number;
@@ -12,6 +15,8 @@ interface Shard {
   turn: number;
   spin: number;
   size: number;
+  /** Share of gravity it feels. */
+  weight: number;
   age: number;
   life: number;
   colour: string;
@@ -19,9 +24,14 @@ interface Shard {
 interface Ring {
   x: number;
   y: number;
+  /** Radius at the start and the end. */
+  from: number;
+  to: number;
+  width: number;
+  /** Broken into pieces. */
+  cracked: boolean;
   age: number;
   life: number;
-  size: number;
   colour: string;
 }
 interface Wisp {
@@ -29,10 +39,20 @@ interface Wisp {
   y: number;
   sway: number;
   rise: number;
+  size: number;
   age: number;
   life: number;
+}
+interface Puff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
   size: number;
-  image: HTMLCanvasElement;
+  strength: number;
+  light: LightName;
+  age: number;
+  life: number;
 }
 interface Body {
   x: number;
@@ -41,14 +61,35 @@ interface Body {
   vy: number;
   turn: number;
   spin: number;
-  /** Seconds before it lets go. */
-  wait: number;
   cell: Cell;
+  age: number;
+  life: number;
 }
+/** A light that flies from one place to another. */
 interface Spark {
-  from: { x: number; y: number };
-  to: { x: number; y: number };
+  from: Point;
+  to: Point;
   bend: number;
+  size: number;
+  light: LightName;
+  age: number;
+  life: number;
+}
+/** A dark limb thrown from an enemy at something. */
+interface Lash {
+  from: Point;
+  to: Point;
+  bend: number;
+  width: number;
+  colour: string;
+  age: number;
+  life: number;
+}
+/** Three gashes, where a blow lands. */
+interface Gash {
+  x: number;
+  y: number;
+  size: number;
   age: number;
   life: number;
 }
@@ -56,9 +97,10 @@ interface Label {
   text: string;
   x: number;
   y: number;
-  age: number;
   size: number;
   colour: string;
+  age: number;
+  life: number;
 }
 interface Ember {
   x: number;
@@ -68,110 +110,182 @@ interface Ember {
   size: number;
 }
 
+const LABEL_LIFE = 1.1;
+/** Where along its life a lash reaches its mark. */
+export const LASH_LIFE = 0.42;
+export const LASH_REACH = 0.16;
+
 /** Cosmetic only, so ordinary randomness is fine here. */
 const spread = (n: number): number => (Math.random() - 0.5) * 2 * n;
-const alive = <T extends { age: number; life: number }>(items: T[]): T[] => items.filter((i) => i.age < i.life);
+const origin = (): Point => ({ x: 0, y: 0 });
+
+/** On a curve from one point to another, bowed sideways by `bend`. */
+function bowed(from: Point, to: Point, bend: number, t: number): Point {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const long = Math.hypot(dx, dy) || 1;
+  const off = bend * Math.sin(t * Math.PI);
+  return { x: from.x + dx * t - (dy / long) * off, y: from.y + dy * t + (dx / long) * off };
+}
 
 export class Effects {
-  private shards: Shard[] = [];
-  private rings: Ring[] = [];
-  private wisps: Wisp[] = [];
-  private bodies: Body[] = [];
-  private sparks: Spark[] = [];
-  private labels: Label[] = [];
-  private embers: Ember[] = [];
+  private readonly shards = new Pool<Shard>(280, () => ({ x: 0, y: 0, vx: 0, vy: 0, turn: 0, spin: 0, size: 0, weight: 0, age: 0, life: 0, colour: '' }));
+  private readonly rings = new Pool<Ring>(48, () => ({ x: 0, y: 0, from: 0, to: 0, width: 0, cracked: false, age: 0, life: 0, colour: '' }));
+  private readonly wisps = new Pool<Wisp>(48, () => ({ x: 0, y: 0, sway: 0, rise: 0, size: 0, age: 0, life: 0 }));
+  private readonly puffs = new Pool<Puff>(90, () => ({ x: 0, y: 0, vx: 0, vy: 0, size: 0, strength: 0, light: 'ash', age: 0, life: 0 }));
+  private readonly bodies = new Pool<Body>(110, () => ({ x: 0, y: 0, vx: 0, vy: 0, turn: 0, spin: 0, cell: { kind: 'stone' }, age: 0, life: 0 }));
+  private readonly sparks = new Pool<Spark>(90, () => ({ from: origin(), to: origin(), bend: 0, size: 0, light: 'gold', age: 0, life: 0 }));
+  private readonly lashes = new Pool<Lash>(12, () => ({ from: origin(), to: origin(), bend: 0, width: 0, colour: '', age: 0, life: 0 }));
+  private readonly gashes = new Pool<Gash>(4, () => ({ x: 0, y: 0, size: 0, age: 0, life: 0 }));
+  private readonly labels = new Pool<Label>(16, () => ({ text: '', x: 0, y: 0, size: 0, colour: '', age: 0, life: 0 }));
+  private readonly embers: Ember[] = [];
 
   clear(): void {
-    this.shards = [];
-    this.rings = [];
-    this.wisps = [];
-    this.bodies = [];
-    this.sparks = [];
-    this.labels = [];
+    for (const pool of [this.shards, this.rings, this.wisps, this.puffs, this.bodies, this.sparks, this.lashes, this.gashes, this.labels]) pool.clear();
   }
 
-  burst(x: number, y: number, unit: number, glass: Glass | null, sprites: Sprites): void {
-    const colours = glass ? [glass.core, glass.glow, glass.sigil] : ['#77716a', '#48443f', '#2c2a28'];
-    for (let i = 0; i < 11; i++) {
+  /** Splinters thrown out from a point. `speed` is pixels a second at most. */
+  splinters(x: number, y: number, count: number, speed: number, size: number, colours: string[], weight = 0.5): void {
+    for (let i = 0; i < count; i++) {
+      const s = this.shards.take(0.35 + Math.random() * 0.4);
       const a = Math.random() * TAU;
-      const speed = unit * (1.5 + Math.random() * 5);
-      this.shards.push({
-        x: x + Math.cos(a) * unit * 0.2,
-        y: y + Math.sin(a) * unit * 0.2,
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed - unit * 1.5,
-        turn: Math.random() * TAU,
-        spin: spread(14),
-        size: unit * (0.05 + Math.random() * 0.13),
-        age: 0,
-        life: 0.35 + Math.random() * 0.4,
-        colour: colours[i % colours.length],
-      });
+      const v = speed * (0.25 + 0.75 * Math.random());
+      s.x = x + Math.cos(a) * size;
+      s.y = y + Math.sin(a) * size;
+      s.vx = Math.cos(a) * v;
+      s.vy = Math.sin(a) * v - speed * 0.25 * weight;
+      s.turn = a;
+      s.spin = spread(14);
+      s.size = size * (0.4 + Math.random());
+      s.weight = weight;
+      s.colour = colours[i % colours.length];
     }
+  }
+
+  ring(x: number, y: number, from: number, to: number, width: number, colour: string, life = 0.35, cracked = false): void {
+    const r = this.rings.take(life);
+    Object.assign(r, { x, y, from, to, width, colour, cracked });
+  }
+
+  /** An orb goes free. */
+  burst(x: number, y: number, unit: number, glass: Glass | null): void {
+    this.splinters(x, y, 11, unit * 6.5, unit * 0.13, glass ? [glass.core, glass.glow, glass.sigil] : ['#77716a', '#48443f', '#2c2a28']);
     if (!glass) return;
-    this.rings.push({ x, y, age: 0, life: 0.32, size: unit, colour: glass.core });
-    this.wisps.push({ x, y, sway: Math.random() * TAU, rise: unit * (1.6 + Math.random()), age: 0, life: 1.1 + Math.random() * 0.5, size: unit * 0.42, image: sprites.light.white });
+    this.ring(x, y, unit * 0.35, unit * 0.9, unit * 0.12, glass.core, 0.32);
+    this.puff(x, y, unit * 1.5, 'white', 0.9, 0, 0.24);
+    const w = this.wisps.take(1.1 + Math.random() * 0.5);
+    w.x = x;
+    w.y = y;
+    w.sway = Math.random() * TAU;
+    w.rise = unit * (1.6 + Math.random());
+    w.size = unit * 0.42;
   }
 
   dust(x: number, y: number, unit: number, count: number): void {
     for (let i = 0; i < count; i++) {
-      this.shards.push({ x: x + spread(unit * 4), y, vx: spread(unit * 0.4), vy: unit * Math.random(), turn: 0, spin: spread(4), size: unit * (0.02 + Math.random() * 0.05), age: 0, life: 0.6 + Math.random() * 0.5, colour: '#8a8174' });
+      const s = this.shards.take(0.6 + Math.random() * 0.5);
+      Object.assign(s, { x: x + spread(unit * 4), y, vx: spread(unit * 0.4), vy: unit * Math.random(), turn: 0, spin: spread(4), size: unit * (0.02 + Math.random() * 0.05), weight: 0.5, colour: '#8a8174' });
     }
   }
 
-  drop(cell: Cell, x: number, y: number, unit: number, wait: number): void {
-    this.bodies.push({ cell, x, y, vx: spread(unit * 0.7), vy: 0, turn: 0, spin: spread(1.6), wait });
+  /** A soft cloud that swells and thins out. */
+  puff(x: number, y: number, size: number, light: LightName, strength = 0.6, drift = 0, life = 0.6): void {
+    const p = this.puffs.take(life);
+    p.x = x + spread(drift * 0.4);
+    p.y = y + spread(drift * 0.4);
+    p.vx = spread(drift);
+    p.vy = spread(drift) - drift * 0.4;
+    p.size = size;
+    p.light = light;
+    p.strength = strength;
   }
 
-  /** A mote of light that flies to the counter. */
-  spark(from: { x: number; y: number }, to: { x: number; y: number }, delay = 0): void {
-    this.sparks.push({ from, to, bend: spread(60), age: -delay, life: 0.6 });
+  drop(cell: Cell, x: number, y: number, unit: number, wait: number): void {
+    const b = this.bodies.take(1.4, wait);
+    b.cell = cell;
+    b.x = x;
+    b.y = y;
+    b.vx = spread(unit * 0.7);
+    b.vy = 0;
+    b.turn = 0;
+    b.spin = spread(1.6);
+  }
+
+  spark(from: Point, to: Point, delay = 0, light: LightName = 'gold', life = 0.6, size = 20, bend = 60): void {
+    const s = this.sparks.take(life, delay);
+    s.from.x = from.x;
+    s.from.y = from.y;
+    s.to.x = to.x;
+    s.to.y = to.y;
+    s.bend = spread(bend);
+    s.size = size;
+    s.light = light;
+  }
+
+  lash(from: Point, to: Point, width: number, colour: string, bend: number): void {
+    const l = this.lashes.take(LASH_LIFE);
+    l.from.x = from.x;
+    l.from.y = from.y;
+    l.to.x = to.x;
+    l.to.y = to.y;
+    l.width = width;
+    l.colour = colour;
+    l.bend = bend;
+  }
+
+  gash(x: number, y: number, size: number): void {
+    Object.assign(this.gashes.take(0.5), { x, y, size });
   }
 
   label(text: string, x: number, y: number, size: number, colour = INK.goldBright): void {
-    this.labels.push({ text, x, y, size, colour, age: 0 });
+    // Numbers that come up together step aside for one another.
+    let crowd = 0;
+    this.labels.each((l) => {
+      if (l.age < 0.35 && Math.hypot(l.x - x, l.y - y) < size * 1.5) crowd++;
+    });
+    const l = this.labels.take(LABEL_LIFE);
+    l.text = text;
+    l.x = x + (crowd % 2 ? 1 : -1) * Math.ceil(crowd / 2) * size * 1.3;
+    l.y = y - (crowd % 3) * size * 0.35;
+    l.size = size;
+    l.colour = colour;
   }
 
   update(dt: number, unit: number, width: number, height: number): void {
     const gravity = unit * 30;
-    for (const s of this.shards) {
-      s.age += dt;
-      s.vy += gravity * 0.5 * dt;
+    this.shards.update(dt, (s) => {
+      s.vy += gravity * s.weight * dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       s.turn += s.spin * dt;
-    }
-    for (const r of this.rings) r.age += dt;
-    for (const w of this.wisps) {
-      w.age += dt;
+    });
+    this.wisps.update(dt, (w) => {
       w.y -= w.rise * dt;
       w.x += Math.sin(w.sway + w.age * 5) * unit * 0.5 * dt;
-    }
-    for (const b of this.bodies) {
-      if ((b.wait -= dt) > 0) continue;
+    });
+    this.puffs.update(dt, (p) => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    });
+    this.bodies.update(dt, (b) => {
       b.vy += gravity * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.turn += b.spin * dt;
-    }
-    for (const s of this.sparks) s.age += dt;
-    for (const l of this.labels) l.age += dt;
-    this.shards = alive(this.shards);
-    this.rings = alive(this.rings);
-    this.wisps = alive(this.wisps);
-    this.sparks = alive(this.sparks);
-    this.bodies = this.bodies.filter((b) => b.y < height + unit);
-    this.labels = this.labels.filter((l) => l.age < 1.1);
+    });
+    for (const pool of [this.rings, this.sparks, this.lashes, this.gashes, this.labels]) pool.update(dt);
 
     while (this.embers.length < 22) {
-      this.embers.push({ x: Math.random() * width, y: this.embers.length < 21 ? Math.random() * height : height, vy: 8 + Math.random() * 16, phase: Math.random() * TAU, size: 2 + Math.random() * 3.5 });
+      this.embers.push({ x: Math.random() * width, y: Math.random() * height, vy: 8 + Math.random() * 16, phase: Math.random() * TAU, size: 2 + Math.random() * 3.5 });
     }
     for (const e of this.embers) {
       e.phase += dt;
       e.y -= e.vy * dt;
       e.x += Math.sin(e.phase * 0.9) * 7 * dt;
+      if (e.y > -10 && e.x < width + 10) continue;
+      e.x = Math.random() * width;
+      e.y = height;
     }
-    this.embers = this.embers.filter((e) => e.y > -10 && e.x < width + 10);
   }
 
   drawAmbient(ctx: Ctx, sprites: Sprites, light: number): void {
@@ -186,17 +300,18 @@ export class Effects {
 
   /** `fadeFrom` is the height falling orbs start to vanish at. */
   draw(ctx: Ctx, sprites: Sprites, unit: number, fadeFrom: number): void {
-    for (const b of this.bodies) {
-      ctx.globalAlpha = clamp01(1 - (b.y - fadeFrom) / (unit * 2.4));
-      if (ctx.globalAlpha === 0) continue;
+    this.bodies.each((b) => {
+      const opacity = clamp01(1 - (b.y - fadeFrom) / (unit * 2.4));
+      if (opacity === 0) return;
+      ctx.globalAlpha = opacity;
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.turn);
-      stamp(ctx, sprites.cell(b.cell), 0, 0, unit);
+      drawThing(ctx, sprites, b.cell, 0, 0, unit, b.age);
       ctx.restore();
-    }
-    for (const s of this.shards) {
-      ctx.globalAlpha = 1 - (s.age / s.life) ** 2;
+    });
+    this.shards.each((s) => {
+      ctx.globalAlpha = clamp01(1 - (s.age / s.life) ** 2);
       ctx.fillStyle = s.colour;
       const c = Math.cos(s.turn) * s.size;
       const n = Math.sin(s.turn) * s.size;
@@ -205,54 +320,123 @@ export class Effects {
       ctx.lineTo(s.x - n * 0.5, s.y + c * 0.5);
       ctx.lineTo(s.x - c * 0.7, s.y - n * 0.7);
       ctx.fill();
-    }
+    });
     ctx.globalCompositeOperation = 'lighter';
-    for (const r of this.rings) {
-      const t = r.age / r.life;
-      ctx.globalAlpha = (1 - t) ** 2;
-      ctx.lineWidth = r.size * 0.12 * (1 - t);
-      ctx.strokeStyle = r.colour;
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, r.size * (0.35 + 0.55 * easeOut(t)), 0, TAU);
-      ctx.stroke();
-      stamp(ctx, sprites.light.white, r.x, r.y, r.size * (1.9 - t));
-    }
-    for (const w of this.wisps) {
+    this.puffs.each((p) => {
+      const t = p.age / p.life;
+      ctx.globalAlpha = clamp01(p.strength * (1 - t) * Math.min(1, t * 8 + 0.3));
+      stamp(ctx, sprites.light[p.light], p.x, p.y, p.size * (0.7 + 0.6 * easeOut(t)));
+    });
+    this.rings.each((r) => this.drawRing(ctx, r));
+    this.wisps.each((w) => {
       const t = w.age / w.life;
-      ctx.globalAlpha = Math.sin(Math.min(1, t * 1.6 + 0.15) * Math.PI) * 0.75;
-      stamp(ctx, w.image, w.x, w.y, w.size * (1.2 - t * 0.6));
+      ctx.globalAlpha = clamp01(Math.sin(Math.min(1, t * 1.6 + 0.15) * Math.PI) * 0.75);
+      stamp(ctx, sprites.light.white, w.x, w.y, w.size * (1.2 - t * 0.6));
       ctx.globalAlpha *= 0.4;
-      stamp(ctx, w.image, w.x, w.y + w.size * 0.5, w.size * 0.7);
-    }
+      stamp(ctx, sprites.light.white, w.x, w.y + w.size * 0.5, w.size * 0.7);
+    });
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** Drawn over the HUD, because that is where the sparks are going. */
+  private drawRing(ctx: Ctx, r: Ring): void {
+    const t = clamp01(r.age / r.life);
+    const radius = lerp(r.from, r.to, easeOut(t));
+    ctx.globalAlpha = (1 - t) ** 1.6;
+    ctx.lineWidth = Math.max(0.5, r.width * (1 - t * 0.7));
+    ctx.strokeStyle = r.colour;
+    if (!r.cracked) {
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, radius, 0, TAU);
+      ctx.stroke();
+      return;
+    }
+    // Pieces of uneven length, each sliding out on its own.
+    const pieces = 9;
+    for (let i = 0; i < pieces; i++) {
+      const a = (i / pieces) * TAU + 0.3 + t * 0.25 * (i % 2 ? 1 : -1);
+      const long = 0.3 + 0.22 * ((i * 7) % 3) * 0.5;
+      const out = radius * (1 + 0.16 * ((i * 5) % 4) * t);
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, out, a, a + long);
+      ctx.lineTo(r.x + Math.cos(a + long + 0.08) * out * 1.12, r.y + Math.sin(a + long + 0.08) * out * 1.12);
+      ctx.stroke();
+    }
+  }
+
+  private drawLash(ctx: Ctx, l: Lash): void {
+    const t = l.age / l.life;
+    const head = clamp01(l.age / LASH_REACH);
+    const tail = clamp01((t - 0.45) / 0.55) ** 1.5;
+    if (tail >= head) return;
+    const steps = 18;
+    for (const [k, colour, opacity] of [[1, '#0c0407', 0.95], [0.62, l.colour, 0.95], [0.22, '#fff0d8', 0.9]] as const) {
+      ctx.globalAlpha = opacity * (1 - tail);
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      // Down one side of the limb and back up the other.
+      for (let i = 0; i <= steps * 2 + 1; i++) {
+        const back = i > steps;
+        const s = back ? steps * 2 + 1 - i : i;
+        const at = lerp(tail, head, s / steps);
+        const p = bowed(l.from, l.to, l.bend, at);
+        const q = bowed(l.from, l.to, l.bend, at + 0.01);
+        const d = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const half = (l.width / 2) * k * Math.sin(Math.PI * Math.min(1, 0.18 + (s / steps) * 0.82)) * (back ? -1 : 1);
+        ctx.lineTo(p.x - ((q.y - p.y) / d) * half, p.y + ((q.x - p.x) / d) * half);
+      }
+      ctx.fill();
+    }
+  }
+
+  /** Drawn over the HUD and the sling, because that is where these are going. */
   drawAbove(ctx: Ctx, sprites: Sprites): void {
+    this.lashes.each((l) => this.drawLash(ctx, l));
+    this.gashes.each((g) => {
+      const t = g.age / g.life;
+      const cut = easeOut(t * 3);
+      for (const [k, colour] of [[1, '#3a0503'], [0.5, '#ff5a34'], [0.18, '#fff2e0']] as const) {
+        ctx.globalAlpha = clamp01((1 - t) * 1.6);
+        ctx.fillStyle = colour;
+        for (let i = -1; i <= 1; i++) {
+          const x = g.x + i * g.size * 0.34;
+          const long = g.size * (i === 0 ? 1.1 : 0.85);
+          ctx.beginPath();
+          ctx.moveTo(x + long * 0.36, g.y - long);
+          const end = { x: x + long * 0.36 - long * 0.72 * cut, y: g.y - long + long * 2 * cut };
+          const wide = g.size * 0.12 * k;
+          ctx.quadraticCurveTo(x + wide, g.y + wide, end.x, end.y);
+          ctx.quadraticCurveTo(x - wide, g.y - wide, x + long * 0.36, g.y - long);
+          ctx.fill();
+        }
+      }
+    });
     ctx.globalCompositeOperation = 'lighter';
-    for (const s of this.sparks) {
-      if (s.age < 0) continue;
+    this.sparks.each((s) => {
+      if (s.age < 0) return;
+      const image = sprites.light[s.light];
       for (let i = 0; i < 4; i++) {
         const t = clamp01(s.age / s.life - i * 0.04) ** 1.7;
+        const p = bowed(s.from, s.to, s.bend, t);
         ctx.globalAlpha = 0.9 - i * 0.2;
-        stamp(ctx, sprites.light.gold, s.from.x + (s.to.x - s.from.x) * t + s.bend * Math.sin(t * Math.PI), s.from.y + (s.to.y - s.from.y) * t, 20 - i * 3);
+        stamp(ctx, image, p.x, p.y, s.size * (1 - i * 0.15));
       }
-    }
+    });
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
-    for (const l of this.labels) {
-      const y = l.y - easeOut(l.age / 1.1) * l.size * 1.8;
-      ctx.globalAlpha = clamp01((1.1 - l.age) * 2.5);
-      ctx.font = font(l.size, 'bold');
+    ctx.lineJoin = 'round';
+    this.labels.each((l) => {
+      const t = l.age / l.life;
+      const punch = 1 + 0.7 * Math.max(0, 1 - l.age / 0.13) ** 2;
+      const y = l.y - easeOut(t) * l.size * 1.8;
+      ctx.globalAlpha = clamp01((l.life - l.age) * 2.5);
+      ctx.font = font(l.size * punch, 'bold');
       ctx.lineWidth = l.size * 0.22;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = alpha(INK.night, 0.8);
+      ctx.strokeStyle = alpha(INK.night, 0.85);
       ctx.strokeText(l.text, l.x, y);
       ctx.fillStyle = l.colour;
       ctx.fillText(l.text, l.x, y);
-    }
+    });
     ctx.globalAlpha = 1;
   }
 }
-

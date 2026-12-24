@@ -12,6 +12,8 @@ const MAX_FRAME = 1 / 20;
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
+// Dev only: the Gloam's art on a stage of its own. It never resolves, so the game below does not start.
+if (import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === 'combat') await (await import('./render/demo/combat')).run(canvas, ui);
 // Says the outcome to screen readers, and stops the loading text, which shows while #ui is empty.
 const status = document.createElement('div');
 status.setAttribute('role', 'status');
