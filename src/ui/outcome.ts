@@ -1,15 +1,15 @@
 // What is laid over the field when a chamber ends.
 import type { RelicKind } from '../sim/types';
-import type { Died, Finished, Found } from '../world/types';
+import type { Died, Finished, Found, GameState } from '../world/types';
 import { button, el } from './dom';
 import { itemArt } from './gear-art';
 import { effectsOf, foundLines } from './gear-words';
 import { row as thing } from './pieces';
 import type { Screen } from './shell';
-import { count, plural } from './words';
+import { count, ENDINGS, plural } from './words';
 
 /** Milliseconds the banner has the screen to itself. */
-export const TOLD_AFTER = { won: 1500, slain: 4200, lost: 2900 };
+export const TOLD_AFTER = { won: 1100, slain: 3800, lost: 2300 };
 
 export interface Victory {
   chamber: string;
@@ -68,7 +68,36 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
   };
 }
 
-export function deathScreen(chamber: string, { remnant, lost }: Died, onward: () => void): Screen {
+/** After a boss: what became of it, and how the Vigil has gone so far. The area stays open. */
+export function closingScreen({ character, tally }: GameState, boss: string, onward: () => void): Screen {
+  const { title, lines, after } = ENDINGS[boss];
+  return {
+    name: 'closing',
+    cloth: true,
+    el: el(
+      'div',
+      { class: 'screen closing', style: '--after:900ms' },
+      el('div', { class: 'tale' }, el('h1', {}, title), ...lines.map((line) => el('p', {}, line))),
+      el(
+        'section',
+        { class: 'tally' },
+        el(
+          'dl',
+          {},
+          row('Motes freed, in all', count(character.lifetimeMotes), 'gold'),
+          row('Deaths', count(tally.deaths)),
+          row('Turns', count(tally.turns)),
+          row('Level', count(character.level)),
+        ),
+        el('p', { class: 'dim' }, after),
+        button('Go back up', onward, { look: 'main', cue: 'confirm', id: 'onward' }),
+      ),
+    ),
+  };
+}
+
+/** `hint` is a first-time hint to put under the rest. */
+export function deathScreen(chamber: string, { remnant, lost }: Died, hint: string | null, onward: () => void): Screen {
   return {
     name: 'death',
     el: el(
@@ -82,6 +111,7 @@ export function deathScreen(chamber: string, { remnant, lost }: Died, onward: ()
           ? el('p', {}, el('b', {}, plural(remnant.motes, 'mote')), ` ${remnant.motes === 1 ? 'stays' : 'stay'} behind in ${chamber}. Come back and cut them loose.`)
           : el('p', {}, 'You carried nothing, and leave nothing behind.'),
         lost > 0 && el('p', { class: 'dim' }, `The ${plural(lost, 'mote')} you left before are gone for good.`),
+        hint && el('p', { class: 'lesson' }, hint),
         button('Wake', onward, { look: 'main', cue: 'none', id: 'onward' }),
       ),
     ),

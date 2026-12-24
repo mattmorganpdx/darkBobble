@@ -3,9 +3,10 @@ import type { AudioApi } from '../audio';
 import { attachInput, type Input } from '../input/input';
 import { Renderer } from '../render/renderer';
 import { battle as sim } from '../sim/battle';
-import type { BattleEvent, BattlePhase, BattleState, Command } from '../sim/types';
+import { COLS, type BattleEvent, type BattlePhase, type BattleState, type Command } from '../sim/types';
 import { PAUSE } from './art';
 import { art, button, el } from './dom';
+import type { Hint } from './hints';
 import type { Screen } from './shell';
 
 /** A shot released this close to the end of playback, in seconds, is fired when playback ends rather than lost. */
@@ -14,6 +15,10 @@ const RELEASE_GRACE = 0.3;
 const MAX_FRAME = 1 / 20;
 /** Seconds a still aim goes on sounding. A mouse left lying over the field would hum for good. */
 const AIM_HUM = 0.6;
+/** Seconds a hint is up at least, so a quick shot does not take it away unread, and at most. The next shot after `least` ends it. */
+const HINT = { least: 2.2, most: 9, between: 0.5 };
+/** Orb diameters between the vigil line and a hint: clear of the chamber's name, which shares the space at first. */
+const HINT_ABOVE_LINE = 1.75;
 
 export interface ChamberHooks {
   /** A command changed the battle. The screen has yet to show it. */
@@ -21,6 +26,8 @@ export interface ChamberHooks {
   /** The end is now on screen. */
   ended(phase: Exclude<BattlePhase, 'playing'>): void;
   pause(): void;
+  /** What to tell the player now, once. */
+  hint(battle: BattleState): Hint | null;
 }
 
 export class Chamber implements Screen {
@@ -29,6 +36,10 @@ export class Chamber implements Screen {
   private readonly renderer: Renderer;
   private readonly input: Input;
   private readonly pauseButton: HTMLElement;
+  private readonly caption = el('p', { class: 'hint', role: 'status' });
+  /** The hint on show: how long it has been up, and whether the player has moved on. `null` between hints. */
+  private hint: { age: number; done: boolean } | null = null;
+  private quiet = 0;
   private state: BattleState | null = null;
   private aim: number | null = null;
   private hum = 0;
@@ -49,7 +60,7 @@ export class Chamber implements Screen {
     this.renderer.onEvent = (event) => this.shown(event);
     this.pauseButton = button(art(PAUSE), () => on.pause(), { id: 'pause' });
     this.pauseButton.setAttribute('aria-label', 'Pause');
-    this.el = el('div', { class: 'screen chamber' }, this.pauseButton);
+    this.el = el('div', { class: 'screen chamber' }, this.caption, this.pauseButton);
     this.input = attachInput(canvas, this.renderer, {
       aim: (angle) => {
         if (angle !== this.aim) this.hum = AIM_HUM;
@@ -83,8 +94,11 @@ export class Chamber implements Screen {
     this.paused = false;
     this.pending = null;
     this.aim = null;
+    this.dropHint();
     this.resize();
     this.renderer.load(state, title);
+    // A boss's chamber is laid out differently.
+    this.arrange();
     this.el.classList.remove('over');
     this.run();
   }
@@ -125,6 +139,7 @@ export class Chamber implements Screen {
     if (!this.live || this.renderer.busy) return false;
     const events = sim.act(this.state!, command);
     if (events.length === 0) return false;
+    if (this.hint) this.hint.done = true;
     this.renderer.play(events, this.state!);
     if (this.state!.phase !== 'playing') this.el.classList.add('over');
     this.on.acted(this.state!);
@@ -133,7 +148,7 @@ export class Chamber implements Screen {
   }
 
   private shown(event: BattleEvent): void {
-    this.audio.battle(event);
+    this.audio.battle(event, event.kind === 'fall' ? this.renderer.landsIn(event) : undefined);
     if (event.kind === 'end') this.on.ended(event.phase);
   }
 
@@ -143,10 +158,38 @@ export class Chamber implements Screen {
     // The renderer measured the window itself when it was made.
     if (this.sized) this.renderer.resize();
     this.sized = size;
-    const { hud } = this.renderer.layout;
-    this.pauseButton.style.cssText = `left:${hud.x + hud.w}px;top:${hud.y}px`;
+    this.arrange();
     // A paused field is only drawn when asked.
     if (this.paused) this.renderer.frame(0);
+  }
+
+  /** Puts the DOM where the canvas has left room for it. */
+  private arrange(): void {
+    const { hud, field, unit, vigilY } = this.renderer.layout;
+    this.pauseButton.style.cssText = `left:${hud.x + hud.w}px;top:${hud.y}px`;
+    this.caption.style.cssText = `left:${field.x}px;width:${unit * COLS}px;top:${vigilY - unit * HINT_ABOVE_LINE}px`;
+  }
+
+  private teach(dt: number): void {
+    const { hint, state } = this;
+    if (hint) {
+      hint.age += dt;
+      if (hint.age > HINT.most || (hint.done && hint.age > HINT.least) || state!.phase !== 'playing') this.dropHint();
+      return;
+    }
+    this.quiet -= dt;
+    if (this.quiet > 0 || !this.live || this.renderer.busy) return;
+    const next = this.on.hint(state!);
+    if (!next) return;
+    this.hint = { age: 0, done: false };
+    this.caption.textContent = next.text;
+    this.caption.classList.add('up');
+  }
+
+  private dropHint(): void {
+    this.hint = null;
+    this.quiet = HINT.between;
+    this.caption.classList.remove('up');
   }
 
   private run(): void {
@@ -181,6 +224,7 @@ export class Chamber implements Screen {
     const aiming = this.live && !renderer.busy && this.aim !== null;
     renderer.setAim(this.aim, aiming ? sim.trace(state, this.aim!) : null);
     renderer.frame(dt);
+    this.teach(dt);
     this.audio.danger(state.phase === 'playing' ? renderer.danger() : 0);
     this.describe();
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HUMOURS, ITEM_KINDS, type ItemKind } from '../sim/types';
-import { chipsFor, controlsFor, layoutFor, type Rect } from './layout';
+import { BOSS_BAR_HEIGHT, chipsFor, controlsFor, layoutFor, type Rect } from './layout';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const notch = { top: 47, right: 0, bottom: 34, left: 0 };
@@ -55,4 +55,12 @@ it('shows only what is carried, the wick furthest from the sling', () => {
   const { items } = controlsFor(l, 0, held);
   expect(items.map((i) => i.item)).toEqual(['pitch', 'wick']);
   expect(items[1].x).toBeLessThan(items[0].x);
+});
+
+it.each([[360, 640], [375, 553], [390, 844], [430, 932], [1280, 800]])('keeps the boss bar off the field and everything on the screen at %i x %i', (width, height) => {
+  const l = layoutFor(width, height, none, true);
+  expect(l.bossBarY).toBeGreaterThanOrEqual(l.hud.y + l.hud.h);
+  expect(l.field.y).toBeGreaterThanOrEqual(l.bossBarY! + BOSS_BAR_HEIGHT);
+  expect(l.sling.y + l.unit).toBeLessThan(height);
+  expect(l.unit).toBeLessThanOrEqual(layoutFor(width, height, none).unit);
 });

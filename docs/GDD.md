@@ -38,7 +38,7 @@ Vocabulary (use these, consistently):
 | The Press | The clot sinking toward you |
 | Cycle | One full pass through the Underkeep (New Game+ is cycle 2, and so on) |
 
-Banner lines: death **THE LIGHT FAILS**, boss kill **VIGIL KEPT**, lantern lit **LANTERN KINDLED**, remnant recovered **MOTES RECLAIMED**.
+Banner lines: death **THE LIGHT FAILS**, boss kill **VIGIL KEPT**, an ordinary win **CHAMBER STILLED**, lantern lit **LANTERN KINDLED**, remnant recovered **MOTES RECLAIMED**.
 
 ## 3. The chamber (core mechanics)
 
@@ -52,7 +52,7 @@ Banner lines: death **THE LIGHT FAILS**, boss kill **VIGIL KEPT**, lantern lit *
 
 ### 3.2 The shot
 
-- Drag anywhere to aim, release to fire. An aim guide shows the path; its length and whether it shows the bounce depend on Insight.
+- Drag anywhere to aim, release to fire. An aim guide shows the path; its length and how many bounces it shows depend on Insight. Everyone sees one.
 - Angle is limited to 80° either side of straight up.
 - The orb flies straight, reflects off the side walls, and stops when it touches an orb or the ceiling. It snaps to the nearest empty cell.
 - **Three or more touching orbs of one humour** including the new one go free (pop).

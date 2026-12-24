@@ -52,12 +52,12 @@ export function place(rows: Rows, at: CellRef, cell: Cell): void {
 }
 
 /** Everything reachable from `from` through cells that pass, nearest first. */
-export function flood(rows: Rows, from: CellRef[], pass: (cell: Cell) => boolean): CellRef[] {
+export function flood<T>(rows: ReadonlyArray<readonly T[]>, from: CellRef[], pass: (cell: NonNullable<T>) => boolean): CellRef[] {
   const seen = new Set(from.map(cellKey));
   const found = [...from];
   for (let i = 0; i < found.length; i++) {
     for (const n of neighbours(found[i])) {
-      const cell = cellAt(rows, n);
+      const cell = rows[n.row]?.[n.col];
       if (!cell || seen.has(cellKey(n)) || !pass(cell)) continue;
       seen.add(cellKey(n));
       found.push(n);
@@ -66,8 +66,8 @@ export function flood(rows: Rows, from: CellRef[], pass: (cell: Cell) => boolean
   return found;
 }
 
-/** Occupied cells with no path to the ceiling or to one of `anchors`, top row first. */
-export function floating(rows: Rows, anchors: CellRef[] = []): CellRef[] {
+/** Occupied cells with no path to the ceiling or to one of `anchors`, top row first. An empty cell is anything falsy. */
+export function floating(rows: ReadonlyArray<readonly unknown[]>, anchors: CellRef[] = []): CellRef[] {
   const top = (rows[0] ?? []).flatMap((c, col) => (c ? [{ row: 0, col }] : []));
   const held = new Set(flood(rows, [...top, ...anchors], () => true).map(cellKey));
   return rows.flatMap((cells, row) => cells.flatMap((c, col) => (c && !held.has(cellKey({ row, col })) ? [{ row, col }] : [])));

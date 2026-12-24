@@ -3,8 +3,9 @@
 import { rngOf } from '../core/rng';
 import { ENEMIES } from '../data/enemies';
 import type { Cell, CellRef, ChamberDef, Humour } from '../sim/types';
+import { cellKey } from '../sim/grid';
 import { rowLength } from '../sim/types';
-import { allCells, fromCentre, heldUp, makeGrid, mirror, neighbours, shapeCells, type Grid } from './grid';
+import { allCells, floating, fromCentre, makeGrid, mirror, neighbours, shapeCells, type Grid } from './grid';
 import { drawSilhouette, type Silhouette } from './silhouette';
 import type { ChamberParams, Placement } from './types';
 
@@ -224,8 +225,7 @@ export function chamberProblems(def: ChamberDef): string[] {
     if (!row.some(Boolean)) problems.push(`row ${r} is empty`);
   });
 
-  const held = heldUp(rows);
-  for (const c of cells) if (at(c) && !held[c.row][c.col]) problems.push(`${c.row},${c.col} floats`);
+  for (const c of floating(rows)) problems.push(`${c.row},${c.col} floats`);
 
   const counts = countHumours(rows);
   for (const h of humours) if ((counts[h] ?? 0) < MIN_PER_HUMOUR) problems.push(`only ${counts[h] ?? 0} ${h}`);
@@ -249,8 +249,8 @@ export function chamberProblems(def: ChamberDef): string[] {
   // With every orb popped and every unrooted Gloam dead, nothing else may still be held up.
   const rooted = cells.filter((c) => isRooted(at(c), enemies));
   const fixed = rows.map((row) => row.map((cell) => cell && (cell.kind === 'stone' || cell.kind === 'relic' || isRooted(cell, enemies))));
-  const stuck = heldUp(fixed, rooted);
-  for (const c of cells) if (stuck[c.row][c.col] && !isRooted(at(c), enemies)) problems.push(`${at(c)!.kind} at ${c.row},${c.col} can never fall`);
+  const loose = new Set(floating(fixed, rooted).map(cellKey));
+  for (const c of cells) if (fixed[c.row][c.col] && !loose.has(cellKey(c)) && !isRooted(at(c), enemies)) problems.push(`${at(c)!.kind} at ${c.row},${c.col} can never fall`);
 
   if ((goal.kind === 'slay' || goal.kind === 'boss') && !enemies.length) problems.push('nothing to slay');
   if (goal.kind === 'reach' && !rows.flat().some((cell) => cell?.kind === 'relic' && cell.relic === goal.relic)) problems.push(`no ${goal.relic} to reach`);

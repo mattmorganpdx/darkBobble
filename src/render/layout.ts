@@ -27,6 +27,8 @@ export interface Layout {
   next: Array<Point & { scale: number }>;
   vigilY: number;
   hud: Rect;
+  /** Top of the boss's bar, in a chamber laid out for one. */
+  bossBarY: number | null;
   /** The button for drinking a phial, all of it touchable. */
   phials: Rect;
   /** What the strip around the sling may use, clear of notches. */
@@ -43,6 +45,9 @@ export interface Controls {
 }
 
 export const HUD_HEIGHT = 84;
+/** The boss's name and health, under the HUD. */
+export const BOSS_BAR_HEIGHT = 36;
+const BOSS_BAR_GAP = 4;
 /** Width kept free at the HUD's right end for the pause button, which is DOM. */
 export const MENU_WIDTH = 44;
 /** Side walls either side of the field. */
@@ -64,13 +69,15 @@ const NEXT_SLOTS = [
 const EDGE = 3;
 const VIGIL_CLEAR = 9;
 
-export function layoutFor(width: number, height: number, insets: Insets): Layout {
+/** `boss` keeps room for a boss's bar above the field. */
+export function layoutFor(width: number, height: number, insets: Insets, boss = false): Layout {
   const top = insets.top + HUD_HEIGHT;
+  const bar = boss ? BOSS_BAR_GAP + BOSS_BAR_HEIGHT : 0;
   const tall = height - top - insets.bottom;
   const wide = width - insets.left - insets.right - 2 * WALL;
-  const unit = Math.min(MAX_UNIT, wide / COLS, tall / (SLING.y + BELOW_SLING));
+  const unit = Math.min(MAX_UNIT, wide / COLS, (tall - bar) / (SLING.y + BELOW_SLING));
   const spare = Math.max(0, tall - (SLING.y + BELOW_SLING) * unit);
-  const field = { x: insets.left + WALL + (wide - COLS * unit) / 2, y: top + spare * SPARE_ABOVE };
+  const field = { x: insets.left + WALL + (wide - COLS * unit) / 2, y: top + Math.max(bar, spare * SPARE_ABOVE) };
   const sling = { x: field.x + SLING.x * unit, y: field.y + SLING.y * unit };
   const vigilY = field.y + VIGIL_ROW * ROW_PITCH * unit + 0.07 * unit;
   const strip = { left: Math.max(insets.left + EDGE, field.x - WALL), right: Math.min(width - insets.right - EDGE, field.x + COLS * unit + WALL), top: vigilY + VIGIL_CLEAR };
@@ -85,6 +92,7 @@ export function layoutFor(width: number, height: number, insets: Insets): Layout
     next: NEXT_SLOTS.map((s) => ({ x: sling.x + s.dx * unit, y: sling.y + s.dy * unit, scale: s.scale })),
     vigilY,
     hud,
+    bossBarY: boss ? top + BOSS_BAR_GAP : null,
     phials: { x: hud.x, y: hud.y + 40, w: 66, h: 44 },
     strip: { x: strip.left, y: strip.top, w: strip.right - strip.left, h: height - insets.bottom - EDGE - strip.top },
   };

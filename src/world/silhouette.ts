@@ -3,7 +3,7 @@
 // line, so they are symmetric by construction.
 
 import type { rngOf } from '../core/rng';
-import { allCells, allHeldUp, fromCentre, makeGrid, mirror, type Grid } from './grid';
+import { allCells, floating, fromCentre, makeGrid, mirror, type Grid } from './grid';
 import type { ShapeKind } from './types';
 
 type Rng = ReturnType<typeof rngOf>;
@@ -86,6 +86,6 @@ function knockHoles(filled: Grid<boolean>, necks: Grid<boolean>, density: number
     if (c.row === 0 || c.col > m.col || !filled[c.row][c.col] || necks[c.row][c.col]) continue;
     if (!rng.chance(1 - density)) continue;
     filled[c.row][c.col] = filled[m.row][m.col] = false;
-    if (!filled[c.row].some(Boolean) || !allHeldUp(filled)) filled[c.row][c.col] = filled[m.row][m.col] = true;
+    if (!filled[c.row].some(Boolean) || floating(filled).length > 0) filled[c.row][c.col] = filled[m.row][m.col] = true;
   }
 }

@@ -251,6 +251,10 @@ export interface GameState {
   lockedChests: LockedChest[];
   /** How many of a ware have been bought, by `<area id>/<node id>/<ware id>`. */
   sold: Record<string, number>;
+  /** Since the Vigil began. Turns count once their battle is over. */
+  tally: { deaths: number; turns: number };
+  /** First-time hints: whether to show them, and the ids of those already shown. */
+  hints: { on: boolean; seen: string[] };
   /** The battle in progress. The app sets it after every turn; the world only clears it. */
   battle: BattleState | null;
 }

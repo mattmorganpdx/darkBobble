@@ -78,6 +78,11 @@ export class Player {
     return this.page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
   }
 
+  /** Waits for a first-time hint that begins like this. */
+  async hint(text) {
+    await this.page.locator('.hint.up', { hasText: text }).waitFor({ timeout: 15_000 });
+  }
+
   /** Puts a save in place and loads the game from it. */
   async replaceSave(state) {
     await this.page.evaluate(([key, text]) => localStorage.setItem(key, text), [SAVE_KEY, JSON.stringify(state)]);
@@ -102,9 +107,10 @@ export class Player {
 
   /** Drinks a phial if one is wanted and left, by tapping them on the canvas. */
   async drinkIfHurt() {
-    const { player } = (await this.save()).battle;
+    const { battle } = await this.save();
+    const { player } = battle;
     if (player.phials === 0 || player.health >= player.maxHealth * 0.45) return false;
-    const { x, y, h } = this.layout().phials;
+    const { x, y, h } = this.layout(battle).phials;
     await this.page.touchscreen.tap(x + 24, y + h / 2);
     await this.ready();
     return true;
@@ -113,14 +119,15 @@ export class Player {
   /** Touches a rite, by slot, or an item, by name, where the chamber draws it. `held` is what was carried in. */
   async press(control, held) {
     const { battle } = await this.save();
-    const { rites, items } = this.game.controlsFor(this.layout(), battle.loadout.rites.length, held);
+    const { rites, items } = this.game.controlsFor(this.layout(battle), battle.loadout.rites.length, held);
     const { x, y, w, h } = typeof control === 'number' ? rites[control] : items.find((i) => i.item === control);
     await this.page.touchscreen.tap(x + w / 2, y + h / 2);
   }
 
-  layout() {
+  /** Where things are on the canvas, for the battle in this save. */
+  layout({ goal }) {
     const { width, height } = this.screen;
-    return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 });
+    return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 }, goal.kind === 'boss');
   }
 
   /**
@@ -131,7 +138,7 @@ export class Player {
     const { battle, aimAt } = this.game;
     const { battle: state } = await this.save();
     const { width } = this.screen;
-    const layout = this.layout();
+    const layout = this.layout(state);
     let best = null;
     // Along a line above the sling, then down both sides for the flat angles.
     const y = Math.round(layout.vigilY - layout.unit * 3);

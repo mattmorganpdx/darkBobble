@@ -60,9 +60,16 @@ describe('saves', () => {
     const entered = enterChamber({ ...state, battle: null })!;
     const fresh = battle.start(entered.chamber, entered.loadout, entered.carried, entered.seed);
     expect(Object.keys(state.battle!).sort()).toEqual(Object.keys(fresh).sort());
-    expect(state.battle!.loadout).toEqual(fresh.loadout);
+    // A battle keeps the numbers it was begun with.
+    const { guideLength, guideBounces } = V1.battle.loadout;
+    expect(state.battle!.loadout).toEqual({ ...fresh.loadout, guideLength, guideBounces });
     expect(battle.act(state.battle!, { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
     expect(JSON.parse(JSON.stringify(state))).toStrictEqual(state);
+  });
+
+  it('from version 2 start counting deaths and turns, and get the hints', () => {
+    const { tally: _, hints: __, ...old } = { ...newGame('lampwright', 1), version: 2 };
+    expect(migrate(old)).toEqual(newGame('lampwright', 1));
   });
 
   const good = newGame('lampwright', 1);
@@ -73,6 +80,7 @@ describe('saves', () => {
     ['missing its character', JSON.stringify({ ...good, character: undefined })],
     ['holding a stat that is not a number', JSON.stringify({ ...good, character: { ...good.character, stats: { vigor: 'x' } } })],
     ['holding gear nobody made', JSON.stringify({ ...good, character: { ...good.character, sling: { id: 'spoon', plus: 0 } } })],
+    ['with a tally that is not a count', JSON.stringify({ ...good, tally: { deaths: -1, turns: 0 } })],
     ['at a node that does not exist', JSON.stringify({ ...good, at: 'nowhere' })],
     ['in an area named like an object method', JSON.stringify({ ...good, area: 'toString' })],
   ])('are refused but kept aside when %s', (_, text) => {

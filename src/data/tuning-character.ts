@@ -4,7 +4,7 @@ export const LIFETIME_CAP = 999_999_999;
 export const STAT_CAP = 99;
 
 /** Motes for the next level: base + linear * n + square * n², n being levels already bought. */
-export const LEVEL_COST = { base: 400, linear: 70, square: 5 };
+export const LEVEL_COST = { base: 500, linear: 110, square: 6 };
 
 /** What a point is worth in each band. */
 export const SOFT_CAPS = [
@@ -19,13 +19,13 @@ export const SCALING = {
   power: { at10: 10, perPoint: 1 },
   strike: { at10: 6, perPoint: 0.6 },
   critChance: { at10: 0.05, perPoint: 0.01 },
-  guideLength: { at10: 7.5, perPoint: 0.5 },
+  guideLength: { at10: 9, perPoint: 0.8 },
   moteGain: { at10: 1, perPoint: 0.02 },
   wildChance: { at10: 0, perPoint: 0.004 },
 };
 
-/** Insight needed for each step up. */
-export const GUIDE_BOUNCES_AT = [15, 30];
+/** Insight needed for each step up. Everyone sees one bounce: a blind bank shot is no fun on a phone. */
+export const GUIDE_BOUNCES_AT = [0, 20];
 export const QUEUE_DEPTH_AT = [18, 35];
 
 /** Share of max health one phial restores. */

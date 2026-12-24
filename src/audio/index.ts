@@ -96,9 +96,9 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
       hidden = false;
       wake();
     },
-    battle(event) {
+    battle(event, lands) {
       if (event.kind === 'shot') stopAim();
-      play(ear.hear(event, { shotSpeed, boss: track === 'chapel-boss' }));
+      play(ear.hear(event, { shotSpeed, boss: track === 'chapel-boss', lands }));
     },
     ui(cue, plus) {
       play(uiCue(cue, plus));

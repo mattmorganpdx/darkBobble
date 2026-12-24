@@ -77,11 +77,11 @@ describe('loadout', () => {
     expect(changed('fortune')).toEqual(['moteGain', 'wildChance']);
   });
 
-  it('steps bounces 0, 1, 2 and queue depth 1, 2, 3 with Insight', () => {
+  it('steps bounces 1, 2 and queue depth 1, 2, 3 with Insight', () => {
     const steps = (field: 'guideBounces' | 'queueDepth'): number[] => [
       ...new Set(Array.from({ length: 90 }, (_, i) => loadoutOf(withStat('insight', 10 + i))[field])),
     ];
-    expect(steps('guideBounces')).toEqual([0, 1, 2]);
+    expect(steps('guideBounces')).toEqual([1, 2]);
     expect(steps('queueDepth')).toEqual([1, 2, 3]);
   });
 

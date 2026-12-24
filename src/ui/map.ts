@@ -61,7 +61,7 @@ function statusOf(game: GameState, node: AreaNode, reachable: boolean): string {
     return keys > 0 ? `A locked chest lies here. You carry ${plural(keys, 'key')}.` : 'A locked chest lies here. It needs a key.';
   }
   if (node.kind === 'lantern') return game.kindled.includes(node.id) ? 'Lit. It will hold until you come back.' : 'Cold. Nobody has tended it in years.';
-  if (isDone(game, node)) return node.kind === 'boss' ? 'It is over. Nothing hangs here now.' : 'Still, for now. It fills again when you rest.';
+  if (isDone(game, node)) return node.kind === 'boss' ? 'It is over. The stair below is choked with tallow: the way down is not yet open.' : 'Still, for now. It fills again when you rest.';
   if (!reachable) return 'No way there yet.';
   if (!hasChamber(node)) return WANDERERS[node.who].seen;
   return { chamber: 'The clot hangs low here.', elite: 'Something in this one has a name.', treasure: 'Off the path. Something was left behind.', boss: 'Wax has run under the door.' }[node.kind];

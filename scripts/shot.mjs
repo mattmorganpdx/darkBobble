@@ -25,7 +25,11 @@ const [width, height] = values.size.split('x').map(Number);
 
 /** For each screen: the save to start from, and how to get there from the title. */
 function screens(game) {
-  const { at, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = makeSaves(game);
+  const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = makeSaves(game);
+  // Without the first-time hints, but for the pictures of them.
+  const at = (node, from, over = {}) => taught(node, from, { hints: { on: false, seen: [] }, ...over });
+  /** A hint over the field, every one before it already seen. */
+  const hinted = (save, text, seen = []) => [{ ...save, hints: { on: true, seen } }, resume(async (p) => (await p.on('chamber'), await p.hint(text)))];
   const midway = withMotes(at('nave', 'narthex', { cleared: ['narthex', 'nave'], remnant: { area: 'chapel', node: 'choir-stair', motes: 412 }, carried: { health: 64, phials: 2, curse: 0 } }), 286, 12_480);
   const lit = withMotes(at('door-lantern', null, { cleared: ['narthex', 'nave'] }), 1250, 12_480);
   /** Some of everything, at the second Lantern. */
@@ -88,6 +92,8 @@ function screens(game) {
   };
   const win = resume(finish(freed));
   const lose = resume(finish((after) => (after.phase === 'lost' ? 1 : 0)));
+  const atHand = (save) => (save.battle.enemies.forEach((e) => (e.countdown = 1)), save);
+  const missed = (save) => (Object.assign(save.battle, { misses: 2, turn: 3 }), save);
   const all = ['narthex', 'nave', 'almonry', 'choir-stair', 'font', 'sextons-walk'];
   return {
     title: [midway, async () => {}],
@@ -143,6 +149,14 @@ function screens(game) {
     ],
     'victory-lever': [nearlyWon(withMotes(at('bell-rope', 'sextons-walk', { cleared: all }), 1900)), win],
     'victory-boss': [nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900)), win],
+    closing: [
+      { ...nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900, 31_450)), tally: { deaths: 6, turns: 341 } },
+      async (p) => (await win(p), await p.tap('onward'), await p.on('closing')),
+    ],
+    'hint-aim': hinted(begin(taught('narthex', 'door-lantern')), 'Drag to aim'),
+    'hint-intent': hinted(begin(taught('nave', 'narthex')), 'The tag at its foot', ['aim']),
+    'hint-parry': hinted(atHand(begin(taught('nave', 'narthex'))), 'It acts after', ['aim', 'intent']),
+    'hint-press': hinted(missed(begin(taught('narthex', 'door-lantern'))), 'A shot that frees nothing', ['aim']),
     death: [nearlyLost(withMotes(at('narthex', 'door-lantern', own('nave', 90)), 320)), lose],
     woken: [nearlyLost(withMotes(at('narthex', 'door-lantern'), 320)), async (p) => (await lose(p), await p.tap('onward'), await p.on('lantern'))],
   };

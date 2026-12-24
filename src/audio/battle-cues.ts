@@ -3,7 +3,7 @@
 import { COLS, type ActionKind, type BattleEvent, type Cell, type Point, type RelicKind, type RiteEffect, type ShotKind } from '../sim/types';
 import { BOONS, ITEMS, RELEASES, RITES } from './gear-cues';
 import { HUMOUR_STEP, glassPitch, humourPitch, panOf, panOfX } from './pitch';
-import { ARPEGGIO_MAX, ARPEGGIO_STEP, GRAINS_MAX, PERK_GAP, SCATTER_MAX, SHOT_SPEED, TWIN_GAP } from './tuning';
+import { ARPEGGIO_MAX, ARPEGGIO_STEP, FALL_LANDS, GRAINS_MAX, PERK_GAP, SCATTER_MAX, SHOT_SPEED, TWIN_GAP } from './tuning';
 import type { Cue, Note } from './types';
 
 export interface CueContext {
@@ -18,6 +18,8 @@ export interface CueContext {
   after: BattleEvent['kind'] | null;
   /** The rite just used, until the boon it gives has gone by. */
   cast: RiteEffect['kind'] | null;
+  /** Seconds until what falls has come down. */
+  lands?: number;
 }
 const DEFAULT_CONTEXT: CueContext = { shotSpeed: SHOT_SPEED, boss: false, sling: 'plain', riteCosts: [], after: null, cast: null };
 
@@ -115,20 +117,21 @@ function pop(event: Extract<BattleEvent, { kind: 'pop' }>): Cue {
   return cue(`pop-${event.humour}`, 2, notes);
 }
 
-function fall(event: Extract<BattleEvent, { kind: 'fall' }>): Cue | null {
+function fall(event: Extract<BattleEvent, { kind: 'fall' }>, lands = FALL_LANDS): Cue | null {
   const n = event.cells.length;
   if (n === 0) return null;
   const count = Math.min(n, SCATTER_MAX);
   const notes: Note[] = [];
+  // The glass is still on its way down until the boom.
+  const step = Math.min(0.07, (lands - 0.08) / count);
   for (let i = 0; i < count; i++) {
     const { at } = event.cells[Math.floor((i * n) / count)];
     // Down the scale, with every other one knocked out of line so that it scatters instead of running.
     const midi = glassPitch(Math.max(0, 9 - i + (i % 2 ? 2 : 0)));
-    notes.push({ voice: 'glass', at: 0.04 + i * 0.042 + (i % 3) * 0.011, length: 0.4, gain: glassGain(midi) * 0.6, midi, pan: panOf(at), wet: 0.3 });
+    notes.push({ voice: 'glass', at: 0.04 + i * step + (i % 3) * step * 0.25, length: 0.4, gain: glassGain(midi) * 0.6, midi, pan: panOf(at), wet: 0.3 });
   }
   const weight = Math.min(1, Math.log2(1 + n) / Math.log2(25));
-  const landed = 0.16 + count * 0.045;
-  notes.push({ voice: 'thud', at: landed, length: 0.45 + 0.7 * weight, gain: 0.14 + 0.42 * weight, midi: 48 - 5 * weight, to: 29, wet: 0.35 });
+  notes.push({ voice: 'thud', at: lands, length: 0.45 + 0.7 * weight, gain: 0.14 + 0.42 * weight, midi: 48 - 5 * weight, to: 29, wet: 0.35 });
   return cue('fall', 2, notes);
 }
 
@@ -301,7 +304,7 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
       // Only a `shatter` frees anything before the shot has come to rest.
       return known.after === 'shot' ? shatter(event) : pop(event);
     case 'fall':
-      return fall(event);
+      return fall(event, known.lands);
     case 'collect':
       return cue(`collect-${event.relic}`, 2, COLLECTS[event.relic](event.value));
     case 'hurt':

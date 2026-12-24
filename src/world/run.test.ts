@@ -124,6 +124,11 @@ describe('death and the remnant', () => {
     expect(back.state.character).toMatchObject({ motes: 300, lifetimeMotes: 300 });
   });
 
+  it('counts deaths, and turns whichever way the battle went', () => {
+    expect(dead.state.tally).toEqual({ deaths: 1, turns: 18 });
+    expect(rest(dead.state)!.state.tally).toEqual(dead.state.tally);
+  });
+
   it('is lost for good by dying again before reaching it', () => {
     const again = lose(go(dead.state, 'narthex'), 15);
     expect(again.lost).toBe(140);

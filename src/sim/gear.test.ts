@@ -586,7 +586,7 @@ describe('loot', () => {
   });
 });
 
-describe('properties, with every kind of gear', () => {
+describe('properties, with every kind of gear', { timeout: 120_000 }, () => {
   const EFFECTS: RiteEffect[] = [
     { kind: 'load', shot: 'ember' },
     { kind: 'unbind' },

@@ -9,7 +9,7 @@ import { GOODS, STATS, type GameState } from './types';
 
 export const SAVE_KEY = 'ashen-vigil:save';
 export const BACKUP_KEY = 'ashen-vigil:save:unreadable';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -55,6 +55,8 @@ const MIGRATIONS: Record<number, (old: Raw) => Raw> = {
         }
       : old.battle,
   }),
+  // Version 2 counted neither deaths nor turns, and gave no hints.
+  2: (old) => ({ ...old, tally: { deaths: 0, turns: 0 }, hints: { on: true, seen: [] } }),
 };
 
 /** Brings a parsed save up to the current version, or returns `null` if that cannot be done. */
@@ -155,6 +157,11 @@ function isGameState(v: Raw): v is Raw & GameState {
     v.lockedChests.every((chest) => isRecord(chest) && isIdOf(AREAS)(chest.area) && typeof chest.node === 'string' && isCount(chest.roll)) &&
     isRecord(v.sold) &&
     Object.values(v.sold).every(isCount) &&
+    isRecord(v.tally) &&
+    [v.tally.deaths, v.tally.turns].every(isCount) &&
+    isRecord(v.hints) &&
+    typeof v.hints.on === 'boolean' &&
+    isStrings(v.hints.seen) &&
     isRecord(carried) &&
     [carried.health, carried.phials, carried.curse].every(isCount) &&
     (remnant === null ||
