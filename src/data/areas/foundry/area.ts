@@ -56,7 +56,7 @@ export const FOUNDRY: AreaDef = {
           { def: 'bellows', depth: 0.4, place: 'centre' },
           { def: 'clapper', depth: 0.6, place: 'pair' },
         ],
-        relics: [{ relic: 'motes', value: 40, depth: 0.3, place: 'pair' }],
+        relics: [{ relic: 'motes', value: 30, depth: 0.3, place: 'pair' }],
       },
     },
     {
@@ -80,7 +80,7 @@ export const FOUNDRY: AreaDef = {
         enemies: [{ def: 'bell-wright', depth: 0.6, place: 'pair' }],
         relics: [
           { relic: 'key', depth: 0.3, place: 'centre' },
-          { relic: 'motes', value: 40, depth: 0.7, place: 'pair' },
+          { relic: 'motes', value: 30, depth: 0.7, place: 'pair' },
         ],
       },
     },
@@ -102,7 +102,7 @@ export const FOUNDRY: AreaDef = {
         stone: 0.04,
         missLimit: 5,
         enemies: [{ def: 'slag-bearer', depth: 0.5, place: 'pair' }],
-        relics: [{ relic: 'motes', value: 40, depth: 0.3, place: 'pair' }],
+        relics: [{ relic: 'motes', value: 30, depth: 0.3, place: 'pair' }],
       },
     },
     {
@@ -150,7 +150,7 @@ export const FOUNDRY: AreaDef = {
           { def: 'bell-wright', depth: 0.5, place: 'pair' },
           { def: 'bellows', depth: 0.35, place: 'centre' },
         ],
-        relics: [{ relic: 'motes', value: 40, depth: 0.25, place: 'pair' }],
+        relics: [{ relic: 'motes', value: 30, depth: 0.25, place: 'pair' }],
       },
     },
     {
@@ -161,19 +161,19 @@ export const FOUNDRY: AreaDef = {
       y: 0.7,
       chamber: {
         goal: { kind: 'slay' },
-        rows: 24,
+        rows: 28,
         outline: 'islands',
         humours: ['ember', 'moss', 'dusk', 'gilt'],
         shapes: ['bulb'],
         density: 0.95,
-        clump: 3,
+        clump: 2,
         stone: 0.03,
         missLimit: 5,
         enemies: [
           { def: 'clapper', depth: 0.4, place: 'pair' },
           { def: 'clapper', depth: 0.8, place: 'centre' },
         ],
-        relics: [{ relic: 'motes', value: 40, depth: 0.5, place: 'pair' }],
+        relics: [{ relic: 'motes', value: 30, depth: 0.5, place: 'pair' }],
       },
     },
     {

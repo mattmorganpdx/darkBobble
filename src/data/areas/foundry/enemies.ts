@@ -33,7 +33,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
       { kind: 'strike', amount: 24, windup: 4 },
       { kind: 'petrify', amount: 2, windup: 2 },
     ],
-    motes: 70,
+    motes: 65,
   },
   // Harmless by itself. Everything inside its ring hits harder, and sooner than it said it would.
   {
@@ -131,6 +131,6 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
         ],
       },
     ],
-    motes: 1300,
+    motes: 1100,
   },
 ];
