@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AREAS } from '../data/areas';
 import { CHAPEL } from '../data/areas/chapel';
 import { ARCHIVE_LOOT, ARCHIVE_PRIZES, ARCHIVE_STOCK } from '../data/areas/archive-gear';
-import { CATACOMBS_LOOT, CATACOMBS_PRIZES, CATACOMBS_STOCK } from '../data/areas/catacombs-gear';
+import { CATACOMBS_LOOT, CATACOMBS_PRIZES, CATACOMBS_STOCK } from '../data/areas/catacombs/gear';
 import { FOUNDRY_LOOT, FOUNDRY_PRIZES, FOUNDRY_STOCK } from '../data/areas/foundry-gear';
 import { GARDENS_LOOT, GARDENS_PRIZES, GARDENS_STOCK } from '../data/areas/gardens-gear';
 import { THRONE_LOOT, THRONE_PRIZES, THRONE_STOCK } from '../data/areas/throne-gear';
