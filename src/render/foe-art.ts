@@ -4,6 +4,7 @@ import type { Point } from '../sim/types';
 import { clamp01, easeOut, flame, flicker, font, linear, spaced, stamp, TAU, type Ctx } from './canvas';
 import type { Foe } from './foes';
 import type { IntentIcons } from './intents';
+import { BOSS_BAR_HEIGHT } from './layout';
 import { alpha, INK } from './palette';
 import { auraOf, offsetOf, type Gallery } from './portraits';
 import type { Sprites } from './sprites';
@@ -234,8 +235,6 @@ export function drawFoeHealth(s: FoeStage, f: Foe, above: number): void {
   ctx.strokeStyle = alpha(INK.gold, 0.8);
   ctx.strokeRect(x - 1, y - 1, w + 2, h + 2);
 }
-
-export const BOSS_BAR_HEIGHT = 36;
 
 /** Name and health across the top. `y` is the top of its strip, `shown` 0 to 1. */
 export function drawBossBar(s: FoeStage, f: Foe, x: number, y: number, w: number, shown: number): void {

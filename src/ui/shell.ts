@@ -2,7 +2,7 @@
 import { button, el, wait } from './dom';
 import { Cloth } from './cloth';
 
-export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'chamber' | 'death' | 'victory';
+export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'chamber' | 'death' | 'victory' | 'closing';
 
 export interface Screen {
   name: ScreenName;
@@ -23,7 +23,7 @@ export interface Question {
 /** Milliseconds each way. The curtain's transition in ui.css matches. */
 const FADE = 300;
 /** Where a new version may be offered. */
-const CALM: readonly ScreenName[] = ['title', 'map', 'lantern'];
+const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing'];
 
 export class Shell {
   private readonly stage = el('main', { class: 'stage' });

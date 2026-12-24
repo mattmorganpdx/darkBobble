@@ -46,7 +46,7 @@ export const DEFAULT_LOADOUT: Loadout = {
   power: 10,
   strike: 6,
   critChance: 0.05,
-  guideLength: 7.5,
+  guideLength: 9,
   guideBounces: 1,
   queueDepth: 1,
   moteGain: 1,

@@ -50,6 +50,15 @@ export function relicsTaken(chamber: ChamberDef, battle: BattleState): Partial<R
   return Object.fromEntries(Object.entries(taken).filter(([, n]) => n > 0));
 }
 
+/** What is told once a boss is dead. */
+export const ENDINGS: Record<string, { title: string; lines: string[]; after: string }> = {
+  chandler: {
+    title: 'The wax cools',
+    lines: ['What was the Chandler sets where it fell, and takes the marks of your boots.', 'The stair below is choked with tallow. The way down is not yet open.'],
+    after: 'The Chapel is still yours to walk. Rest, and its chambers fill again. The Chandler will not come back.',
+  },
+};
+
 export const STAT_WORDS: Record<Stat, { name: string; does: string }> = {
   vigor: { name: 'Vigor', does: 'How much you can bear' },
   might: { name: 'Might', does: 'Harm done by orbs you free' },

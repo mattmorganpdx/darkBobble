@@ -9,7 +9,7 @@ export class BattleEar {
   private after: BattleEvent['kind'] | null = null;
   private cast: RiteEffect['kind'] | null = null;
 
-  hear(event: BattleEvent, context: Pick<CueContext, 'shotSpeed' | 'boss'>): Cue | null {
+  hear(event: BattleEvent, context: Pick<CueContext, 'shotSpeed' | 'boss' | 'lands'>): Cue | null {
     const { sling, riteCosts, after, cast } = this;
     const cue = battleCue(event, { ...context, sling, riteCosts, after, cast });
     this.after = event.kind;

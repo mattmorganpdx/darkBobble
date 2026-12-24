@@ -129,6 +129,8 @@ interface Ember {
   size: number;
 }
 
+/** Orb diameters a second, each second. */
+export const GRAVITY = 30;
 const LABEL_LIFE = 1.1;
 /** Where along its life a lash reaches its mark. */
 export const LASH_LIFE = 0.42;
@@ -286,7 +288,7 @@ export class Effects {
   }
 
   update(dt: number, unit: number, width: number, height: number): void {
-    const gravity = unit * 30;
+    const gravity = unit * GRAVITY;
     this.shards.update(dt, (s) => {
       s.vy += gravity * s.weight * dt;
       s.x += s.vx * dt;

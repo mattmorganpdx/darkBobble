@@ -3,16 +3,16 @@
 import type { EnemyDef } from '../sim/types';
 
 const defs: EnemyDef[] = [
-  // Teaches the parry: it strikes often, and any orb freed beside it in time puts it off.
+  // Teaches the parry: any blow in time puts it off, even a shot that only lands on it.
   {
     id: 'guttering',
     name: 'Guttering',
     health: 50,
-    poise: 10,
+    poise: 6,
     weakness: 'tide',
     rooted: false,
     shape: [],
-    pattern: [{ kind: 'strike', amount: 18, windup: 2 }],
+    pattern: [{ kind: 'strike', amount: 24, windup: 3 }],
     motes: 30,
   },
   // Buries itself. Left alone it grows a clot faster than it can be cleared.
@@ -41,7 +41,7 @@ const defs: EnemyDef[] = [
     shape: [],
     pattern: [
       { kind: 'petrify', amount: 2, windup: 2 },
-      { kind: 'strike', amount: 20, windup: 3 },
+      { kind: 'strike', amount: 28, windup: 3 },
       { kind: 'press', amount: 1, windup: 3 },
     ],
     motes: 70,
@@ -58,10 +58,11 @@ const defs: EnemyDef[] = [
     pattern: [{ kind: 'strike', amount: 5, windup: 3 }],
     motes: 5,
   },
+  // A heavy blow, a quick one after it, and then the roof. The two together leave someone with little Vigor standing, just.
   {
     id: 'sexton',
     name: 'The Sexton',
-    health: 240,
+    health: 260,
     poise: 30,
     weakness: 'moss',
     rooted: true,
@@ -72,7 +73,9 @@ const defs: EnemyDef[] = [
     ],
     pattern: [
       { kind: 'petrify', amount: 1, windup: 2 },
-      { kind: 'strike', amount: 44, windup: 4 },
+      { kind: 'strike', amount: 40, windup: 3 },
+      { kind: 'strike', amount: 30, windup: 2 },
+      { kind: 'press', amount: 1, windup: 3 },
     ],
     motes: 300,
   },
@@ -96,23 +99,23 @@ const defs: EnemyDef[] = [
     // The wax runs.
     onStagger: 'shed',
     pattern: [
-      { kind: 'grow', amount: 4, windup: 2 },
-      { kind: 'strike', amount: 18, windup: 3 },
+      { kind: 'grow', amount: 3, windup: 2 },
+      { kind: 'strike', amount: 25, windup: 3 },
     ],
     phases: [
       {
         belowHealth: 0.66,
         pattern: [
           { kind: 'summon', amount: 1, windup: 2, summons: 'spill' },
-          { kind: 'grow', amount: 4, windup: 2 },
-          { kind: 'strike', amount: 26, windup: 3 },
+          { kind: 'grow', amount: 3, windup: 2 },
+          { kind: 'strike', amount: 32, windup: 3 },
         ],
       },
       {
         belowHealth: 0.33,
         pattern: [
-          { kind: 'strike', amount: 34, windup: 3 },
-          { kind: 'grow', amount: 4, windup: 2 },
+          { kind: 'strike', amount: 40, windup: 3 },
+          { kind: 'grow', amount: 3, windup: 2 },
         ],
       },
     ],

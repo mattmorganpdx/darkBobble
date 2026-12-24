@@ -27,14 +27,14 @@ import { paintBackdrop, type Backdrop } from './backdrop';
 import { showAct, type ActStage } from './acts';
 import { clamp01, diamond, easeInOut, easeOut, flame, flicker, font, lerp, linear, radial, spaced, sprite, stamp, TAU, type Ctx } from './canvas';
 import { drawChoice, drawControls, drawNotes, drawVeil, emptyHand, middleOf, rectOf, type Choice, type GearView, type Hand } from './controls';
-import { Effects } from './effects';
+import { Effects, GRAVITY } from './effects';
 import { along, lengthOf, nearestTo, pathOf, type Path } from './flight';
-import { BOSS_BAR_HEIGHT, drawBossBar, drawFoe, drawFoeHealth, drawTag, foeAt, type FoeStage } from './foe-art';
+import { drawBossBar, drawFoe, drawFoeHealth, drawTag, foeAt, type FoeStage } from './foe-art';
 import { Foes, type Foe } from './foes';
 import { drawPitch, makeGearIcons, riteColour, type GearIcons } from './gear-icons';
 import { drawHud, healthAt, motesAt, type HudView } from './hud';
 import { makeIntentIcons, type IntentIcons } from './intents';
-import { controlsFor, layoutFor, WALL, type Controls, type Insets, type Layout } from './layout';
+import { BOSS_BAR_HEIGHT, controlsFor, layoutFor, WALL, type Controls, type Insets, type Layout } from './layout';
 import { drawBoons, drawPouch, drawRibbons, perkName, pouchAt, ribbonAt, type Ribbon } from './marks';
 import { alpha, GLASS, INK } from './palette';
 import { Gallery } from './portraits';
@@ -50,23 +50,23 @@ export const PACE = {
   land: 0.07,
   popStep: 0.038,
   popMost: 0.42,
-  afterPop: 0.1,
+  afterPop: 0.07,
   fall: 0.26,
   miss: 0.05,
   press: 0.3,
   settle: 0.14,
-  settlePerRow: 0.07,
-  settleMost: 0.55,
+  settlePerRow: 0.055,
+  settleMost: 0.42,
   reload: 0.14,
   reveal: 0.05,
-  hurt: 0.14,
+  hurt: 0.1,
   stagger: 0.34,
   /** The clock stops for this long as an enemy staggers. */
   freeze: 0.08,
   phase: 0.95,
-  slain: 0.36,
+  slain: 0.26,
   collect: 0.12,
-  wound: 0.3,
+  wound: 0.2,
   curse: 0.16,
   heal: 0.1,
   /** From an item being used to what it does. */
@@ -77,12 +77,15 @@ export const PACE = {
   /** The line of an unbinding, and the light of a lamplight, from one end of the field to the other. */
   sweep: 0.7,
   wash: 0.6,
-  beforeEnd: 0.35,
+  beforeEnd: 0.25,
   /** From the banner appearing to a tap being taken. */
   end: 0.9,
   intro: 0.85,
   title: 2.6,
 };
+
+/** Seconds by which orbs cut loose together may let go after one another. */
+const FALL_STAGGER = 0.09;
 
 interface Flight {
   shot: Shot;
@@ -164,6 +167,8 @@ export class Renderer {
   private curse = 0;
   private woundedAt = -Infinity;
   private bossSince = 0;
+  /** Whether the chamber was entered with a boss in it: the field keeps its place after the boss is gone. */
+  private hasBoss = false;
   private motes = 0;
   private phase: BattlePhase = 'playing';
   private phaseSince = 0;
@@ -216,7 +221,7 @@ export class Renderer {
     this.dpr = Math.min(devicePixelRatio || 1, 3);
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
-    this.layout = layoutFor(width, height, safeInsets());
+    this.layout = layoutFor(width, height, safeInsets(), this.hasBoss);
     this.sprites = makeSprites(this.layout.unit * this.dpr);
     this.gallery = new Gallery(this.layout.unit * this.dpr);
     this.icons = makeIntentIcons(32 * this.dpr);
@@ -248,6 +253,10 @@ export class Renderer {
     this.time.clear();
     this.effects.clear();
     this.foes.load(state);
+    if (this.hasBoss !== !!this.foes.boss) {
+      this.hasBoss = !!this.foes.boss;
+      this.resize();
+    }
     for (const f of this.foes.list()) this.gallery.prepare(f);
     this.nudges.clear();
     this.sprouts.clear();
@@ -384,7 +393,7 @@ export class Renderer {
                 this.foes.drop(cell.id);
                 continue;
               }
-              this.effects.drop(cell, p.x, p.y, this.layout.unit, Math.random() * 0.09);
+              this.effects.drop(cell, p.x, p.y, this.layout.unit, Math.random() * FALL_STAGGER);
             }
             buzz([10, 25, Math.min(60, 12 + event.cells.length * 4)]);
           });
@@ -919,6 +928,12 @@ export class Renderer {
     this.rows.forEach((cells, row) => cells.forEach((cell, col) => cell && visit({ row, col }, cell)));
   }
 
+  /** Seconds for what is falling to come down past the vigil line, where it goes out of sight: half of it has by then. */
+  landsIn({ cells }: Extract<BattleEvent, { kind: 'fall' }>): number {
+    const drops = cells.map(({ at }) => VIGIL_ROW * ROW_PITCH - this.inView(at).y).sort((a, b) => a - b);
+    return FALL_STAGGER / 2 + Math.sqrt((2 * Math.max(0.5, drops[drops.length >> 1] ?? 0)) / GRAVITY);
+  }
+
   /** Points the sling; `null` leaves it where it was. `guide` is the flight to show, or `null` to show none. */
   setAim(angle: number | null, guide: Trace | null): void {
     if (angle !== null) this.aim = angle;
@@ -1061,7 +1076,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     const { boss } = this.foes;
-    if (boss) drawBossBar(this.foeStage(), boss, l.field.x + 14, l.hud.y + l.hud.h + 4, COLS * l.unit - 28, clamp01((this.clock - this.bossSince - 0.4) / 0.7));
+    if (boss && l.bossBarY !== null) drawBossBar(this.foeStage(), boss, l.field.x + 14, l.bossBarY, COLS * l.unit - 28, clamp01((this.clock - this.bossSince - 0.4) / 0.7));
     drawHud(ctx, l, this.hud, this.sprites);
     drawBoons(ctx, l, this.gearIcons, this.boons, this.boonFlare, this.sprites);
     this.ribbons = drawRibbons(ctx, l, this.hudFoot, this.ribbons, this.clock);
@@ -1329,8 +1344,8 @@ export class Renderer {
 
   /** The lowest point the HUD covers, boss bar and all. */
   private get hudFoot(): number {
-    const { hud } = this.layout;
-    return hud.y + hud.h + (this.foes.boss ? BOSS_BAR_HEIGHT + 4 : 0);
+    const { hud, bossBarY } = this.layout;
+    return this.foes.boss && bossBarY !== null ? bossBarY + BOSS_BAR_HEIGHT : hud.y + hud.h;
   }
 
   /** The Gloam, the dark over them, then their tags and health where nothing hides them. */

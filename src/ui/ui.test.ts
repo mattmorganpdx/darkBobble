@@ -9,7 +9,7 @@ import { newGame } from '../world/run';
 import type { GameState } from '../world/types';
 import { routeTo } from './route';
 import { loadOptions, OPTIONS_KEY, saveOptions } from './storage';
-import { counter, nextPoint, relicsTaken } from './words';
+import { counter, ENDINGS, nextPoint, relicsTaken } from './words';
 
 const game = (over: Partial<GameState> = {}): GameState => ({ ...newGame('lampwright', 1), ...over });
 const path = (state: GameState, to: string): string[] | undefined => routeTo(state, to)?.map((step) => step.to.id);
@@ -44,7 +44,7 @@ describe('words', () => {
   it('says what a point does, whatever the motes carried', () => {
     const character = newCharacter('lampwright');
     expect(nextPoint(character, 'vigor')).toContainEqual({ label: 'Health', from: '100', to: '106' });
-    expect(nextPoint({ ...character, stats: { ...character.stats, insight: 14 } }, 'insight')).toContainEqual({ label: 'Bounces shown', from: '0', to: '1' });
+    expect(nextPoint({ ...character, stats: { ...character.stats, insight: 19 } }, 'insight')).toContainEqual({ label: 'Bounces shown', from: '1', to: '2' });
     expect(nextPoint(character, 'attunement')).toEqual([{ label: 'Charge per orb', from: '1', to: '1.04' }]);
     expect(nextPoint({ ...character, stats: { ...character.stats, attunement: 15 } }, 'attunement')).toContainEqual({ label: 'Rite slots', from: '1', to: '2' });
   });
@@ -55,6 +55,12 @@ describe('words', () => {
     expect(relicsTaken(chamber, state)).toEqual({});
     state.rows = state.rows.map((row) => row.map((cell) => (cell?.kind === 'relic' ? null : cell)));
     expect(relicsTaken(chamber, state)).toEqual({ chest: 1, motes: 2 });
+  });
+});
+
+describe('endings', () => {
+  it('has an ending for every boss in the Chapel', () => {
+    for (const node of AREAS.chapel.nodes) if (node.kind === 'boss') expect(ENDINGS).toHaveProperty(node.boss);
   });
 });
 

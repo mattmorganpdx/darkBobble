@@ -135,6 +135,14 @@ describe('battleCue', () => {
     expect(new Set(booms).size).toBe(booms.length);
   });
 
+  it('puts the boom where the orbs come down, and every other note of the fall before it', () => {
+    for (const lands of [0.25, 0.5, 0.8]) for (const n of [1, 3, 40]) {
+      const { notes } = battleCue(fall(n), { lands })!;
+      expect(notes.at(-1)!.at).toBe(lands);
+      for (const note of notes.slice(0, -1)) expect(note.at).toBeLessThan(lands);
+    }
+  });
+
   it('ticks at each wall, on its side, when the shot gets there', () => {
     const points = [{ x: 4, y: 11 }, { x: 7.5, y: 8 }, { x: 0.5, y: 2 }, { x: 2, y: 1 }];
     const [first, second] = bounceTimes(points, 10);

@@ -30,7 +30,7 @@ export interface ActStage {
 }
 
 /** Seconds from the start for the enemy to gather itself. */
-const WINDUP = 0.2;
+const WINDUP = 0.15;
 const TRAVEL = 0.24;
 /** Seconds between one cell and the next, and at most over all of them. */
 const STAGGER = 0.06;
@@ -45,7 +45,7 @@ function seed(act: Act, stage: ActStage, light: LightName, land: (at: CellRef, c
     stage.then(leave, () => effects.spark(stage.actor(), stage.cell(at), 0, light, TRAVEL, unit * 0.75, unit * 0.8));
     stage.then(leave + TRAVEL, () => land(at, cell, stage.cell(at)));
   });
-  return WINDUP + act.cells.length * step + TRAVEL + 0.16;
+  return WINDUP + act.cells.length * step + TRAVEL + 0.1;
 }
 
 /** Schedules an action's effect. Returns the seconds it takes. */

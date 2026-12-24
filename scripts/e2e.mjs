@@ -273,6 +273,9 @@ async function run({ open, game }) {
   await player.on('chamber');
   await checkTargets(player, 'chamber');
   assert.equal(await player.ready(), 'playing');
+  // The first hint, which must not be in the way of the first shot.
+  await player.hint('Drag to aim');
+  assert.deepEqual((await player.save()).hints.seen, ['aim']);
   const expected = await player.shoot();
   // Reloaded with the shot still in the air: the turn has been taken all the same.
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === 1);
@@ -290,10 +293,16 @@ async function run({ open, game }) {
   await checkTargets(player, 'pause');
   await page.locator('[data-id=music]').fill('25');
   await page.locator('[data-id=music]').dispatchEvent('change');
+  // Hints off, and on again from the first.
+  await player.tap('hints');
+  assert.equal((await player.save()).hints.on, false);
+  await player.tap('hints');
+  assert.deepEqual((await player.save()).hints, { on: true, seen: [] });
   await player.tap('resume');
   const options = await page.evaluate(() => JSON.parse(localStorage.getItem('ashen-vigil:options')));
   assert.equal(options.levels.music, 0.25);
-  pass('paused, sound level saved');
+  await player.hint('Three of one humour');
+  pass('paused, sound level saved, hints given and given again');
 
   // Won by playing it.
   assert.equal(await playToEnd(player), 'won');
@@ -351,6 +360,8 @@ async function run({ open, game }) {
   await player.on('death');
   const dead = await player.save();
   assert.deepEqual(dead.remnant, { area: 'chapel', node: 'narthex', motes: spent.character.motes });
+  assert.equal(dead.tally.deaths, 1);
+  await page.locator('.lesson', { hasText: 'Your motes hang where you fell' }).waitFor();
   assert.equal(dead.character.motes, 0);
   await page.locator('[data-id=onward]').waitFor();
   await checkTargets(player, 'death');
@@ -438,6 +449,11 @@ async function run({ open, game }) {
   const kept = await player.save();
   assert.deepEqual(kept.bossesSlain, ['chandler']);
   await player.tap('onward');
+  await player.on('closing');
+  await page.getByText('The way down is not yet open').waitFor();
+  await page.waitForTimeout(1000);
+  await checkTargets(player, 'closing');
+  await player.tap('onward');
   await player.on('map');
   pass('reached the boss door, and the Chandler fell');
 
@@ -515,6 +531,20 @@ async function run({ open, game }) {
     await small.on(screen);
     await checkTargets(small, `${screen} at 360x640`);
   }
+  await small.replaceSave(saves.nearlySlain(saves.at('chandlers-door', 'bell-rope')));
+  await small.tap('continue');
+  await small.on('chamber');
+  await small.ready();
+  await small.tap('pause');
+  await checkTargets(small, 'pause at 360x640');
+  await small.tap('resume');
+  assert.equal(await playToEnd(small), 'won');
+  await small.page.locator('[data-id=onward]').waitFor();
+  await checkTargets(small, 'victory at 360x640');
+  await small.tap('onward');
+  await small.on('closing');
+  await small.page.waitForTimeout(1000);
+  await checkTargets(small, 'closing at 360x640');
   assert.deepEqual(small.errors, [], 'the page had errors at 360x640');
   pass('every control fits at 360x640');
 }

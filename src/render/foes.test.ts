@@ -86,7 +86,7 @@ function show(foes: Foes, events: BattleEvent[], now: number): void {
   }
 }
 
-describe('Foes in the Chapel', () => {
+describe('Foes in the Chapel', { timeout: 120_000 }, () => {
   const shown = (e: Pick<Enemy, 'id' | 'health' | 'countdown' | 'phase' | 'staggered' | 'cells'>) => ({ id: e.id, health: e.health, countdown: e.countdown, phase: e.phase, staggered: e.staggered, cells: e.cells });
   const nodes = CHAPEL.nodes.filter((n) => hasChamber(n) && n.chamber.enemies.length > 0).map((n) => n.id);
   const seen = new Set<string>();

@@ -32,6 +32,8 @@ export function newGame(origin: OriginId, seed: number): GameState {
     opened: [],
     lockedChests: [],
     sold: {},
+    tally: { deaths: 0, turns: 0 },
+    hints: { on: true, seen: [] },
     battle: null,
   };
 }
@@ -103,6 +105,7 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
       remnant: reclaimed ? null : state.remnant,
       opened: taken.opened,
       lockedChests: taken.lockedChests,
+      tally: tallied(state, battle),
       battle: null,
     },
     motes,
@@ -117,6 +120,8 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
 function carriedFrom({ player }: BattleState): GameState['carried'] {
   return { health: player.health, phials: player.phials, curse: player.hollowed ? 100 : player.curse };
 }
+
+const tallied = ({ tally }: GameState, { turn }: BattleState, died = 0): GameState['tally'] => ({ deaths: tally.deaths + died, turns: tally.turns + turn });
 
 /** What was not used of what was brought in. */
 function withItems(character: Character, { items }: BattleState): Character {
@@ -140,6 +145,7 @@ export function retreat(state: GameState, battle: BattleState): Retreated | null
       character: { ...character, motes: character.motes + motes },
       carried: carriedFrom(battle),
       remnant: collected ? null : state.remnant,
+      tally: tallied(state, battle),
       battle: null,
     },
     motes,
@@ -160,6 +166,7 @@ export function die(state: GameState, battle: BattleState): Died | null {
       // Motes freed count toward the score even if they are then dropped.
       character: { ...addLifetime(withItems(state.character, battle), freed), motes: 0 },
       remnant,
+      tally: tallied(state, battle, 1),
       battle: null,
     },
     state.lastLantern,

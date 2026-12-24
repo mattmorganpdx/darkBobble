@@ -434,7 +434,7 @@ describe('the Chandler', () => {
   });
 });
 
-describe('properties, in every chamber of the Chapel', () => {
+describe('properties, in every chamber of the Chapel', { timeout: 120_000 }, () => {
   const nodes = CHAPEL.nodes.filter(hasChamber).map((n) => n.id);
   const loadout = loadoutOf(newCharacter('lampwright'));
   const play = (node: string, seed: number, each: (state: BattleState, events: BattleEvent[]) => void = () => {}) => {

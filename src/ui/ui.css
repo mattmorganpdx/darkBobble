@@ -319,11 +319,23 @@
 .victory > .banner { animation: appear 1s both; }
 .victory.boss > .banner { font-size: 38px; animation: swell 4s ease-out both; }
 .death::before { animation: appear 3s both; background: rgba(4, 2, 4, 0.87); }
-.death > .banner { top: 34%; font-size: min(34px, 8.3vw); animation: swell 3.4s ease-out both; }
+.death > .banner { top: 34%; font-size: min(34px, 8.3vw); animation: swell 2.8s ease-out both; }
 .death .tally { text-align: center; font-size: 17px; }
 .death .tally p { color: var(--bone); }
 .death .tally b { font-weight: normal; color: var(--pale); }
 .death .tally .dim { color: var(--ash); font-size: 15px; }
+/* A hint sits over the field and lets every touch through. */
+.hint { position: fixed; transform: translateY(-100%); box-sizing: border-box; margin: 0; padding: 14px 22px; text-align: center; text-wrap: balance; font-size: min(17px, 4.3vw); line-height: 1.3; font-style: italic; color: #f0e2c4; text-shadow: 0 1px 3px #000, 0 0 8px #000; background: radial-gradient(closest-side, rgba(6, 5, 8, 0.86) 40%, rgba(6, 5, 8, 0.6) 72%, transparent); opacity: 0; transition: opacity 0.35s; }
+.hint.up { opacity: 1; }
+.death .tally .lesson { font-style: italic; color: #f0e2c4; font-size: 16px; }
+
+.closing { justify-content: space-between; padding: calc(var(--safe-top) + 24px) calc(var(--safe-right) + 24px) calc(var(--safe-bottom) + 34px) calc(var(--safe-left) + 24px); background: linear-gradient(rgba(6, 5, 8, 0.45), rgba(6, 5, 8, 0.82) 55%, rgba(6, 5, 8, 0.94)); }
+.closing .tale { margin: auto 0; text-align: center; font-size: 18px; color: #cbc1b1; }
+.closing h1 { margin-bottom: 18px; font-size: min(32px, 8vw); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); text-shadow: 0 0 22px rgba(255, 154, 60, 0.6); }
+.closing p { text-wrap: balance; }
+.closing .tale p + p { margin-top: 12px; }
+.closing .dim { text-align: center; font-size: 15px; color: var(--ash); }
+
 @keyframes appear { from { opacity: 0; } }
 @keyframes swell { 0% { opacity: 0; letter-spacing: 0.06em; } 60% { opacity: 1; } 100% { opacity: 1; letter-spacing: 0.13em; } }
 /* Hidden until told, so it cannot be pressed by accident before then. */

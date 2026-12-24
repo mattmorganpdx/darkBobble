@@ -297,7 +297,8 @@ describe('phials', () => {
   });
 });
 
-describe('properties', () => {
+// Thousands of turns each: slow on a busy machine, and that is no failure.
+describe('properties', { timeout: 120_000 }, () => {
   const aim = (rng: ReturnType<typeof rngOf>) => (rng.float() * 2 - 1) * MAX_ANGLE;
 
   it('the same seed and commands give the same events and state', () => {

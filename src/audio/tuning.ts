@@ -11,6 +11,8 @@ export const SHOT_SPEED = 30;
 /** Notes a single event may turn into, however many orbs it frees. */
 export const ARPEGGIO_MAX = 8;
 export const SCATTER_MAX = 10;
+/** Seconds a fall takes to come down, unless the renderer says otherwise. */
+export const FALL_LANDS = 0.6;
 export const GRAINS_MAX = 8;
 /** Seconds between the notes of a pop. */
 export const ARPEGGIO_STEP = 0.055;
@@ -29,5 +31,5 @@ export const TWIN_GAP = 0.07;
 export const FADE_IN = 1.5;
 export const FADE_OUT = 2.5;
 
-/** Where the heartbeat starts, and its slowest and fastest beat in seconds. */
-export const HEARTBEAT = { from: 0.45, slow: 1.25, fast: 0.5 };
+/** Where the heartbeat starts (two rows of the clot from the end: 0.5 is three, and common at the boss), and its slowest and fastest beat in seconds. */
+export const HEARTBEAT = { from: 0.6, slow: 1.25, fast: 0.5 };

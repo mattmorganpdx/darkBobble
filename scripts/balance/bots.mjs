@@ -1,10 +1,14 @@
 // Two players for the balance run. Both sweep the angles, try every landing with either orb, and take the best turn
-// they can see; neither plans ahead. The parry-aware one also reads intents.
+// they can see. The greedy one looks no further. The parry-aware one reads intents: when a Gloam will act the turn after
+// next, it also looks for the turn that leaves it a parry with the orb it already knows is coming.
 
 const ANGLES = 81;
 const DRINK_BELOW = 0.4;
 /** The most wall bounces a player would plan. */
 const MAX_BOUNCES = 1;
+/** For the parry-aware bot: how many of its best turns it looks past, and the angles it tries there. */
+const LOOK_PAST = 8;
+const LOOK_ANGLES = 41;
 
 const SCORE = {
   pop: 1,
@@ -20,10 +24,11 @@ const SCORE = {
   pair: 0.6,
   /** Per row down the view: a low orb brings the vigil line nearer. */
   low: 0.08,
-  /** For the parry-aware bot: a parry, the more so for each point of a strike it stops, and for spending on turn 2 or 3 a match that would have been one. */
+  /** For the parry-aware bot: a parry, and the more so for each point of a strike it stops. */
   parry: 10,
   spared: 0.6,
-  wasted: -10,
+  /** What a parry it can see for next turn is worth now. Something may get in the way. */
+  setUp: 0.7,
 };
 
 /** The sim replaces cells, intents, cell lists, boons, items and loot rather than changing them, so a copy this shallow is safe to play on. */
@@ -46,7 +51,7 @@ function value(before, events, sim, readsIntents) {
     else if (e.kind === 'collect') score += before.goal.relic === e.relic ? SCORE.goalRelic : SCORE.relic;
     else if (e.kind === 'end') score += e.phase === 'won' ? SCORE.won : e.cause === 'vigil' ? SCORE.lost : 0;
   }
-  if (readsIntents) score += timing(before, events, sim);
+  if (readsIntents) score += timing(before, events);
   // A rite puts nothing in the clot. Of a twin's two, the first will do.
   const attach = events.find((e) => e.kind === 'attach');
   if (!attach) return score;
@@ -62,45 +67,69 @@ function value(before, events, sim, readsIntents) {
   return score;
 }
 
-/** What a turn is worth for when it hurts the Gloam, rather than how much. */
-function timing(before, events, sim) {
+/** What the parries among these events are worth. A Gloam that died of the blow is not one. */
+function timing(before, events) {
   let score = 0;
-  for (const enemy of before.enemies) {
-    const mine = events.filter((e) => e.enemy === enemy.id);
-    if (mine.some((e) => e.kind === 'slain')) continue;
-    if (mine.some((e) => e.kind === 'stagger')) score += SCORE.parry + (enemy.intent.kind === 'strike' ? enemy.intent.amount * SCORE.spared : 0);
-    else if (enemy.countdown <= 3) {
-      const dealt = mine.reduce((sum, e) => sum + (e.kind === 'hurt' ? e.amount : 0), 0);
-      if (dealt >= sim.ENEMIES[enemy.def].poise) score += SCORE.wasted;
-    }
+  for (const { kind, enemy } of events) {
+    if (kind !== 'stagger' || events.some((e) => e.kind === 'slain' && e.enemy === enemy)) continue;
+    const { intent } = before.enemies[enemy];
+    score += SCORE.parry + (intent.kind === 'strike' ? intent.amount * SCORE.spared : 0);
   }
   return score;
+}
+
+/** One angle for each cell that can be reached. */
+function landingsOf(state, sim, angles) {
+  const landings = new Map();
+  for (let i = 0; i < angles; i++) {
+    const angle = sim.MAX_ANGLE * ((2 * i) / (angles - 1) - 1);
+    const { points, lands } = sim.battle.trace(state, angle);
+    if (lands && points.length - 2 <= MAX_BOUNCES) landings.set(lands.row * 8 + lands.col, angle);
+  }
+  return [...landings.values()];
+}
+
+/** The best parry this state offers with the orb in the sling. */
+function bestParry(state, sim) {
+  if (state.phase !== 'playing' || !state.enemies.some((e) => e.health > 0 && e.countdown === 1)) return 0;
+  let best = 0;
+  for (const angle of landingsOf(state, sim, LOOK_ANGLES)) {
+    best = Math.max(best, timing(state, sim.battle.act(copy(state, state.loadout), { kind: 'fire', angle })));
+  }
+  return best;
 }
 
 function bestTurn(state, sim, readsIntents) {
   // The bot may not know which strikes will crit.
   const loadout = { ...state.loadout, critChance: 0 };
-  const landings = new Map();
-  for (let i = 0; i < ANGLES; i++) {
-    const angle = sim.MAX_ANGLE * ((2 * i) / (ANGLES - 1) - 1);
-    const { points, lands } = sim.battle.trace(state, angle);
-    if (lands && points.length - 2 <= MAX_BOUNCES) landings.set(lands.row * 8 + lands.col, angle);
-  }
-  let best = { score: -Infinity, angle: 0, swap: false };
+  const turns = [];
   for (const command of ritesInPlaceOfAShot(state, sim)) {
-    const trial = copy(state, loadout);
-    const score = value(state, sim.battle.act(trial, command), sim, readsIntents);
-    if (score > best.score) best = { score, command };
+    const after = copy(state, loadout);
+    turns.push({ command, after, score: value(state, sim.battle.act(after, command), sim, readsIntents) });
   }
   for (const swap of [false, true]) {
-    for (const angle of landings.values()) {
-      const trial = copy(state, loadout);
-      if (swap) sim.battle.act(trial, { kind: 'swap' });
-      const score = value(state, sim.battle.act(trial, { kind: 'fire', angle }), sim, readsIntents);
-      if (score > best.score) best = { score, angle, swap };
+    for (const angle of landingsOf(state, sim, ANGLES)) {
+      const after = copy(state, loadout);
+      // Nor what the Gloam will pick at random.
+      if (readsIntents) after.rng ^= 0x2f6e2b1;
+      if (swap) sim.battle.act(after, { kind: 'swap' });
+      turns.push({ angle, swap, after, score: value(state, sim.battle.act(after, { kind: 'fire', angle }), sim, readsIntents) });
     }
   }
-  return best;
+  // Earlier turns win ties, as the sort is stable.
+  turns.sort((a, b) => b.score - a.score);
+  if (readsIntents) {
+    for (const turn of turns.slice(0, LOOK_PAST)) turn.score += SCORE.setUp * bestParry(turn.after, sim);
+    turns.sort((a, b) => b.score - a.score);
+  }
+  return turns[0];
+}
+
+/** Whether to drink. The parry-aware bot also sees a killing blow coming. */
+function isThirsty({ player, enemies }, readsIntents) {
+  if (player.health < player.maxHealth * DRINK_BELOW) return true;
+  const due = enemies.reduce((sum, e) => sum + (e.health > 0 && e.countdown === 1 && e.intent.kind === 'strike' ? e.intent.amount : 0), 0);
+  return readsIntents && due >= player.health;
 }
 
 const aimedCells = (state, slot, sim) => {
@@ -136,7 +165,7 @@ export function play(sim, chamber, loadout, carried, seed, aim, readsIntents) {
   const hand = sim.rngOf({ rng: seed ^ 0x7a11 });
   const slip = () => aim * Math.sqrt(-2 * Math.log(1 - hand.float())) * Math.cos(2 * Math.PI * hand.float());
   while (state.phase === 'playing' && state.turn < 500) {
-    if (state.player.health < state.player.maxHealth * DRINK_BELOW && sim.battle.act(state, { kind: 'phial' }).length > 0) tally.phials++;
+    while (isThirsty(state, readsIntents) && sim.battle.act(state, { kind: 'phial' }).length > 0) tally.phials++;
     useFreeRites(state, sim);
     const { angle, swap, command } = bestTurn(state, sim, readsIntents);
     if (swap) sim.battle.act(state, { kind: 'swap' });
@@ -146,5 +175,5 @@ export function play(sim, chamber, loadout, carried, seed, aim, readsIntents) {
       else if (e.kind === 'end') tally.cause = e.cause;
     }
   }
-  return { ...tally, won: state.phase === 'won', turns: state.turn, motes: state.player.motes, bossLeft: state.enemies[0] ? state.enemies[0].health / state.enemies[0].maxHealth : 0 };
+  return { ...tally, state, won: state.phase === 'won', turns: state.turn, motes: state.player.motes, bossLeft: state.enemies[0] ? state.enemies[0].health / state.enemies[0].maxHealth : 0 };
 }

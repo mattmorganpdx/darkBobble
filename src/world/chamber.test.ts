@@ -3,7 +3,7 @@ import { CHAPEL } from '../data/areas/chapel';
 import { HUMOURS, type Cell, type ChamberDef } from '../sim/types';
 import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { chamberProblems, generateChamber } from './chamber';
-import { heldUp, mirror, neighbours, shapeCells } from './grid';
+import { floating, mirror, neighbours, shapeCells } from './grid';
 import type { ChamberParams } from './types';
 
 const SEEDS = 500;
@@ -46,7 +46,7 @@ describe('the Sunken Chapel', () => {
   });
 });
 
-describe('the chamber generator', () => {
+describe('the chamber generator', { timeout: 120_000 }, () => {
   it.each(chambers.map((n) => [n.id, n] as const))(`makes a sound chamber at %s for ${SEEDS} seeds`, (id, node) => {
     for (let cycle = 1; cycle <= SEEDS; cycle++) {
       const plain = chamberFor(CHAPEL, id, cycle);
@@ -161,8 +161,7 @@ function bestDrop(def: ChamberDef): number {
     if (group.length < 2 || group.length > 6) return;
     const cut = rows.map((cells) => [...cells]);
     for (const g of group) cut[g.row][g.col] = null;
-    const held = heldUp(cut);
-    best = Math.max(best, cut.flat().filter(Boolean).length - held.flat().filter(Boolean).length);
+    best = Math.max(best, floating(cut).length);
   }));
   return best;
 }

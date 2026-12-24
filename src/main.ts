@@ -9,16 +9,17 @@ import { Chamber } from './ui/chamber';
 import { button, el, wait } from './ui/dom';
 import { equipmentScreen, packList, pickScreen, type Slot } from './ui/equipment';
 import { beyond, isGoods, nameOf, ownName, slingName } from './ui/gear-words';
+import { hintFor, type Hint, isDue, REMNANT_HINT, seen, toggled } from './ui/hints';
 import { lanternScreen, levelScreen } from './ui/lantern';
 import { MapScreen } from './ui/map';
 import { OriginScreen } from './ui/origins';
-import { deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
+import { closingScreen, deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
 import { Shell, type Screen } from './ui/shell';
 import { soundSliders } from './ui/sound';
 import { forgetVisits, loadOptions, openStorage, saveOptions, visit } from './ui/storage';
 import { titleScreen } from './ui/title';
 import { merchantScreen, smithScreen, talkOf, wandererHere, type Dealing } from './ui/trade';
-import { count, goalOf, plural, relicsTaken } from './ui/words';
+import { count, ENDINGS, goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, nodeOf } from './world/area';
 import { loadoutOf } from './world/character';
 import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
@@ -74,7 +75,9 @@ function beginAs(origin: OriginId): void {
   audio.ui('origin');
   const asked = Number(new URLSearchParams(location.search).get('seed') ?? NaN);
   forgetVisits(storage);
-  commit(newGame(origin, Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31)));
+  const fresh = newGame(origin, Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31));
+  // Whoever has been taught once need not be again.
+  commit(game ? { ...fresh, hints: game.hints } : fresh);
   toMap();
 }
 
@@ -217,11 +220,18 @@ function toChamber(state: GameState, fight: BattleState): void {
   outcome = null;
   void shell.fadeTo(() => {
     // Made on first use: painting its walls would hold up the title.
-    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause });
+    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint });
     chamber.open(fight, node.name);
     shell.say(`${node.name}. ${goalOf(fight.goal, node.kind === 'boss' ? node.boss : undefined)}.`);
     return chamber;
   });
+}
+
+/** Handed out once, so it is marked as seen when asked for. */
+function nextHint(fight: BattleState): Hint | null {
+  const hint = hintFor(game!.hints, fight);
+  if (hint) commit({ ...game!, hints: seen(game!.hints, hint) });
+  return hint;
 }
 
 function acted(fight: BattleState): void {
@@ -241,8 +251,13 @@ function win(state: GameState, fight: BattleState): void {
     audio.music('victory');
     if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
     shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.`);
-    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(toMap)));
+    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(won.slain && ENDINGS[won.slain] ? () => toClosing(won.slain!) : toMap)));
   };
+}
+
+function toClosing(boss: string): void {
+  audio.music('lantern');
+  void shell.fadeTo(() => closingScreen(game!, boss, toMap));
 }
 
 function goBack(state: GameState, fight: BattleState): void {
@@ -256,11 +271,12 @@ function fall(state: GameState, fight: BattleState): void {
   const died = die(state, fight);
   if (!died) return;
   const { name } = here(state);
-  commit(died.state);
+  const hint = died.remnant && isDue(state.hints, REMNANT_HINT) ? REMNANT_HINT : null;
+  commit(hint ? { ...died.state, hints: seen(state.hints, hint) } : died.state);
   outcome = () => {
     audio.music('death');
     shell.say(`The light fails. ${died.remnant ? `${plural(died.remnant.motes, 'mote')} left in ${name}.` : ''}`);
-    shell.put(deathScreen(name, died, () => leaveField(() => toLantern(['You wake where the light was last kept.', 'The chambers have filled again.']))));
+    shell.put(deathScreen(name, died, hint?.text ?? null, () => leaveField(() => toLantern(['You wake where the light was last kept.', 'The chambers have filled again.']))));
   };
 }
 
@@ -268,6 +284,16 @@ function fall(state: GameState, fight: BattleState): void {
 function leaveField(next: () => void): void {
   next();
   void shell.settled().then(() => shell.name !== 'chamber' && chamber?.close());
+}
+
+function hintsSwitch(): HTMLElement {
+  const state = el('small', {});
+  const tell = (): void => void (state.textContent = game!.hints.on ? 'On. Press to hide them' : 'Off. Press to be told again from the first');
+  tell();
+  return button([el('span', {}, 'Hints'), state], () => {
+    commit({ ...game!, hints: toggled(game!.hints) });
+    tell();
+  }, { id: 'hints' });
 }
 
 function pause(): void {
@@ -291,9 +317,10 @@ function pause(): void {
           then = () => {};
           packInChamber(state, fight);
         }, { id: 'pack' }),
+        hintsSwitch(),
         button('Abandon the chamber', () => {
           then = () => {};
-          void abandon(state, fight);
+          void abandon(game!, fight);
         }, { look: 'grave', id: 'abandon' }),
       ),
     ],

@@ -60,7 +60,7 @@ describe('words for gear', () => {
     expect(compare(loadoutOf(character), loadoutOf(hooded))).toEqual([
       { label: 'Health', from: '100', to: '125' },
       { label: 'Phial', from: '40', to: '50' },
-      { label: 'Guide', from: '7.5', to: '5', worse: true },
+      { label: 'Guide', from: '9', to: '6.5', worse: true },
     ]);
     const hammer = { ...character, sling: { id: 'bell-hammer', plus: 0 } };
     expect(compare(loadoutOf(character), loadoutOf(hammer))).toContainEqual({ label: 'A miss counts', from: '1', to: '2', worse: true });

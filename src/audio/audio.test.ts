@@ -64,11 +64,11 @@ it('RepeatGate drops only the same sound at the same moment', () => {
 });
 
 it('the heartbeat starts near the line and quickens', () => {
-  for (const calm of [0, 0.3, NaN, -1]) expect(heartbeat(calm)).toBeNull();
-  const beats = [0.5, 0.7, 0.9, 1].map((d) => heartbeat(d)!.interval);
+  for (const calm of [0, 0.5, NaN, -1]) expect(heartbeat(calm)).toBeNull();
+  const beats = [0.65, 0.75, 0.9, 1].map((d) => heartbeat(d)!.interval);
   expect(beats).toEqual([...beats].sort((a, b) => b - a));
   expect(heartbeat(5)).toEqual(heartbeat(1));
-  for (const d of [0.5, 1]) for (const note of heartbeat(d)!.cue.notes) expect(note.at + note.length).toBeLessThan(heartbeat(d)!.interval);
+  for (const d of [0.65, 1]) for (const note of heartbeat(d)!.cue.notes) expect(note.at + note.length).toBeLessThan(heartbeat(d)!.interval);
 });
 
 it('is safe to call where there is no Web Audio, before and after unlock', () => {
