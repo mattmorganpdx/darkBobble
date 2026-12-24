@@ -23,7 +23,7 @@ const LIMITS = {
   /** A track at the default levels, over the whole stretch. */
   music: [-48, -30],
   /** How far the loudest moment of any track stays below an ordinary pop. */
-  musicUnderPop: 6,
+  musicUnderPop: 7,
 };
 const MUSIC_SECONDS = 48;
 /** Rendered side by side. */
@@ -50,10 +50,13 @@ try {
       const { CuePlayer } = await import('/src/audio/cue-player.ts');
       const { MusicPlayer } = await import('/src/audio/music-player.ts');
       const { battleCue } = await import('/src/audio/battle-cues.ts');
+      const { BattleEar } = await import('/src/audio/battle-ear.ts');
       const { uiCue } = await import('/src/audio/ui-cues.ts');
       const { heartbeat } = await import('/src/audio/heartbeat.ts');
       const { DEFAULT_LEVELS } = await import('/src/audio/tuning.ts');
       const { TRACKS, UI_CUES } = await import('/src/audio/types.ts');
+      const { ITEM_KINDS, SHOT_KINDS } = await import('/src/sim/types.ts');
+      const { RITE_RULES } = await import('/src/sim/rites.ts');
 
       const cells = (n) => Array.from({ length: n }, (_, i) => ({ row: 5 - Math.floor(i / 7), col: i % 7 }));
       const orb = { kind: 'orb', humour: 'tide' };
@@ -63,6 +66,8 @@ try {
       const hurt = (more) => ({ kind: 'hurt', enemy: 0, amount: 6, source: 'free', crit: false, weak: false, health: 20, ...more });
       const act = (kind) => ({ kind: 'act', enemy: 0, action: { kind, amount: 1, windup: 2 }, cells: [] });
       const bank = { points: [{ x: 4, y: 11 }, { x: 7.5, y: 7 }, { x: 0.5, y: 2 }, { x: 2, y: 1 }], lands: at };
+      const rite = (effect) => ({ kind: 'rite', slot: 0, id: effect, effect, cells: [], enemies: [] });
+      const boon = (name, left) => ({ kind: 'boon', boon: name, left });
       const events = {
         shot: { kind: 'shot', shot: orb, trace: bank },
         attach: { kind: 'attach', at, cell: orb },
@@ -86,7 +91,7 @@ try {
         wound: { kind: 'wound', amount: 20, health: 60, from: 0 },
         curse: { kind: 'curse', amount: 10, curse: 50, hollowed: false },
         hollowed: { kind: 'curse', amount: 10, curse: 100, hollowed: true },
-        heal: { kind: 'heal', amount: 40, health: 90, phials: 2 },
+        heal: { kind: 'heal', amount: 40, health: 90, phials: 2, source: 'phial' },
         motes: { kind: 'motes', amount: 60, total: 200 },
         miss: { kind: 'miss', misses: 3, limit: 5 },
         press: { kind: 'scroll', by: 1, scroll: 4, reason: 'press' },
@@ -94,6 +99,23 @@ try {
         won: { kind: 'end', phase: 'won', cause: 'goal' },
         'won boss': [{ kind: 'end', phase: 'won', cause: 'goal' }, { boss: true }],
         lost: { kind: 'end', phase: 'lost', cause: 'vigil' },
+        retreated: { kind: 'end', phase: 'retreated', cause: 'retreat' },
+        ...Object.fromEntries(SHOT_KINDS.filter((sling) => sling !== 'plain').map((sling) => [`shot ${sling}`, [{ kind: 'shot', shot: orb, trace: bank }, { sling }]])),
+        shatter: [pop(1, 'tide'), { after: 'shot' }],
+        'shatter chain': [{ kind: 'reveal', at, cell: orb }, { after: 'shot' }],
+        ...Object.fromEntries(Object.keys(RITE_RULES).map((effect) => [`rite ${effect}`, rite(effect)])),
+        charge: [{ kind: 'charge', amount: 5, charge: 18, max: 60 }, { riteCosts: [16, 24, 48] }],
+        perk: { kind: 'perk', index: 0, from: 'tithe-bell' },
+        'ward up': boon('ward', 1),
+        'ward broken': boon('ward', 0),
+        'mend tick': boon('mend', 2),
+        'still ends': boon('still', 0),
+        'pitch bursts': boon('pitch', 0),
+        ...Object.fromEntries(ITEM_KINDS.map((item) => [`item ${item}`, { kind: 'item', item, left: 0 }])),
+        'loot chest': { kind: 'loot', loot: { source: 'chest', roll: 1 }, at },
+        ...Object.fromEntries(['burst', 'rite', 'perk'].map((source) => [`hurt ${source}`, hurt({ source })])),
+        'curse lifted': { kind: 'curse', amount: -30, curse: 0, hollowed: false },
+        'heal perk': { kind: 'heal', amount: 15, health: 90, phials: 2, source: 'perk' },
       };
       /** One turn in which everything happens at once, with a boss's music under it. */
       const mayhem = [
@@ -101,6 +123,28 @@ try {
         [0.4, pop(9, 'ember')], [0.5, fall(25)], [0.55, events['collect remnant']], [0.6, events.stagger], [0.7, events.slain], [0.75, events.motes],
         [1, act('strike')], [1.05, { kind: 'wound', amount: 90, health: 1, from: 0 }], [1.1, act('summon')], [1.3, events.press], [1.6, events.lost],
       ];
+
+      const shot = { kind: 'shot', shot: orb, trace: bank };
+      const wound = { kind: 'wound', amount: 20, health: 60, from: 0 };
+      /** Short runs of events as a battle sends them, at about the pace they are shown. */
+      const runs = {
+        'twin, both': ['twin', [[0, shot], [0, shot], [0.5, events.attach], [0.57, events.attach], [0.6, pop(4, 'moss')]]],
+        'hammer blow': ['shatter', [[0, shot], [0.5, pop(1, 'tide')], [0.64, events.attach], [0.71, pop(4, 'moss')]]],
+        'warded blow': ['plain', [[0, act('strike')], [0.25, boon('ward', 0)], [0.25, wound]]],
+        'all at once': [
+          'twin',
+          [
+            [0, rite('unbind')], [0.02, pop(20, 'tide')], [0.5, fall(25)], [0.6, hurt({ source: 'rite' })], [0.6, boon('pitch', 0)], [0.62, hurt({ source: 'burst', crit: true })],
+            [0.7, events.perk], [0.75, events.stagger], [0.8, events.perk], [0.8, events['heal perk']], [0.9, events.slain], [1, events['loot chest']], [1.1, boon('ward', 0)],
+            [1.1, wound], [1.2, events['curse lifted']], [1.3, rite('still')], [1.4, rite('bolt')],
+          ],
+        ],
+      };
+      const heard = ([sling, run]) => {
+        const ear = new BattleEar();
+        ear.sling = sling;
+        return run.map(([t, e]) => [0.05 + t, ear.hear(e, { shotSpeed: 27, boss: false })]).filter(([, cue]) => cue);
+      };
 
       window.scenarios = {
         ...Object.fromEntries(
@@ -110,6 +154,8 @@ try {
           }),
         ),
         ...Object.fromEntries(UI_CUES.map((name) => [`ui ${name}`, { kind: 'cue', cues: [[0.05, uiCue(name)]] }])),
+        ...Object.fromEntries([5, 10].map((plus) => [`ui reinforce +${plus}`, { kind: 'cue', cues: [[0.05, uiCue('reinforce', plus)]] }])),
+        ...Object.fromEntries(Object.entries(runs).map(([name, run]) => [name, { kind: 'mix', cues: heard(run) }])),
         heartbeat: { kind: 'cue', cues: [0, 1, 2].map((i) => [0.05 + 0.5 * i, heartbeat(1).cue]) },
         aim: { kind: 'aim', seconds: 3 },
         ...Object.fromEntries(TRACKS.map((track) => [`music ${track}`, { kind: 'music', track, seconds: MUSIC_SECONDS }])),
@@ -264,6 +310,11 @@ try {
         audio.battle({ kind: 'stagger', enemy: 0 });
         audio.battle({ kind: 'end', phase: 'won', cause: 'goal' });
         for (const cue of ['tap', 'lantern', 'reclaim']) audio.ui(cue);
+        audio.ui('reinforce', 10);
+        audio.setSling('twin');
+        audio.setRites([16, 24]);
+        audio.battle({ kind: 'charge', amount: 20, charge: 20, max: 60 });
+        audio.battle({ kind: 'rite', slot: 0, id: 'kindle', effect: 'load', cells: [], enemies: [] });
         audio.danger(0.9);
         audio.aim(0.5);
         audio.aim(null);
@@ -281,7 +332,7 @@ try {
         use();
         await wait(300);
         const states = { before, made: contexts.length, unlocked: contexts[0]?.state };
-        for (const track of ['chapel', 'chapel-boss', 'chapel-boss', 'lantern', null, 'death', 'victory']) {
+        for (const track of ['chapel', 'chapel-boss', 'chapel-boss', 'lantern', 'merchant', 'smith', null, 'death', 'victory']) {
           audio.music(track);
           await wait(60);
         }

@@ -1,12 +1,28 @@
 // The audio module's contract. The app talks to `AudioApi`; everything below it is how the pure files (what to play)
 // hand over to the Web Audio files (how it sounds).
 
-import type { BattleEvent } from '../sim/types';
+import type { BattleEvent, ShotKind } from '../sim/types';
 
-export const UI_CUES = ['tap', 'confirm', 'back', 'deny', 'level-up', 'lantern', 'travel', 'reclaim'] as const;
+export const UI_CUES = [
+  'tap',
+  'confirm',
+  'back',
+  'deny',
+  'level-up',
+  'lantern',
+  'travel',
+  'reclaim',
+  'equip',
+  'unequip',
+  'buy',
+  'sell',
+  'reinforce',
+  'unlock',
+  'origin',
+] as const;
 export type UiCue = (typeof UI_CUES)[number];
 
-export const TRACKS = ['title', 'lantern', 'chapel', 'chapel-boss', 'death', 'victory'] as const;
+export const TRACKS = ['title', 'lantern', 'merchant', 'smith', 'chapel', 'chapel-boss', 'death', 'victory'] as const;
 export type Track = (typeof TRACKS)[number];
 
 /** Each 0 to 1, as on a slider. */
@@ -24,7 +40,12 @@ export interface AudioApi {
    * `chapel-boss` plays, a win gets the full VIGIL KEPT instead of the short one.
    */
   battle(event: BattleEvent): void;
-  ui(cue: UiCue): void;
+  /** `plus` is for `reinforce`: what the sling has become, 1 to 10. +5 and +10 are grander. Without it, it sounds as +1. */
+  ui(cue: UiCue, plus?: number): void;
+  /** How the sling in hand throws (`loadout.sling.shot`), for the sound of a release. Call it as a chamber opens. Plain until then. */
+  setSling(shot: ShotKind): void;
+  /** What each equipped rite costs (`loadout.rites`), so that charge can tick as one comes within reach. Call it as a chamber opens. */
+  setRites(costs: readonly number[]): void;
   /** A faint tone while aiming, tenser toward the walls. Radians from straight up; null stops it. */
   aim(angle: number | null): void;
   /** How near the clot is to the vigil line, 0 to 1. From about the half it beats like a heart, faster as it rises. */
@@ -44,6 +65,7 @@ export type VoiceName =
   | 'mote'
   | 'bell'
   | 'cracked'
+  | 'anvil'
   | 'thud'
   | 'whoosh'
   | 'creak'
@@ -86,6 +108,8 @@ export interface Duck {
 export interface Cue {
   /** The same key again within a few ms is not played twice. */
   key: string;
+  /** Seconds, in place of those few ms. */
+  gap?: number;
   notes: Note[];
   /** Higher keeps its voices when there are too many. */
   priority: 0 | 1 | 2 | 3;

@@ -44,6 +44,8 @@ const TICK: readonly Partial[] = [[1, 0.7, 1], [2.32, 0.4, 0.6]];
 const BELL: readonly Partial[] = [[0.5, 0.45, 1], [1, 1, 0.8], [1.189, 0.3, 0.6], [1.5, 0.22, 0.5], [2, 0.5, 0.5], [2.52, 0.2, 0.3], [3.01, 0.14, 0.22], [4.2, 0.07, 0.12]];
 const CRACKED: readonly Partial[] = [[0.5, 0.4, 0.7], [1, 0.8, 1], [1.045, 0.7, 0.8], [1.41, 0.45, 0.45], [2.13, 0.45, 0.35], [2.94, 0.3, 0.2], [4.31, 0.15, 0.1]];
 
+const ANVIL: readonly Partial[] = [[1, 0.6, 0.6], [2.41, 0.8, 1], [3.9, 0.6, 0.7], [5.6, 0.4, 0.4], [7.3, 0.25, 0.2]];
+
 /** Where a sung vowel, between "oh" and "ah", is loud: centre Hz, width, gain. */
 const FORMANTS = [[520, 170, 1], [950, 190, 0.6], [2600, 350, 0.1]] as const;
 
@@ -166,6 +168,13 @@ export class Instruments {
     const band = this.filter('bandpass', 91, 1.5);
     band.connect(rasp).connect(sound.out);
     sound.sources.push(this.hiss(t, t + 0.14, band));
+    return sound;
+  }
+
+  /** Iron on iron: hardly any note, and a hard edge. */
+  private anvil(note: Note, t: number): Sound {
+    const sound = this.partials(note, t, ANVIL, 0.001);
+    this.click(sound, t, note.gain * 0.5, 98);
     return sound;
   }
 

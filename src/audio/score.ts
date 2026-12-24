@@ -70,8 +70,8 @@ function chapel(): Writer {
   };
 }
 
-/** The one warm place: a slow lullaby in six, plucked. */
-function lantern(): Writer {
+/** The one warm place: a slow lullaby in six, plucked. `alone` leaves the tune with one held note under it, as if hummed over a ware. */
+function lantern(alone = false): Writer {
   const QUAVER = 0.42;
   const seconds = QUAVER * 6;
   const PHRASES: readonly (readonly Chord[])[] = [
@@ -90,20 +90,49 @@ function lantern(): Writer {
     const tones = CHORDS[phrase[place]];
     const low = voicing(tones, 48);
     const mid = voicing(tones, 60);
-    const notes: Note[] = [{ voice: 'warm', at: 0, length: seconds + 1.4, gain: 0.05, midi: voicing([tones[0]], 41)[0], wet: 0.3 }];
-    for (const midi of mid) notes.push({ voice: 'warm', at: 0, length: seconds + 1.4, gain: 0.028, midi, wet: 0.4 });
-    const pattern = [low[0], low[1], low[2], mid[0], low[2], low[1]];
+    const notes: Note[] = [{ voice: 'warm', at: 0, length: seconds + 1.4, gain: alone ? 0.06 : 0.05, midi: voicing([tones[0]], alone ? 53 : 41)[0], wet: 0.3 }];
+    for (const midi of alone ? [] : mid) notes.push({ voice: 'warm', at: 0, length: seconds + 1.4, gain: 0.028, midi, wet: 0.4 });
+    const pattern = alone ? [] : [low[0], low[1], low[2], mid[0], low[2], low[1]];
     pattern.forEach((midi, i) => {
       if (i > 0 && rng.chance(0.18)) return;
       notes.push({ voice: 'pluck', at: i * QUAVER + rng.float() * 0.012, length: 1.4, gain: i === 0 ? 0.1 : 0.065, midi, pan: -0.15, wet: 0.35 });
     });
-    if (bar > 1) {
+    if (alone || bar > 1) {
       for (const quaver of place === 3 ? [0] : rng.pick(RHYTHMS)) {
         // The nearest few chord tones to where the tune is, so it sings instead of leaping.
         const near = [...voicing(tones, 69), ...voicing(tones, 81)].filter((m) => Math.abs(m - tune) <= 7 && m <= 88);
         tune = near.length > 0 ? fresh(rng, near, tune) : 77;
-        notes.push({ voice: 'pluck', at: quaver * QUAVER, length: 2, gain: 0.1, midi: tune, pan: 0.15, wet: 0.45 });
+        notes.push({ voice: 'pluck', at: quaver * QUAVER, length: alone ? 2.6 : 2, gain: alone ? 0.105 : 0.1, midi: tune, pan: alone ? 0 : 0.15, wet: 0.45 });
       }
+    }
+    return { seconds, notes };
+  };
+}
+
+/** Work that never stops: a hammer, slower than a heart, and the hall humming under it. */
+function smith(): Writer {
+  const BEAT = 1.6;
+  const seconds = BEAT * 4;
+  let chord: Chord = 'Dm';
+  return (bar, rng) => {
+    const notes: Note[] = [drone(38, seconds, 0.1), drone(45, seconds, 0.045)];
+    for (let beat = 0; beat < 4; beat++) {
+      // Now and then the iron is turned over instead.
+      if (beat === 3 && rng.chance(0.45)) continue;
+      const at = beat * BEAT + rng.float() * 0.03;
+      const heavy = beat % 2 === 0;
+      notes.push(
+        { voice: 'anvil', at, length: 1.5, gain: (heavy ? 0.12 : 0.08) + rng.float() * 0.015, midi: heavy ? 57 : 62, pan: 0.15, wet: 0.5 },
+        { voice: 'thud', at, length: 0.22, gain: heavy ? 0.1 : 0.06, midi: 48, to: 36, pan: 0.1, wet: 0.25 },
+      );
+      // The hammer bounces.
+      if (rng.chance(0.4)) notes.push({ voice: 'anvil', at: at + 0.24, length: 0.6, gain: 0.025, midi: 69, pan: 0.15, wet: 0.5 });
+    }
+    // The bellows, and every other bar somebody humming.
+    if (rng.chance(0.6)) notes.push({ voice: 'whoosh', at: BEAT * (1 + rng.int(2)) + 0.4, length: 2.2, gain: 0.03, midi: 60, to: 67, pan: -0.25, wet: 0.4 });
+    if (bar % 2 === 1) {
+      chord = rng.pick(WANDER[chord]);
+      notes.push(...choir(voicing(CHORDS[chord], 50).slice(0, 2), 0.5, 0.6, seconds + 0.6, 0.045));
     }
     return { seconds, notes };
   };
@@ -222,7 +251,7 @@ function victory(): Writer {
   };
 }
 
-const WRITERS: Record<Track, () => Writer> = { title, lantern, chapel, 'chapel-boss': chapelBoss, death, victory };
+const WRITERS: Record<Track, () => Writer> = { title, lantern: () => lantern(), merchant: () => lantern(true), smith, chapel, 'chapel-boss': chapelBoss, death, victory };
 
 /** The track as an endless run of bars: call it for the next one. The same seed gives the same music. */
 export function createScore(track: Track, seed: number): () => Bar {

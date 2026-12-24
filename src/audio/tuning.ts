@@ -20,6 +20,10 @@ export const SFX_VOICES = 32;
 export const MUSIC_VOICES = 32;
 /** Seconds in which a cue with the same key counts as the same sound. */
 export const REPEAT_GAP = 0.03;
+/** The same for perks, which can go off several times in a turn. */
+export const PERK_GAP = 0.4;
+/** Seconds between the two releases of a twin. */
+export const TWIN_GAP = 0.07;
 
 /** Seconds. */
 export const FADE_IN = 1.5;
