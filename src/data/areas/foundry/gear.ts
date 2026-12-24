@@ -1,7 +1,7 @@
-// What the Foundry of Bells gives up, and what is for sale there: the Press, and blows worth turning. It waits here for the area (docs/AREAS.md §1).
-import type { AreaLoot, Item, Ware } from '../../world/types';
+// What the Foundry of Bells gives up, and what is for sale there: the Press, and blows worth turning.
+import type { AreaLoot, Item, Ware } from '../../../world/types';
 
-/** One for the elite and one for the boss, to be a sure thing each under `FOUNDRY_LOOT.named` once they have ids. */
+/** One for the elite and one for the boss, a sure thing each. */
 export const FOUNDRY_PRIZES: { elite: Item; boss: Item } = {
   elite: { kind: 'charm', id: 'nailed-belt' },
   boss: { kind: 'charm', id: 'barbed-clapper' },
@@ -19,6 +19,10 @@ export const FOUNDRY_LOOT: AreaLoot = {
     { weight: 3, item: { kind: 'cure', count: 1 } },
     { weight: 1, item: { kind: 'wick', count: 1 } },
   ],
+  named: {
+    founder: [{ weight: 1, item: FOUNDRY_PRIZES.elite }],
+    'bell-that-eats': [{ weight: 1, item: FOUNDRY_PRIZES.boss }],
+  },
 };
 
 export const FOUNDRY_STOCK: Ware[] = [

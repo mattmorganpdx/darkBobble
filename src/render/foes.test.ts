@@ -131,6 +131,8 @@ describe('Foes in every area', { timeout: 240_000 }, () => {
         const events = battle.act(state, { kind: 'fire', angle });
         for (const e of events) seen.add(e.kind === 'act' ? e.action.kind : e.kind);
         show(foes, events, turn);
+        // A battle won on the turn of a parry ends before the Gloam phase, which is what would clear it.
+        if (state.phase !== 'playing') for (const e of state.enemies) e.staggered = false;
         expect([...foes.list()].map(shown)).toEqual(state.enemies.filter((e) => e.health > 0).map(shown));
       }
     }

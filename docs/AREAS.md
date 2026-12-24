@@ -126,6 +126,8 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 | `curse` | Pockets of cursed orbs |
 | `embers` | Slanting lines of ember orbs |
 
+`sunk: 1`, up to 3, begins a chamber already pressed that many rows nearer the vigil line. A large clear takes them back.
+
 `stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
 
 ## 7. People and messages

@@ -8,4 +8,5 @@ export { archive } from './archive';
 // 4. The Moth Gardens
 export { gardens } from './gardens';
 // 5. The Foundry of Bells
+export { foundry } from './foundry';
 // 6. The Lightless Throne

@@ -11,4 +11,7 @@ export { brood } from './brood';
 export { dust } from './dust';
 export { sap } from './sap';
 // 5. The Foundry of Bells
+export { pour } from './pour';
+export { stoke } from './stoke';
+export { toll } from './toll';
 // 6. The Lightless Throne

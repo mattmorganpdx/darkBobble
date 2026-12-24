@@ -38,7 +38,7 @@ const start: BattleApi['start'] = (chamber, loadout, carried, seed) => {
     scroll: 0,
     misses: 0,
     missLimit: chamber.missLimit,
-    pressed: 0,
+    pressed: chamber.sunk ?? 0,
     humours: [...chamber.humours],
     loaded: { kind: 'stone' },
     queue: [],
