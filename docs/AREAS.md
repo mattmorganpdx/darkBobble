@@ -106,7 +106,7 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 
 ## 6. Chambers
 
-`AreaDef.style` is what the area's chambers look like, and each may say otherwise in its `ChamberParams`.
+`AreaDef.style` is what the area's chambers look like, and each may say otherwise in its `ChamberParams`. An enemy of many cells hangs in the middle, or against a wall with `place: 'left'` or `'right'`.
 
 | `outline` | Rows | Hangs as |
 |---|---|---|
@@ -123,8 +123,6 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 | `fog` | Banks of fogged orbs, two or three rows deep |
 | `curse` | Pockets of cursed orbs |
 | `embers` | Slanting lines of ember orbs |
-
-An enemy of many cells hangs in the middle, or against a wall with `place: 'left'` or `'right'`.
 
 `stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
 
