@@ -56,7 +56,7 @@ async function main() {
   console.log('| Node | Goal | Bot | Won | Turns | Hurt | Phials | Staggers | Motes | Lost to |');
   console.log('|---|---|---|---:|---:|---:|---:|---:|---:|---|');
   for (const { node, goal, bot, games } of jobs) {
-    const share = (test) => `${Math.round((100 * games.filter(test).length) / games.length)}%`;
+    const share = (test) => `${Math.floor((100 * games.filter(test).length) / games.length)}%`;
     const mid = (key) => median(games.map((g) => g[key]));
     const lost = games.filter((g) => !g.won);
     const causes = ['health', 'vigil', ''].flatMap((cause) => {

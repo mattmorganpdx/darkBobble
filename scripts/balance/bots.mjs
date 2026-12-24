@@ -36,7 +36,7 @@ const copy = (s, loadout) => ({
   loadout,
 });
 
-function value(before, after, events, sim, readsIntents) {
+function value(before, events, sim, readsIntents) {
   let score = 0;
   for (const e of events) {
     if (e.kind === 'pop') score += e.cells.length * SCORE.pop;
@@ -88,7 +88,7 @@ function bestTurn(state, sim, readsIntents) {
     for (const angle of landings.values()) {
       const trial = copy(state, loadout);
       if (swap) sim.battle.act(trial, { kind: 'swap' });
-      const score = value(state, trial, sim.battle.act(trial, { kind: 'fire', angle }), sim, readsIntents);
+      const score = value(state, sim.battle.act(trial, { kind: 'fire', angle }), sim, readsIntents);
       if (score > best.score) best = { score, angle, swap };
     }
   }
