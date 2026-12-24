@@ -59,7 +59,7 @@ export const GARDENS_WORDS: AreaWords = {
   },
   epitaph: {
     title: 'The wings settle',
-    lines: ['What was the Mother of Moths lies open on the floor, all its colours up. By morning it is dust, and brown.'],
+    lines: ['What was the Mother of Moths lies open on the floor, all her colours up. By morning it is dust, and brown.'],
   },
   descent: {
     down: 'She had spun the stair shut from below. It has come away in one long rope, and somebody has already tied it off.',
