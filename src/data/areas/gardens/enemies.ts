@@ -45,7 +45,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
       { kind: 'summon', amount: 1, windup: 2, summons: 'miller' },
       { kind: 'strike', amount: 22, windup: 3 },
     ],
-    motes: 45,
+    motes: 36,
   },
   // Sours the glass, and gives what it draws out of it to everything in the ring. Teaches the order to kill in.
   {
@@ -61,8 +61,8 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     traits: ['sap'],
     pattern: [
       { kind: 'taint', amount: 3, windup: 2 },
+      { kind: 'strike', amount: 21, windup: 2 },
       { kind: 'mend', amount: 14, windup: 2 },
-      { kind: 'strike', amount: 20, windup: 2 },
     ],
     motes: 45,
   },
@@ -109,7 +109,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
       { kind: 'strike', amount: 26, windup: 2 },
       { kind: 'grow', amount: 3, windup: 2 },
     ],
-    motes: 230,
+    motes: 190,
   },
   // Three rules: nothing touches her while three of hers live, her dust falls in sheets, and at the end she comes down.
   {
@@ -137,8 +137,8 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     traits: ['brood', 'dust'],
     pattern: [
       { kind: 'summon', amount: 1, windup: 2, summons: 'miller' },
-      { kind: 'strike', amount: 14, windup: 3 },
-      { kind: 'grow', amount: 3, windup: 2 },
+      { kind: 'strike', amount: 20, windup: 3 },
+      { kind: 'grow', amount: 2, windup: 2 },
     ],
     phases: [
       {
@@ -147,20 +147,20 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
           // The sheet is the work of `dust`.
           { kind: 'taint', amount: 0, windup: 2 },
           { kind: 'summon', amount: 2, windup: 2, summons: 'miller' },
-          { kind: 'strike', amount: 20, windup: 3 },
-          { kind: 'grow', amount: 3, windup: 2 },
+          { kind: 'strike', amount: 27, windup: 3 },
+          { kind: 'grow', amount: 2, windup: 2 },
         ],
       },
       {
         belowHealth: 0.33,
         pattern: [
-          { kind: 'press', amount: 1, windup: 2 },
+          { kind: 'press', amount: 1, windup: 3 },
           { kind: 'summon', amount: 1, windup: 2, summons: 'miller' },
-          { kind: 'strike', amount: 26, windup: 3 },
+          { kind: 'strike', amount: 34, windup: 3 },
           { kind: 'taint', amount: 0, windup: 2 },
         ],
       },
     ],
-    motes: 1200,
+    motes: 1000,
   },
 ];

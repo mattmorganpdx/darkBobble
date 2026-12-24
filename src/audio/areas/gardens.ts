@@ -8,11 +8,11 @@ export const gardens: AreaSound = {
   /** Somebody hums a cradle song in six, and never gets to the end of it: the line that should come home stops one note over. */
   explore: {
     seconds: 3,
-    drones: [{ midi: 50, gain: 0.05 }, { midi: 57, gain: 0.025 }],
+    drones: [{ midi: 50, gain: 0.08 }, { midi: 57, gain: 0.035 }],
     first: 'Dm',
     wander: { Dm: ['Edim', 'Gm'], Edim: ['Dm', 'Bb'], Gm: ['Edim', 'Dm'] },
-    pad: { voice: 'warm', low: 50, spread: 0.12, gain: 0.03, rest: 0.25 },
-    rings: { voice: 'mote', lows: [81, 86], slots: 6, every: 0.45, chance: 0.3, length: 0.3, gain: 0.018, more: 0.014 },
+    pad: { voice: 'warm', low: 50, spread: 0.12, gain: 0.042, rest: 0.25 },
+    rings: { voice: 'mote', lows: [81, 86], slots: 6, every: 0.45, chance: 0.3, length: 0.3, gain: 0.026, more: 0.018 },
     noises: [
       { note: { voice: 'whoosh', length: 0.11, gain: 0.05, midi: 93, to: 86, pan: -0.4, wet: 0.5 }, chance: 0.6 },
       { note: { voice: 'whoosh', length: 0.09, gain: 0.04, midi: 98, to: 91, pan: 0.4, wet: 0.5 }, chance: 0.6 },
@@ -20,7 +20,7 @@ export const gardens: AreaSound = {
     ],
     tune: {
       voice: 'choir',
-      gain: 0.085,
+      gain: 0.115,
       step: 0.5,
       ring: 0.7,
       rest: 3,
@@ -49,18 +49,18 @@ export const gardens: AreaSound = {
   /** The same song on a music box, too quick, with great wings going under it. */
   boss: {
     beat: 0.5,
-    drones: [{ midi: 38, gain: 0.05 }, { midi: 52, gain: 0.02 }],
+    drones: [{ midi: 38, gain: 0.08 }, { midi: 52, gain: 0.03 }],
     phrases: [
       ['Dm', 'F', 'Gm', 'Am'],
       ['Dm', 'Bb', 'Gm', 'Edim'],
       ['Bb', 'F', 'Edim', 'Edim'],
     ],
-    pulse: { voice: 'whoosh', midi: 57, to: 76, heavy: 0.16, light: 0.1, length: 0.42, beats: [0, 1, 2, 3], turn: [0, 1, 2, 2.5, 3, 3.5] },
+    pulse: { voice: 'whoosh', midi: 57, to: 76, heavy: 0.19, light: 0.13, length: 0.42, beats: [0, 1, 2, 3], turn: [0, 1, 2, 2.5, 3, 3.5] },
     strings: {
       voice: 'pluck',
       low: 69,
-      heavy: 0.085,
-      light: 0.06,
+      heavy: 0.115,
+      light: 0.085,
       length: 0.9,
       figures: [
         [2, null, 3, 2, 1, null, 0, null],
@@ -68,7 +68,7 @@ export const gardens: AreaSound = {
         [0, 1, 2, null, 3, 2, 1, null],
       ],
     },
-    pad: { voice: 'choir', low: 53, high: 65, gain: 0.05 },
+    pad: { voice: 'choir', low: 53, high: 65, gain: 0.062 },
     bell: { voice: 'cracked', midi: 62, gain: 0.07, low: 81, chance: 0.35, soft: 0.03 },
   },
   foes: {

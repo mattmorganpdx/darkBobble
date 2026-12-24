@@ -6,6 +6,8 @@ type Params = Partial<ChamberParams> & Pick<ChamberParams, 'rows' | 'humours' | 
 
 /** What most of the beds have in common. */
 const BED = { goal: { kind: 'slay' }, shapes: [], density: 1, clump: 3, stone: 0, missLimit: 5, relics: [] } satisfies Partial<ChamberParams>;
+/** For islands. In small patches there is always one to cut loose ten by: the single orb they hang from takes two shots. */
+const SMALL = { clump: 2 };
 const spot = (id: keyof typeof NAMES, x: number, y: number) => ({ id, name: NAMES[id], x, y });
 const bed = (id: keyof typeof NAMES, x: number, y: number, params: Params, kind: 'chamber' | 'elite' = 'chamber'): ChamberNode => ({ ...spot(id, x, y), kind, chamber: { ...BED, ...params } });
 const one = (def: string, depth: number) => ({ def, depth, place: 'centre' as const });
@@ -34,6 +36,7 @@ export const GARDENS: AreaDef = {
       relics: [motes(40, 0.4)],
     }),
     bed('long-border', 0.7, 0.25, {
+      ...SMALL,
       rows: 21,
       humours: ['ember', 'moss', 'dusk', 'gilt'],
       missLimit: 4,
@@ -71,26 +74,28 @@ export const GARDENS: AreaDef = {
       },
     },
     bed('glasshouse', 0.36, 0.33, {
+      ...SMALL,
       rows: 22,
       humours: ['ember', 'tide', 'moss', 'gilt'],
       missLimit: 4,
-      enemies: [one('weeping-root', 0.45), two('pod', 0.55), two('miller', 0.85)],
+      enemies: [two('weeping-root', 0.45), one('pod', 0.6), two('miller', 0.85)],
       relics: [motes(45, 0.25)],
     }),
     bed('dipping-well', 0.12, 0.42, {
       goal: { kind: 'reach', relic: 'key' },
       outline: 'shaft',
       rows: 32,
-      humours: ['ember', 'tide', 'moss', 'dusk'],
+      humours: ['ember', 'tide', 'gilt', 'dusk'],
       density: 0.97,
       stone: 0.03,
-      enemies: [one('moth-keeper', 0.55), one('pod', 0.75), one('miller', 0.9)],
+      enemies: [one('moth-keeper', 0.55), one('pod', 0.75), two('miller', 0.9)],
       relics: [{ relic: 'key', depth: 0.3, place: 'centre' }],
     }),
     { ...spot('sundial-lantern', 0.4, 0.54), kind: 'lantern' },
     { ...spot('potting-bench', 0.1, 0.59), kind: 'merchant', who: 'Fenner, Who Labels', stock: GARDENS_STOCK },
     bed('hatching-shed', 0.72, 0.61, {
-      rows: 24,
+      ...SMALL,
+      rows: 23,
       humours: ['ember', 'tide', 'gilt', 'dusk'],
       enemies: [two('moth-keeper', 0.5), one('miller', 0.8)],
       relics: [motes(50, 0.2)],
@@ -108,7 +113,8 @@ export const GARDENS: AreaDef = {
     }, 'elite'),
     bed('hives', 0.8, 0.8, {
       goal: { kind: 'reach', relic: 'lever' },
-      rows: 23,
+      ...SMALL,
+      rows: 24,
       humours: ['ember', 'tide', 'moss', 'dusk', 'bone'],
       stone: 0.02,
       enemies: [one('moth-keeper', 0.5), one('weeping-root', 0.7), one('windfall', 0.3)],
@@ -125,6 +131,7 @@ export const GARDENS: AreaDef = {
         features: [{ kind: 'curse', share: 0.1 }],
         rows: 28,
         humours: ['ember', 'moss', 'dusk', 'bone'],
+        missLimit: 6,
         enemies: [one('mother-of-moths', 0.03)],
       },
     },
