@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { enterChamber, newGame, travel } from './run';
+import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, type StorageLike } from './save';
+
+function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
+  const data = { ...initial };
+  return { data, getItem: (k) => data[k] ?? null, setItem: (k, v) => void (data[k] = v) };
+}
+
+const VERSION_0 = {
+  version: 0,
+  character: {
+    origin: 'lampwright',
+    stats: { vigor: 14, might: 12, finesse: 10, insight: 10, attunement: 10, fortune: 11 },
+    level: 8,
+    motes: 312,
+    lifetimeMotes: 9120,
+    phialsMax: 4,
+  },
+  cycle: 1,
+  area: 'chapel',
+  at: 'choir-lantern',
+  lastLantern: 'choir-lantern',
+  cleared: ['narthex'],
+  shortcuts: [],
+  bossesSlain: [],
+  carried: { health: 88, phials: 2, curse: 10 },
+  remnant: { area: 'chapel', node: 'font', motes: 450 },
+  battle: null,
+};
+
+describe('saves', () => {
+  it('come back as they went in', () => {
+    const storage = fakeStorage();
+    const state = enterChamber(travel(newGame('lampwright', -99), 'narthex')!.state)!.state;
+    expect(save(state, storage)).toBe(true);
+    expect(load(storage)).toEqual(state);
+  });
+
+  it('are null when there is none, with nothing backed up', () => {
+    const storage = fakeStorage();
+    expect(load(storage)).toBeNull();
+    expect(storage.data).toEqual({});
+  });
+
+  it('are brought up from version 0 with the character and remnant intact', () => {
+    const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(VERSION_0) }))!;
+    expect(state).toEqual({ ...VERSION_0, version: SAVE_VERSION, seed: 0, attempts: 0, from: null, kindled: ['choir-lantern'] });
+    expect(travel(state, 'font')).not.toBeNull();
+  });
+
+  const good = newGame('lampwright', 1);
+  it.each([
+    ['cut short', JSON.stringify(good).slice(0, 80)],
+    ['not an object', '7'],
+    ['from a later version', JSON.stringify({ ...good, version: SAVE_VERSION + 1 })],
+    ['missing its character', JSON.stringify({ ...good, character: undefined })],
+    ['holding a stat that is not a number', JSON.stringify({ ...good, character: { ...good.character, stats: { vigor: 'x' } } })],
+    ['at a node that does not exist', JSON.stringify({ ...good, at: 'nowhere' })],
+    ['in an area named like an object method', JSON.stringify({ ...good, area: 'toString' })],
+  ])('are refused but kept aside when %s', (_, text) => {
+    const storage = fakeStorage({ [SAVE_KEY]: text });
+    expect(load(storage)).toBeNull();
+    expect(storage.data[BACKUP_KEY]).toBe(text);
+  });
+
+  it('survive storage that throws', () => {
+    const blocked: StorageLike = {
+      getItem: () => { throw new Error('blocked'); },
+      setItem: () => { throw new Error('full'); },
+    };
+    expect(load(blocked)).toBeNull();
+    expect(save(good, blocked)).toBe(false);
+  });
+
+  it('do not migrate a version nobody wrote', () => {
+    expect(migrate({ ...VERSION_0, version: -1 })).toBeNull();
+  });
+});

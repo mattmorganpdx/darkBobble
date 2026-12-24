@@ -1,0 +1,171 @@
+// The run: moving through an area, winning, dying and resting (GDD §6). Every function leaves the state it was
+// given alone and returns the next one with what changed. `null` means the move is not allowed.
+
+import { seedFrom } from '../core/rng';
+import { AREAS, FIRST_AREA } from '../data/areas';
+import type { BattleState } from '../sim/types';
+import { chamberFor, nodeOf, openEdges } from './area';
+import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
+import { SAVE_VERSION } from './save';
+import type { Died, Entered, Finished, GameState, OriginId, Raised, Rested, Stat, Travelled } from './types';
+
+export function newGame(origin: OriginId, seed: number): GameState {
+  const character = newCharacter(origin);
+  const area = AREAS[FIRST_AREA];
+  return {
+    version: SAVE_VERSION,
+    seed,
+    attempts: 0,
+    character,
+    cycle: 1,
+    area: area.id,
+    at: area.start,
+    from: null,
+    lastLantern: area.start,
+    kindled: [],
+    cleared: [],
+    shortcuts: [],
+    bossesSlain: [],
+    carried: { health: loadoutOf(character).maxHealth, phials: character.phialsMax, curse: 0 },
+    remnant: null,
+    battle: null,
+  };
+}
+
+function isPassable(state: GameState, id: string): boolean {
+  return nodeOf(AREAS[state.area], id).kind === 'lantern' || state.cleared.includes(id);
+}
+
+/** From a Lantern or a cleared chamber, anywhere joined to it. From a chamber not yet cleared, only back. */
+export function canTravel(state: GameState, node: string): boolean {
+  if (state.battle) return false;
+  const joined = openEdges(AREAS[state.area], state.shortcuts).some(
+    ([a, b]) => (a === state.at && b === node) || (b === state.at && a === node),
+  );
+  return joined && (isPassable(state, state.at) || node === state.from);
+}
+
+export function travel(state: GameState, node: string): Travelled | null {
+  if (!canTravel(state, node)) return null;
+  return { state: { ...state, at: node, from: state.at }, from: state.at, to: nodeOf(AREAS[state.area], node) };
+}
+
+/** The remnant's motes, if it lies in the chamber the player is at. */
+function remnantHere(state: GameState): number {
+  const { remnant } = state;
+  return remnant && remnant.area === state.area && remnant.node === state.at ? remnant.motes : 0;
+}
+
+/** Whether the battle's motes already include the remnant: it was here, and is no longer in the clot. */
+function hasCollected(state: GameState, battle: BattleState): boolean {
+  return remnantHere(state) > 0 && !battle.rows.flat().some((cell) => cell?.kind === 'relic' && cell.relic === 'remnant');
+}
+
+/** Pass the result to `BattleApi.start`, then put the battle in `state.battle`. */
+export function enterChamber(state: GameState): Entered | null {
+  if (state.battle || isPassable(state, state.at)) return null;
+  const attempts = state.attempts + 1;
+  return {
+    state: { ...state, attempts },
+    chamber: chamberFor(AREAS[state.area], state.at, state.cycle, { remnant: remnantHere(state) }),
+    loadout: loadoutOf(state.character),
+    carried: { ...state.carried },
+    seed: seedFrom(`${state.seed}/${attempts}`),
+  };
+}
+
+export function finishChamber(state: GameState, battle: BattleState): Finished | null {
+  const area = AREAS[state.area];
+  const node = nodeOf(area, state.at);
+  if (battle.phase !== 'won' || isPassable(state, state.at)) return null;
+
+  // Winning the chamber wins back a remnant still hanging in it. A slain boss's chamber never returns, so it would be lost.
+  const reclaimed = remnantHere(state);
+  const freed = battle.player.motes - (hasCollected(state, battle) ? reclaimed : 0);
+  const motes = freed + reclaimed;
+  const opened = area.shortcuts.find((s) => s.lever === node.id && !state.shortcuts.includes(s.id)) ?? null;
+  const slain = node.kind === 'boss' ? node.boss : null;
+  const character = addLifetime(state.character, freed);
+  return {
+    state: {
+      ...state,
+      character: { ...character, motes: character.motes + motes },
+      cleared: [...state.cleared, node.id],
+      shortcuts: opened ? [...state.shortcuts, opened.id] : state.shortcuts,
+      bossesSlain: slain ? [...state.bossesSlain, slain] : state.bossesSlain,
+      carried: carriedFrom(battle),
+      remnant: reclaimed ? null : state.remnant,
+      battle: null,
+    },
+    motes,
+    reclaimed,
+    opened,
+    slain,
+  };
+}
+
+function carriedFrom({ player }: BattleState): GameState['carried'] {
+  return { health: player.health, phials: player.phials, curse: player.hollowed ? 100 : player.curse };
+}
+
+export function die(state: GameState, battle: BattleState): Died | null {
+  if (isPassable(state, state.at)) return null;
+  const collected = hasCollected(state, battle);
+  const freed = battle.player.motes - (collected ? remnantHere(state) : 0);
+  const dropped = state.character.motes + battle.player.motes;
+  const remnant = dropped > 0 ? { area: state.area, node: state.at, motes: dropped } : null;
+  const woken = restAt(
+    {
+      ...state,
+      // Motes freed count toward the score even if they are then dropped.
+      character: { ...addLifetime(state.character, freed), motes: 0 },
+      remnant,
+      battle: null,
+    },
+    state.lastLantern,
+  );
+  return { state: woken.state, remnant, lost: collected ? 0 : (state.remnant?.motes ?? 0), wokeAt: state.lastLantern };
+}
+
+export function rest(state: GameState): Rested | null {
+  if (state.battle || nodeOf(AREAS[state.area], state.at).kind !== 'lantern') return null;
+  return restAt(state, state.at);
+}
+
+function restAt(state: GameState, lantern: string): Rested {
+  const area = AREAS[state.area];
+  const { maxHealth } = loadoutOf(state.character);
+  const { phialsMax } = state.character;
+  const isBoss = (id: string): boolean => nodeOf(area, id).kind === 'boss';
+  const kindled = !state.kindled.includes(lantern);
+  return {
+    state: {
+      ...state,
+      at: lantern,
+      from: null,
+      lastLantern: lantern,
+      kindled: kindled ? [...state.kindled, lantern] : state.kindled,
+      cleared: state.cleared.filter(isBoss),
+      carried: { health: maxHealth, phials: phialsMax, curse: 0 },
+    },
+    lantern,
+    kindled,
+    healed: maxHealth - state.carried.health,
+    phials: phialsMax - state.carried.phials,
+    curseLifted: state.carried.curse,
+    reset: state.cleared.filter((id) => !isBoss(id)),
+  };
+}
+
+/** Buys a level at a Lantern. New health arrives full. */
+export function raise(state: GameState, stat: Stat): Raised | null {
+  if (state.battle || nodeOf(AREAS[state.area], state.at).kind !== 'lantern') return null;
+  const character = levelUp(state.character, stat);
+  if (!character) return null;
+  const gained = loadoutOf(character).maxHealth - loadoutOf(state.character).maxHealth;
+  return {
+    state: { ...state, character, carried: { ...state.carried, health: state.carried.health + gained } },
+    stat,
+    cost: levelCost(state.character.level),
+  };
+}
