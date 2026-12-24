@@ -11,6 +11,7 @@
     "check": "tsc --noEmit && vitest run && vite build",
     "check:offline": "node scripts/offline-check.mjs",
     "shot": "vite build && node scripts/shot.mjs",
+    "balance": "node scripts/balance.mjs",
     "audio-check": "node scripts/audio-check.mjs"
   },
   "license": "UNLICENSED",

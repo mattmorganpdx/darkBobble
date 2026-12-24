@@ -2,79 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { rngOf } from '../core/rng';
 import { demoChamber } from '../data/demo';
 import { battle } from './battle';
-import { floating, inField, lowestRow, neighbours, type Rows } from './grid';
-import { DEFAULT_LOADOUT, DEFAULT_PHIALS, MOTES_PER_DROP, MOTES_PER_POP, TOUCH_DISTANCE } from './tuning';
-import {
-  cellCentre,
-  COLS,
-  MAX_ANGLE,
-  REST_ROW,
-  ROW_PITCH,
-  rowLength,
-  SLING,
-  VIGIL_ROW,
-  type BattleEvent,
-  type BattleState,
-  type Cell,
-  type CellRef,
-  type ChamberDef,
-  type Goal,
-  type Loadout,
-  type Shot,
-} from './types';
-
-const LEGEND: Record<string, Cell | null> = {
-  '.': null,
-  e: { kind: 'orb', humour: 'ember' },
-  t: { kind: 'orb', humour: 'tide' },
-  m: { kind: 'orb', humour: 'moss' },
-  g: { kind: 'orb', humour: 'gilt' },
-  '*': { kind: 'wild' },
-  '#': { kind: 'stone' },
-  $: { kind: 'relic', relic: 'motes', value: 50 },
-  K: { kind: 'relic', relic: 'key', value: 0 },
-  X: { kind: 'enemy', id: 0 },
-};
-
-/** Rows as text, row 0 first. Odd rows are 7 long. */
-function rowsOf(...text: string[]): Rows {
-  return text.map((line, row) => {
-    const cells = [...line.replace(/ /g, '')].map((ch) => (LEGEND[ch] ? { ...LEGEND[ch] } : null));
-    expect(cells).toHaveLength(rowLength(row));
-    return cells;
-  });
-}
-
-function begin(rows: Rows, options: { goal?: Goal; loadout?: Partial<Loadout>; seed?: number; health?: number; missLimit?: number } = {}): BattleState {
-  const chamber: ChamberDef = {
-    id: 'test',
-    name: 'Test',
-    goal: options.goal ?? { kind: 'clear' },
-    rows,
-    enemies: [],
-    humours: ['ember', 'tide', 'moss'],
-    missLimit: options.missLimit ?? 5,
-  };
-  return battle.start(chamber, { ...DEFAULT_LOADOUT, ...options.loadout }, { health: options.health ?? 100, phials: DEFAULT_PHIALS, curse: 0 }, options.seed ?? 1);
-}
-
-const orb = (humour: 'ember' | 'tide' | 'moss' | 'gilt'): Shot => ({ kind: 'orb', humour });
-const kinds = (events: BattleEvent[]) => events.map((e) => e.kind);
-const eventOf = <K extends BattleEvent['kind']>(events: BattleEvent[], kind: K) =>
-  events.find((e): e is Extract<BattleEvent, { kind: K }> => e.kind === kind);
-
-/** An angle whose shot lands in this cell. */
-function angleTo(state: BattleState, at: CellRef): number {
-  for (let a = -MAX_ANGLE; a <= MAX_ANGLE; a += 0.002) {
-    const { lands } = battle.trace(state, a);
-    if (lands?.row === at.row && lands.col === at.col) return a;
-  }
-  throw new Error(`no shot reaches ${at.row},${at.col}`);
-}
-function shoot(state: BattleState, shot: Shot, at: CellRef): BattleEvent[] {
-  state.loaded = shot;
-  return battle.act(state, { kind: 'fire', angle: angleTo(state, at) });
-}
+import { floating, inField, lowestRow, neighbours } from './grid';
+import { angleTo, begin, eventOf, kinds, orb, rowsOf, shoot } from './test-kit';
+import { DEFAULT_LOADOUT, MOTES_PER_DROP, MOTES_PER_POP, TOUCH_DISTANCE } from './tuning';
+import { cellCentre, COLS, MAX_ANGLE, REST_ROW, ROW_PITCH, rowLength, SLING, VIGIL_ROW, type BattleEvent, type CellRef } from './types';
 
 describe('grid', () => {
   it('has neighbours exactly one diameter away, and no others', () => {
@@ -222,7 +153,7 @@ describe('freeing', () => {
   });
 
   it('treats an enemy cell as solid', () => {
-    const state = begin(rowsOf('tttXXmmm'));
+    const state = begin(rowsOf('ttt00mmm'));
     const events = shoot(state, orb('ember'), { row: 1, col: 3 });
     expect(eventOf(events, 'miss')).toBeDefined();
     expect(state.rows[0][3]).toEqual({ kind: 'enemy', id: 0 });
@@ -310,10 +241,9 @@ describe('goals', () => {
     expect(shoot(state, orb('ember'), { row: 1, col: 3 }).at(-1)).toEqual({ kind: 'end', phase: 'won', cause: 'goal' });
   });
 
-  it('is not won while a stone hangs', () => {
-    const state = begin(rowsOf('#..ee...'));
-    shoot(state, orb('ember'), { row: 1, col: 3 });
-    expect(state.phase).toBe('playing');
+  it('is won with only stone left on the ceiling, which nothing could bring down', () => {
+    const state = begin(rowsOf('#..ee...', '#......'));
+    expect(shoot(state, orb('ember'), { row: 1, col: 3 }).at(-1)).toEqual({ kind: 'end', phase: 'won', cause: 'goal' });
   });
 
   it('collects relics that fall, and wins a reach chamber by the one it asks for', () => {

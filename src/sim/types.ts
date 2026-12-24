@@ -70,11 +70,17 @@ export interface EnemyDef {
   shape: Array<{ dq: number; dr: number }>;
   /** Cycled through in order. Bosses switch pattern by phase. */
   pattern: EnemyAction[];
+  /** Entered for good once health falls below this fraction of the maximum. In order, highest first. */
   phases?: Array<{ belowHealth: number; pattern: EnemyAction[] }>;
   motes: number;
+  /** Its death wins a `boss` chamber. */
+  boss?: boolean;
+  /** What staggering it does besides. `shed`: every orb touching it goes free. */
+  onStagger?: 'shed';
 }
 
 export interface Enemy {
+  /** Its index in `BattleState.enemies`. The slain stay in the list with no health and no cells, so ids never move. */
   id: number;
   def: string;
   cells: CellRef[];
@@ -82,10 +88,12 @@ export interface Enemy {
   maxHealth: number;
   /** Index into the current pattern of the action it will do next. */
   step: number;
+  /** 0 to begin with, then 1 more than the index into `EnemyDef.phases`. */
   phase: number;
   /** Turns until `intent` happens. At 1 it can be parried. */
   countdown: number;
   intent: EnemyAction;
+  /** Set by a parry and cleared in the Gloam phase of the same turn, so it is false in any state at rest. */
   staggered: boolean;
 }
 
@@ -178,18 +186,27 @@ export interface Trace {
 export type BattleEvent =
   | { kind: 'shot'; shot: Shot; trace: Trace }
   | { kind: 'attach'; at: CellRef; cell: Cell }
+  /** An orb loses its mod: the fog on it lifts, or its chain breaks. */
   | { kind: 'reveal'; at: CellRef; cell: Cell }
-  /** One matched group. `cells` are in order outward from the shot. */
+  /** One matched group, outward from the shot, or what one bursting ember orb or shedding enemy freed (`humour` null). */
   | { kind: 'pop'; cells: CellRef[]; humour: Humour | null }
+  /** Includes the cells of any enemy that falls. Its `hurt` and `slain` come after. */
   | { kind: 'fall'; cells: Array<{ at: CellRef; cell: Cell }> }
   | { kind: 'collect'; relic: RelicKind; value: number; from: CellRef }
   | { kind: 'hurt'; enemy: number; amount: number; source: 'free' | 'strike' | 'drop'; crit: boolean; weak: boolean; health: number }
   | { kind: 'stagger'; enemy: number }
   | { kind: 'phase'; enemy: number; phase: number }
   | { kind: 'slain'; enemy: number; cells: CellRef[]; motes: number }
+  /** What an enemy will do and when. Sent every time either changes, so once a turn for each living enemy. */
   | { kind: 'intent'; enemy: number; intent: EnemyAction; countdown: number }
-  /** An enemy acts. `cells` are the board cells it changed, with what they became. */
-  | { kind: 'act'; enemy: number; action: EnemyAction; cells: Array<{ at: CellRef; cell: Cell | null }> }
+  /** An enemy acts. `cells` are the board cells it changed, with what they became. `mended` is who a `mend` healed. */
+  | {
+      kind: 'act';
+      enemy: number;
+      action: EnemyAction;
+      cells: Array<{ at: CellRef; cell: Cell | null }>;
+      mended?: { enemy: number; amount: number; health: number };
+    }
   | { kind: 'wound'; amount: number; health: number; from: number | null }
   | { kind: 'curse'; amount: number; curse: number; hollowed: boolean }
   | { kind: 'heal'; amount: number; health: number; phials: number }

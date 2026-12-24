@@ -1,6 +1,6 @@
 // The 8/7 offset hex grid: neighbours, matching and what hangs from what.
 import { MATCH_SIZE } from './tuning';
-import { HUMOURS, rowLength, type Cell, type CellRef, type Humour } from './types';
+import { cellCentre, HUMOURS, rowLength, type Cell, type CellRef, type Humour } from './types';
 
 export type Rows = Array<Array<Cell | null>>;
 
@@ -25,6 +25,20 @@ export function neighbours(at: CellRef): CellRef[] {
   ].filter((n) => inField(n.row, n.col));
 }
 
+/** The cells of an enemy: its anchor, then `EnemyDef.shape` in axial steps from it. */
+export function shapeCells(at: CellRef, shape: Array<{ dq: number; dr: number }>): CellRef[] {
+  const shift = (row: number): number => (row - (row & 1)) / 2;
+  const q = at.col - shift(at.row);
+  return [at, ...shape.map(({ dq, dr }) => ({ row: at.row + dr, col: q + dq + shift(at.row + dr) }))];
+}
+
+/** Orb diameters between two cells. */
+export function distance(a: CellRef, b: CellRef): number {
+  const p = cellCentre(a.row, a.col);
+  const q = cellCentre(b.row, b.col);
+  return Math.hypot(p.x - q.x, p.y - q.y);
+}
+
 /** Row of the lowest occupied cell, or -1 when the clot is gone. */
 export function lowestRow(rows: Rows): number {
   for (let row = rows.length - 1; row >= 0; row--) if (rows[row].some((c) => c)) return row;
@@ -38,7 +52,7 @@ export function place(rows: Rows, at: CellRef, cell: Cell): void {
 }
 
 /** Everything reachable from `from` through cells that pass, nearest first. */
-function flood(rows: Rows, from: CellRef[], pass: (cell: Cell) => boolean): CellRef[] {
+export function flood(rows: Rows, from: CellRef[], pass: (cell: Cell) => boolean): CellRef[] {
   const seen = new Set(from.map(cellKey));
   const found = [...from];
   for (let i = 0; i < found.length; i++) {
@@ -52,10 +66,10 @@ function flood(rows: Rows, from: CellRef[], pass: (cell: Cell) => boolean): Cell
   return found;
 }
 
-/** Occupied cells with no path to the ceiling, top row first. */
-export function floating(rows: Rows): CellRef[] {
+/** Occupied cells with no path to the ceiling or to one of `anchors`, top row first. */
+export function floating(rows: Rows, anchors: CellRef[] = []): CellRef[] {
   const top = (rows[0] ?? []).flatMap((c, col) => (c ? [{ row: 0, col }] : []));
-  const held = new Set(flood(rows, top, () => true).map(cellKey));
+  const held = new Set(flood(rows, [...top, ...anchors], () => true).map(cellKey));
   return rows.flatMap((cells, row) => cells.flatMap((c, col) => (c && !held.has(cellKey({ row, col })) ? [{ row, col }] : [])));
 }
 

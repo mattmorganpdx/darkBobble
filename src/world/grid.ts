@@ -1,6 +1,9 @@
 // Pure helpers on the 8/7 offset hex grid. An empty cell is anything falsy.
 
+import { neighbours as touching } from '../sim/grid';
 import { COLS, cellCentre, rowLength, type CellRef } from '../sim/types';
+
+export { shapeCells } from '../sim/grid';
 
 export type Grid<T> = T[][];
 
@@ -9,17 +12,8 @@ export function makeGrid<T>(rows: number, value: T): Grid<T> {
 }
 
 /** Touching cells that exist in a grid of `rows` rows. */
-export function neighbours({ row, col }: CellRef, rows: number): CellRef[] {
-  // Odd rows sit half an orb to the right.
-  const left = row % 2 === 0 ? col - 1 : col;
-  return [
-    { row, col: col - 1 },
-    { row, col: col + 1 },
-    { row: row - 1, col: left },
-    { row: row - 1, col: left + 1 },
-    { row: row + 1, col: left },
-    { row: row + 1, col: left + 1 },
-  ].filter((c) => c.row >= 0 && c.row < rows && c.col >= 0 && c.col < rowLength(c.row));
+export function neighbours(at: CellRef, rows: number): CellRef[] {
+  return touching(at).filter((c) => c.row < rows);
 }
 
 export function mirror({ row, col }: CellRef): CellRef {
@@ -33,13 +27,6 @@ export function sameCell(a: CellRef, b: CellRef): boolean {
 /** Orb diameters between a cell and the centre line: 0, 1, 2, 3 on odd rows, 0.5 to 3.5 on even. */
 export function fromCentre({ row, col }: CellRef): number {
   return Math.abs(cellCentre(row, col).x - COLS / 2);
-}
-
-/** The cells of an enemy: its anchor, then `EnemyDef.shape` in axial steps from it. */
-export function shapeCells(at: CellRef, shape: Array<{ dq: number; dr: number }>): CellRef[] {
-  const shift = (row: number): number => (row - (row & 1)) / 2;
-  const q = at.col - shift(at.row);
-  return [at, ...shape.map(({ dq, dr }) => ({ row: at.row + dr, col: q + dq + shift(at.row + dr) }))];
 }
 
 export function allCells(rows: number): CellRef[] {
