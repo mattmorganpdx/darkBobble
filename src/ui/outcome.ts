@@ -1,12 +1,13 @@
 // What is laid over the field when a chamber ends.
+import { WORDS } from '../data/areas';
 import type { RelicKind } from '../sim/types';
-import type { Died, Finished, Found, GameState } from '../world/types';
+import type { AreaDef, Died, Finished, Found, GameState } from '../world/types';
 import { button, el } from './dom';
 import { itemArt } from './gear-art';
 import { effectsOf, foundLines } from './gear-words';
 import { row as thing } from './pieces';
 import type { Screen } from './shell';
-import { count, ENDINGS, plural } from './words';
+import { count, plural } from './words';
 
 /** Milliseconds the banner has the screen to itself. */
 export const TOLD_AFTER = { won: 1100, slain: 3800, lost: 2300 };
@@ -68,16 +69,22 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
   };
 }
 
-/** After a boss: what became of it, and how the Vigil has gone so far. The area stays open. */
-export function closingScreen({ character, tally }: GameState, boss: string, onward: () => void): Screen {
-  const { title, lines, after } = ENDINGS[boss];
+export interface ClosingActions {
+  descend(): void;
+  stay(): void;
+}
+
+/** After a boss: what became of it, how the Vigil has gone so far, and the way down, to `below` if there is anything there. The area stays open. */
+export function closingScreen({ area, character, tally }: GameState, below: AreaDef | null, on: ClosingActions): Screen {
+  const { epitaph, descent } = WORDS[area];
+  const { title, lines } = epitaph;
   return {
-    name: 'closing',
+    name: below ? 'descent' : 'closing',
     cloth: true,
     el: el(
       'div',
       { class: 'screen closing', style: '--after:900ms' },
-      el('div', { class: 'tale' }, el('h1', {}, title), ...lines.map((line) => el('p', {}, line))),
+      el('div', { class: 'tale' }, el('h1', {}, title), ...lines.map((line) => el('p', {}, line)), el('p', {}, below ? descent.down : descent.shut)),
       el(
         'section',
         { class: 'tally' },
@@ -89,8 +96,10 @@ export function closingScreen({ character, tally }: GameState, boss: string, onw
           row('Turns', count(tally.turns)),
           row('Level', count(character.level)),
         ),
-        el('p', { class: 'dim' }, after),
-        button('Go back up', onward, { look: 'main', cue: 'confirm', id: 'onward' }),
+        el('p', { class: 'dim' }, descent.after),
+        below
+          ? el('div', { class: 'buttons' }, button([el('span', {}, 'Descend'), el('small', {}, below.name)], on.descend, { look: 'main', cue: 'none', id: 'descend' }), button('Not yet', on.stay, { cue: 'back', id: 'onward' }))
+          : button('Go back up', on.stay, { look: 'main', cue: 'confirm', id: 'onward' }),
       ),
     ),
   };

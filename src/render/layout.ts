@@ -98,6 +98,17 @@ export function layoutFor(width: number, height: number, insets: Insets, boss = 
   };
 }
 
+/** Where a scratched message may be, in rows down the view: under where the clot rests, and over the vigil line. */
+const MARK_ROWS = { high: 8.7, low: 10.5 };
+const MARK_SIZE = 46;
+
+/** Where each message on the walls is drawn, and touched. */
+export const marksFor = ({ field, unit }: Layout, marks: ReadonlyArray<{ side: 'left' | 'right'; height: number }>): Rect[] =>
+  marks.map(({ side, height }) => {
+    const row = MARK_ROWS.low + (MARK_ROWS.high - MARK_ROWS.low) * height;
+    return { x: side === 'left' ? field.x - WALL : field.x + COLS * unit + WALL - MARK_SIZE, y: field.y + (row * ROW_PITCH + 0.5) * unit - MARK_SIZE / 2, w: MARK_SIZE, h: MARK_SIZE };
+  });
+
 /** The least a finger can be asked to hit, and the most worth giving it. */
 const TOUCH = 44;
 const RITE_MOST = 60;

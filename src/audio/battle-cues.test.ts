@@ -4,8 +4,9 @@ import { ITEM_KINDS, SHOT_KINDS, type ActionKind, type BattleEvent, type CellRef
 import { battleCue, bounceTimes, grains } from './battle-cues';
 import { BattleEar } from './battle-ear';
 import { HIGHEST_GLASS, inMode } from './pitch';
+import { FOE_CUES } from './tracks';
 import { ARPEGGIO_MAX, GRAINS_MAX, SCATTER_MAX } from './tuning';
-import { type Note, UI_CUES } from './types';
+import { type FoeCues, type Note, UI_CUES } from './types';
 import { uiCue } from './ui-cues';
 
 const at: CellRef = { row: 3, col: 2 };
@@ -38,6 +39,11 @@ const HEARD: Record<Exclude<BattleEvent['kind'], 'queue' | 'charge'>, BattleEven
   ),
   stagger: [{ kind: 'stagger', enemy: 0 }],
   phase: [{ kind: 'phase', enemy: 0, phase: 1 }],
+  shield: [{ kind: 'shield', enemy: 0, up: true }, { kind: 'shield', enemy: 0, up: false }],
+  blocked: [{ kind: 'blocked', enemy: 0, by: 'shield' }, { kind: 'blocked', enemy: 0, by: 'hiding' }],
+  move: [{ kind: 'move', enemy: 0, from: at, to: { row: 3, col: 6 }, cell: orb }],
+  blast: [{ kind: 'blast', enemy: 0, cells: [at] }],
+  trait: [{ kind: 'trait', enemy: 0, trait: 'shed', cells: [] }],
   slain: [{ kind: 'slain', enemy: 0, cells: [at], motes: 10 }],
   intent: [{ kind: 'intent', enemy: 0, intent: { kind: 'strike', amount: 1, windup: 2 }, countdown: 1 }],
   act: ACTIONS.map(act),
@@ -229,6 +235,36 @@ describe('gear', () => {
     expect(heard([rite('mend'), cost, boon('mend', 3), boon('mend', 2), boon('mend', 0)]).map((cue) => cue?.key)).toEqual(['rite-mend', undefined, undefined, 'boon-mend', 'boon-mend']);
     expect(heard([rite('still'), cost, boon('still', 1), boon('still', 0)]).map((cue) => cue?.key)).toEqual(['rite-still', undefined, undefined, 'boon-still']);
     expect(heard([rite('ward'), cost, boon('ward', 1), boon('ward', 0), boon('ward', 1)]).map((cue) => cue?.key)).toEqual(['rite-ward', undefined, undefined, 'boon-ward', 'boon-ward']);
+  });
+});
+
+/** Every list of notes an enemy has of its own. */
+const listsOf = ({ acts = {}, ...rest }: FoeCues): Note[][] => [...Object.values(acts), ...Object.values(rest)];
+
+describe('the sounds of one enemy', () => {
+  const own: FoeCues = { acts: { strike: [{ voice: 'anvil', at: 0, length: 1, gain: 0.2, midi: 62 }] }, slain: [{ voice: 'bell', at: 0, length: 1, gain: 0.2, midi: 50 }] };
+
+  it('take the place of the usual ones, for it alone and for what it calls', () => {
+    FOE_CUES['test-foe'] = own;
+    const ear = new BattleEar();
+    ear.foes = new Map(['guttering', 'test-foe'].entries());
+    const notesOf = (event: BattleEvent) => ear.hear(event, { shotSpeed: 30, boss: false })!.notes;
+    const strike = act('strike');
+    expect(notesOf({ ...strike, enemy: 1 } as BattleEvent)).toEqual(own.acts!.strike);
+    expect(notesOf(strike)).toEqual(battleCue(strike)!.notes);
+    expect(notesOf({ ...act('press'), enemy: 1 } as BattleEvent)).toEqual(battleCue(act('press'))!.notes);
+    notesOf({ kind: 'act', enemy: 0, action: { kind: 'summon', amount: 1, windup: 1, summons: 'test-foe' }, cells: [{ at, cell: { kind: 'enemy', id: 7 } }] });
+    expect(notesOf({ kind: 'slain', enemy: 7, cells: [at], motes: 1 })).toEqual(own.slain);
+    delete FOE_CUES['test-foe'];
+  });
+
+  it('can be played, and are in the mode, in every area', () => {
+    for (const [def, cues] of Object.entries(FOE_CUES)) {
+      for (const notes of listsOf(cues)) {
+        expectPlayable(notes);
+        for (const note of notes) if (!['whoosh', 'flame', 'thud', 'tick', 'grind', 'bubble', 'creak'].includes(note.voice)) expect(inMode(note.midi), `${def} ${note.voice} ${note.midi}`).toBe(true);
+      }
+    }
   });
 });
 

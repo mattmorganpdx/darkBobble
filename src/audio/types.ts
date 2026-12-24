@@ -1,7 +1,7 @@
 // The audio module's contract. The app talks to `AudioApi`; everything below it is how the pure files (what to play)
 // hand over to the Web Audio files (how it sounds).
 
-import type { BattleEvent, ShotKind } from '../sim/types';
+import type { ActionKind, BattleEvent, ShotKind } from '../sim/types';
 
 export const UI_CUES = [
   'tap',
@@ -22,8 +22,13 @@ export const UI_CUES = [
 ] as const;
 export type UiCue = (typeof UI_CUES)[number];
 
-export const TRACKS = ['title', 'lantern', 'merchant', 'smith', 'chapel', 'chapel-boss', 'death', 'victory'] as const;
-export type Track = (typeof TRACKS)[number];
+/** The tracks that belong to no area. */
+export const COMMON_TRACKS = ['title', 'lantern', 'merchant', 'smith', 'death', 'victory'] as const;
+export type CommonTrack = (typeof COMMON_TRACKS)[number];
+/** What an area's music is for: walking and ordinary chambers, or its boss. */
+export type Mood = 'explore' | 'boss';
+/** One of the common ones, or an area's: `<area id>`, and `<area id>-boss`. `TRACKS` in ./tracks has them all. */
+export type Track = CommonTrack | (string & {});
 
 /** Each 0 to 1, as on a slider. */
 export interface Levels {
@@ -37,7 +42,7 @@ export interface AudioApi {
   unlock(): void;
   /**
    * Plays one event. Call it at the moment the renderer shows it. For `end`, call it before changing the music: while
-   * `chapel-boss` plays, a win gets the full VIGIL KEPT instead of the short one. `lands` is how many seconds from now
+   * a boss's track plays, a win gets the full VIGIL KEPT instead of the short one. `lands` is how many seconds from now
    * the orbs of a `fall` come down on screen, for its boom.
    */
   battle(event: BattleEvent, lands?: number): void;
@@ -51,8 +56,14 @@ export interface AudioApi {
   aim(angle: number | null): void;
   /** How near the clot is to the vigil line, 0 to 1. With two rows left it beats like a heart, faster as it rises. */
   danger(level: number): void;
-  /** Crossfades to a track; null fades to silence. Asking for the one already playing changes nothing. */
+  /** Who is in the chamber, by index (`BattleState.enemies[i].def`), for those with sounds of their own. Call it as a chamber opens. */
+  setFoes(defs: readonly string[]): void;
+  /**
+   * Crossfades to a track; null fades to silence. Asking for the one already playing changes nothing. With a mood, the first
+   * is an area's theme id, and one with no music of its own has the Chapel's.
+   */
   music(track: Track | null): void;
+  music(area: string, mood: Mood): void;
   setLevels(levels: Levels): void;
   /** Page hidden. */
   suspend(): void;
@@ -121,4 +132,66 @@ export interface Cue {
 export interface Bar {
   seconds: number;
   notes: Note[];
+}
+
+export type Chord = 'Dm' | 'Edim' | 'F' | 'Gm' | 'Am' | 'Bb' | 'C';
+
+/** Pitches are midi numbers, and must be in `MODE` (./pitch.ts): the sounds of the glass are, and the music plays under them. */
+export interface Drone {
+  midi: number;
+  gain: number;
+}
+
+/** An area's music for walking and for ordinary chambers: a drone, a chord that comes and goes, and notes far off. */
+export interface ExploreScore {
+  /** Of one bar. */
+  seconds: number;
+  drones: Drone[];
+  first: Chord;
+  /** Where each chord may go, in place of the usual ways. Repeats make a way more likely. */
+  wander?: Partial<Record<Chord, readonly Chord[]>>;
+  /** A chord held over the bar, from `low` up, a note every `spread` seconds. `rest` is the chance of a bar without it. */
+  pad: { voice: VoiceName; low: number; spread: number; gain: number; rest: number };
+  /** Single notes of the chord, from each of `lows` up: `slots` places in the bar, `every` seconds apart, each with this `chance` of one. */
+  rings: { voice: VoiceName; lows: number[]; slots: number; every: number; chance: number; length: number; gain: number; more: number };
+  /** One low note every few bars: first in bar `first`, then after `least` more, or up to `spare` later. */
+  toll?: { voice: VoiceName; midi: number; gain: number; length: number; first: number; least: number; spare: number };
+  /** Noises of the place, each with a `chance` in every bar, somewhere in it. */
+  noises?: Array<{ note: Omit<Note, 'at'>; chance: number }>;
+}
+
+/** A boss's music: a pulse, strings over it, voices, a bell. The layers come and go over sixteen bars of four beats. */
+export interface BossScore {
+  /** Seconds. */
+  beat: number;
+  drones: Drone[];
+  /** Four chords each, one to a bar. */
+  phrases: readonly (readonly Chord[])[];
+  /** Beats struck in a bar, and in the last of every four. */
+  pulse: { voice: VoiceName; midi: number; to?: number; heavy: number; light: number; length: number; beats: readonly number[]; turn: readonly number[] };
+  /** Eight eighths, as steps of the chord: 0 root, 1 third, 2 fifth, 3 the root above, null a rest. From `low` up. */
+  strings: { voice: VoiceName; low: number; heavy: number; light: number; length: number; figures: readonly (readonly (number | null)[])[] };
+  /** From `low` up, and from `high` in the last of the four sections. */
+  pad: { voice: VoiceName; low: number; high: number; gain: number };
+  /** On the first of every four bars. Then now and then one of the chord, from `low` up. */
+  bell: { voice: VoiceName; midi: number; gain: number; low: number; chance: number; soft: number };
+}
+
+/** Sounds one enemy makes in place of the usual ones. Gains and lengths as in ./battle-cues.ts, and pitches in `MODE`. */
+export interface FoeCues {
+  acts?: Partial<Record<ActionKind, Note[]>>;
+  hurt?: Note[];
+  stagger?: Note[];
+  phase?: Note[];
+  slain?: Note[];
+  /** When a trait of its own is at work. */
+  trait?: Note[];
+}
+
+/** What an area sounds like (`src/audio/areas/<id>.ts`). */
+export interface AreaSound {
+  explore: ExploreScore;
+  boss: BossScore;
+  /** By enemy def id. */
+  foes?: Record<string, FoeCues>;
 }

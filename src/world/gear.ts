@@ -8,6 +8,7 @@ import { GOODS_PRICE, MAX_PLUS, SELL_SHARE } from '../data/tuning-gear';
 import { nodeOf } from './area';
 import { loadoutOf, riteSlots } from './character';
 import { gain, ownsGear, resolve } from './loot';
+import { wandererAt } from './wanderers';
 import type { AreaNode, Bought, Character, Equipped, Found, GameState, Item, Offer, OwnedSling, Reinforced, Sold, Unlocked, Ware } from './types';
 
 /** The node stood at, if it is of this kind and there is no battle on. */
@@ -116,10 +117,13 @@ export const sellPrice = (item: Item): number => Math.floor(priceOf(item) * SELL
 
 const soldKey = (state: GameState, ware: Ware): string => `${state.area}/${state.at}/${ware.id}`;
 
-/** What the merchant here has, as it stands. Empty when there is none. */
+/** What is for sale here, by a merchant or by a wanderer. */
+const stockHere = (state: GameState): Ware[] => standingAt(state, 'merchant')?.stock ?? (standingAt(state, 'wanderer') && wandererAt(state)?.stage.sells) ?? [];
+
+/** What there is to buy here, as it stands. Empty when there is nothing. */
 export function offers(state: GameState): Offer[] {
   const { character, sold } = state;
-  return (standingAt(state, 'merchant')?.stock ?? []).map((ware) => {
+  return stockHere(state).map((ware) => {
     const price = ware.price ?? priceOf(ware.item);
     const left = ware.limit === undefined ? null : Math.max(0, ware.limit - (sold[soldKey(state, ware)] ?? 0));
     const owned = ownsGear(character, ware.item);

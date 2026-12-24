@@ -22,6 +22,7 @@ export const KINDS: Record<AreaNode['kind'], string> = {
   boss: 'Sealed door',
   merchant: 'Merchant',
   smith: 'Smith',
+  wanderer: 'Wanderer',
 };
 
 const RELICS: Record<RelicKind, string> = { motes: 'cache of motes', chest: 'chest', key: 'key', lever: 'lever', remnant: 'remnant' };
@@ -49,15 +50,6 @@ export function relicsTaken(chamber: ChamberDef, battle: BattleState): Partial<R
   tally(battle.rows, -1);
   return Object.fromEntries(Object.entries(taken).filter(([, n]) => n > 0));
 }
-
-/** What is told once a boss is dead. */
-export const ENDINGS: Record<string, { title: string; lines: string[]; after: string }> = {
-  chandler: {
-    title: 'The wax cools',
-    lines: ['What was the Chandler sets where it fell, and takes the marks of your boots.', 'The stair below is choked with tallow. The way down is not yet open.'],
-    after: 'The Chapel is still yours to walk. Rest, and its chambers fill again. The Chandler will not come back.',
-  },
-};
 
 export const STAT_WORDS: Record<Stat, { name: string; does: string }> = {
   vigor: { name: 'Vigor', does: 'How much you can bear' },

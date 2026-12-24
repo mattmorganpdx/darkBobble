@@ -1,14 +1,23 @@
 // Pictures of the built game at phone size. Run `vite build` first (`pnpm shot` does). Software rendering only.
 //   node scripts/shot.mjs [out.png|out.jpg] [--screen NAME] [--size 390x844] [--shots N] [--seed N] [--notch] [--update]
 //   node scripts/shot.mjs --all DIR [--only a,b]    every screen, or some, as JPEGs into a folder
+//   node scripts/shot.mjs --area ID --all [DIR]     every place in one area instead, into shots/ID unless told
+// With `--proving` the game has a second area, `proving`, under the Chapel (src/testing/proving.ts), for the screens that
+// need one: map-descend, travel-areas and map-below. `closing` is then the card for going down.
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { freed, makeSaves, PHONE, withGame } from './lib/game.mjs';
 
+// pnpm passes a `--` through to the script.
+const args = process.argv.slice(2).filter((a) => a !== '--');
+const allAt = args.indexOf('--all');
+const areaAt = args.indexOf('--area');
+// A folder need not be named for one area.
+if (allAt >= 0 && areaAt >= 0 && (args[allAt + 1] ?? '--').startsWith('--')) args.splice(allAt + 1, 0, join('shots', args[areaAt + 1]));
+
 const { values, positionals } = parseArgs({
-  // pnpm passes a `--` through to the script.
-  args: process.argv.slice(2).filter((a) => a !== '--'),
+  args,
   allowPositionals: true,
   options: {
     screen: { type: 'string', default: 'chamber' },
@@ -19,13 +28,47 @@ const { values, positionals } = parseArgs({
     update: { type: 'boolean', default: false },
     all: { type: 'string' },
     only: { type: 'string' },
+    area: { type: 'string' },
+    proving: { type: 'boolean', default: false },
   },
 });
 const [width, height] = values.size.split('x').map(Number);
 
+/** Every place in an area, as someone of the level it is made for would find it: the same as `screens`, by node id. */
+function placesIn(game, id) {
+  const area = game.AREAS[id];
+  if (!area) throw new Error(`No area called ${id}. There are: ${Object.keys(game.AREAS).join(', ')}`);
+  const { begin, inArea, nearlyWon } = makeSaves(game);
+  const chambers = area.nodes.filter(game.hasChamber);
+  const boss = area.nodes.find((n) => n.kind === 'boss');
+  const lanterns = area.nodes.filter((n) => n.kind === 'lantern').map((n) => n.id);
+  const open = { kindled: lanterns, cleared: chambers.filter((n) => n !== boss).map((n) => n.id) };
+  const on = (screen, then) => async (p) => (await p.tap('continue'), await p.on(screen), await then?.(p));
+  const visit = (node) => {
+    const save = inArea(id, node.id, open);
+    // A wanderer may not have come this far yet.
+    const isOut = node.kind === 'wanderer' && !game.wandererAt(save);
+    return [save, on('map', async (p) => (await p.tap(node.id), isOut || (await p.tap('go'), await p.on(node.kind))))];
+  };
+  return {
+    map: [inArea(id, area.start, open), on('map')],
+    'map-first': [inArea(id, area.start), on('map')],
+    ...Object.fromEntries(area.nodes.filter((n) => !game.hasChamber(n)).map((n) => [n.id, visit(n)])),
+    ...Object.fromEntries(chambers.map((n) => [n.id, [begin(inArea(id, n.id, n === boss ? open : {})), on('chamber', (p) => p.ready())]])),
+    ending: [nearlyWon(inArea(id, boss.id, open)), on('chamber', async (p) => {
+      await p.ready();
+      await p.shoot(freed);
+      await p.tap('onward');
+      await p.page.waitForSelector('#ui:is([data-screen="closing"], [data-screen="descent"])[data-fading="false"]', { state: 'attached' });
+      await p.page.waitForTimeout(1000);
+    })],
+  };
+}
+
 /** For each screen: the save to start from, and how to get there from the title. */
 function screens(game) {
-  const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = makeSaves(game);
+  const saves = makeSaves(game);
+  const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = saves;
   // Without the first-time hints, but for the pictures of them.
   const at = (node, from, over = {}) => taught(node, from, { hints: { on: false, seen: [] }, ...over });
   /** A hint over the field, every one before it already seen. */
@@ -95,6 +138,12 @@ function screens(game) {
   const atHand = (save) => (save.battle.enemies.forEach((e) => (e.countdown = 1)), save);
   const missed = (save) => (Object.assign(save.battle, { misses: 2, turn: 3 }), save);
   const all = ['narthex', 'nave', 'almonry', 'choir-stair', 'font', 'sextons-walk'];
+  const pew = kitted(at('last-pew', 'nave', { cleared: ['narthex', 'nave'] }), { inventory: { shards: 3 } });
+  const calls = (then) => resume(async (p) => (await p.on('map'), await p.tap('last-pew'), await p.tap('go'), await p.on('wanderer'), await then?.(p)));
+  /** The first cycle whose narthex has two messages, so that both walls are in the picture. */
+  const written = [...Array(99).keys()].slice(1).find((cycle) => game.marksIn('chapel', 'narthex', cycle).length === 2);
+  const slain = { kindled: ['door-lantern', 'choir-lantern'], cleared: [...all, 'bell-rope', 'chandlers-door'], slain: ['chandler'], shortcuts: ['chapel-lift'] };
+  const readWall = async (p) => (await p.on('chamber'), await p.ready(), await p.readWalls());
   return {
     title: [midway, async () => {}],
     'title-first': [null, async () => {}],
@@ -125,6 +174,17 @@ function screens(game) {
     kindled: [null, async (p) => (await first(p), await p.tap('go'), await p.on('lantern'), await p.tap('rest'), await p.page.waitForTimeout(1200))],
     lantern: [lit, async (p) => (await sit(p), await p.tap('rest'))],
     levelup: [lit, async (p) => (await sit(p), await p.tap('levelup'), await p.on('levelup'))],
+    'map-wanderer': [pew, resume(async (p) => (await p.on('map'), await p.tap('last-pew')))],
+    wanderer: [pew, calls()],
+    'wanderer-given': [pew, calls((p) => p.tap('give'))],
+    travel: [withMotes(at('choir-lantern', 'choir-stair', { ...deep, ...own('nave', 412) }), 90), async (p) => (await sitAt('choir-lantern')(p), await p.tap('travel'), await p.on('travel'))],
+    message: [begin(at('narthex', 'door-lantern', { cycle: written })), resume(async (p) => (await p.on('chamber'), await p.ready()))],
+    'message-read': [begin(at('narthex', 'door-lantern', { cycle: written })), resume(readWall)],
+    ...(game.AREAS.proving && {
+      'map-descend': [withMotes(at('chandlers-door', 'bell-rope', slain), 4400, 31_450), resume((p) => p.on('map'))],
+      'travel-areas': [withMotes(saves.inArea('proving', 'proving-lantern', { kindled: ['proving-lantern'], progress: at('narthex', null, slain).progress, ...own('font', 2973) }), 90), resume(async (p) => (await p.on('map'), await p.tap('proving-lantern'), await p.tap('go'), await p.on('lantern'), await p.tap('travel'), await p.on('travel')))],
+      'map-below': [withMotes(saves.inArea('proving', 'proving-lantern', { kindled: ['proving-lantern'], ...own('font', 2973) }), 90), resume((p) => p.on('map'))],
+    }),
     chamber: [
       begin({ ...at('narthex', 'door-lantern'), seed: Number(values.seed) }),
       resume(async (p) => {
@@ -151,7 +211,7 @@ function screens(game) {
     'victory-boss': [nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900)), win],
     closing: [
       { ...nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900, 31_450)), tally: { deaths: 6, turns: 341 } },
-      async (p) => (await win(p), await p.tap('onward'), await p.on('closing')),
+      async (p) => (await win(p), await p.tap('onward'), await p.on(game.areaBelow('chapel') ? 'descent' : 'closing')),
     ],
     'hint-aim': hinted(begin(taught('narthex', 'door-lantern')), 'Drag to aim'),
     'hint-intent': hinted(begin(taught('nave', 'narthex')), 'The tag at its foot', ['aim']),
@@ -164,7 +224,7 @@ function screens(game) {
 
 const errors = [];
 await withGame(async ({ open, game }) => {
-  const known = screens(game);
+  const known = values.area ? placesIn(game, values.area) : screens(game);
   const shoot = async (name, out) => {
     if (!known[name]) throw new Error(`No screen "${name}". There are: ${Object.keys(known).join(', ')}`);
     const [save, reach] = known[name];
@@ -181,7 +241,7 @@ await withGame(async ({ open, game }) => {
     await mkdir(values.all, { recursive: true });
     for (const name of values.only?.split(',') ?? Object.keys(known)) await shoot(name, join(values.all, `${name}.jpg`));
   } else await shoot(values.screen, positionals[0] ?? 'shot.png');
-});
+}, { proving: values.proving });
 if (errors.length > 0) {
   console.error(errors);
   process.exit(1);

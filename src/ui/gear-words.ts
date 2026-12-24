@@ -236,6 +236,7 @@ export function kitOf(origin: OriginId): Item[] {
 const sourceOf = ({ source, enemy }: Found): string => {
   if (source === 'chest') return 'In the chest';
   if (source === 'key') return 'Cut loose';
+  if (source === 'gift') return 'Given to you';
   const name = enemy ? ENEMIES[enemy]?.name : undefined;
   if (!name) return 'Left by the Gloam';
   return `Left by ${name.startsWith('The ') ? `the ${name.slice(4)}` : `a ${name}`}`;

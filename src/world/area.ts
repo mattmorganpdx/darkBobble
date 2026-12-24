@@ -1,9 +1,10 @@
 import { seedFrom } from '../core/rng';
 import type { ChamberDef } from '../sim/types';
 import { generateChamber } from './chamber';
+import { scaleFor } from './scale';
 import type { AreaDef, AreaNode, ChamberNode, Edge } from './types';
 
-/** Whether a node has a battle in it. Lanterns, merchants and smiths do not, and can always be walked through. */
+/** Whether a node has a battle in it. Lanterns and the places of people do not, and can always be walked through. */
 export const hasChamber = (node: AreaNode): node is ChamberNode => 'chamber' in node;
 
 export function nodeOf(area: AreaDef, id: string): AreaNode {
@@ -22,5 +23,8 @@ export function chamberFor(area: AreaDef, nodeId: string, cycle: number, options
   const node = nodeOf(area, nodeId);
   if (!hasChamber(node)) throw new Error(`${nodeId} is a ${node.kind}, not a chamber`);
   const id = `${area.id}/${node.id}/${cycle}`;
-  return generateChamber(id, node.name, node.chamber, seedFrom(id), options.remnant);
+  const scale = scaleFor(area, cycle);
+  const { chamber } = node;
+  const relics = chamber.relics.map((r) => (r.value === undefined ? r : { ...r, value: Math.round(r.value * scale.motes) }));
+  return { ...generateChamber(id, node.name, { ...area.style, ...chamber, relics }, seedFrom(id), options.remnant), scale };
 }

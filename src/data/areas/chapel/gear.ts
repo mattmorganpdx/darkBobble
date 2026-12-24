@@ -1,5 +1,5 @@
 // What the Sunken Chapel gives up, and what is for sale in it.
-import type { AreaLoot, Ware } from '../../world/types';
+import type { AreaLoot, Ware } from '../../../world/types';
 
 export const CHAPEL_LOOT: AreaLoot = {
   chest: [

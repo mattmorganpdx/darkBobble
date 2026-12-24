@@ -1,7 +1,7 @@
 // Serves the built game to headless Chrome and drives it as a player would. Software rendering only, never the GPU.
 // Node gets the game's own modules too, to prepare saves and to choose shots: the page needs no back door.
 import { chromium } from 'playwright-core';
-import { createServer, preview } from 'vite';
+import { build, createServer, preview } from 'vite';
 
 export const PHONE = { width: 390, height: 844 };
 const SAVE_KEY = 'ashen-vigil:save';
@@ -10,22 +10,31 @@ const SAVE_KEY = 'ashen-vigil:save';
 async function loadModules() {
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   const load = (path) => vite.ssrLoadModule(path);
-  const [run, area, gear, world, wanderers, origins, words, areas, character, sim, types, grid, layout, aim] = await Promise.all(
-    ['world/run', 'world/area', 'world/gear', 'world/types', 'data/wanderers', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/battle', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+  const [sim, ...rest] = await Promise.all(
+    ['sim/battle', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
-  return { modules: { ...run, ...area, ...gear, ...world, ...wanderers, ...origins, ...words, ...areas, ...character, ...types, ...grid, ...layout, ...aim, battle: sim.battle }, close: () => vite.close() };
+  return { modules: { ...Object.assign({}, ...rest), battle: sim.battle }, close: () => vite.close() };
 }
 
+/** Where the game with the proving ground in it is built (src/testing/proving.ts). */
+const PROVING_DIR = 'node_modules/.proving';
+
 /**
- * Runs `play` with a page factory, and closes everything after it.
+ * Runs `play` with a page factory, and closes everything after it. With `proving`, the game is built again with a second
+ * area under the Chapel, which is in no registry, and both the page and Node have that one.
  * @param {(tools: { open: (options?: object) => Promise<Player>, game: Record<string, any> }) => Promise<void>} play
  */
-export async function withGame(play) {
+export async function withGame(play, { proving = false } = {}) {
   const opened = [];
   try {
+    if (proving) {
+      process.env.VITE_PROVING = '1';
+      opened.push(() => delete process.env.VITE_PROVING);
+      await build({ logLevel: 'error', build: { outDir: PROVING_DIR, emptyOutDir: true } });
+    }
     const { modules, close } = await loadModules();
     opened.push(close);
-    const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+    const server = await preview({ ...(proving && { build: { outDir: PROVING_DIR } }), preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
     opened.push(() => server.close());
     const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     opened.push(() => browser.close());
@@ -124,6 +133,19 @@ export class Player {
     await this.page.touchscreen.tap(x + w / 2, y + h / 2);
   }
 
+  /** Touches the messages on the walls, one after another, and gives back what each says. */
+  async readWalls() {
+    const { area, at, cycle, battle } = await this.save();
+    const marks = this.game.marksIn(area, at, cycle);
+    const said = [];
+    for (const { x, y, w, h } of this.game.marksFor(this.layout(battle), marks)) {
+      await this.page.touchscreen.tap(x + w / 2, y + h / 2);
+      await this.page.locator('.scratched.up').waitFor();
+      said.push(await this.page.locator('.scratched').innerText());
+    }
+    return said;
+  }
+
   /** Where things are on the canvas, for the battle in this save. */
   layout({ goal }) {
     const { width, height } = this.screen;
@@ -179,7 +201,24 @@ export function freed(after, events) {
 /** Saves for reaching a screen or an ending without playing all the way to it. */
 export function makeSaves(game) {
   const { newGame, travel, enterChamber, battle, rowLength, REST_ROW, VIGIL_ROW } = game;
-  const at = (node, from, over = {}) => ({ ...newGame('lampwright', 7), at: node, from, kindled: ['door-lantern'], ...over });
+  /** Changes how far an area has been come through: the one the save is in, unless told. */
+  const progressed = (state, change, area = state.area) => ({ ...state, progress: game.withProgress(state, change, area) });
+  /** In the Chapel, with the first Lantern lit. What an area keeps may be given with the rest. */
+  const at = (node, from, { kindled = ['door-lantern'], cleared = [], shortcuts = [], slain = [], opened = [], ...over } = {}) =>
+    progressed({ ...newGame('lampwright', 7), at: node, from, ...over }, { kindled, cleared, shortcuts, slain, opened });
+  /** Come to a place in any area by the shortest way, at the level the area is made for, with nothing on and no hints. */
+  const inArea = (area, node, { kindled = [], cleared = [], shortcuts = [], slain = [], opened = [], progress = {}, ...over } = {}) => {
+    const { start, edges } = game.AREAS[area];
+    const state = newGame('lampwright', 7);
+    const { character } = state;
+    for (character.level = 1; character.level < game.levelsAt(game.AREAS[area]).enter; character.level++) character.stats[character.level % 2 ? 'vigor' : 'might']++;
+    const from = edges.flatMap(([a, b]) => (b === node ? [a] : a === node ? [b] : []))[0];
+    const { maxHealth } = game.loadoutOf(character);
+    return progressed(
+      { ...state, area, at: node, from: node === start ? null : from, lastLantern: start, carried: { ...state.carried, health: maxHealth }, hints: { on: false, seen: [] }, progress, ...over },
+      { kindled: [...new Set([start, ...kindled])], cleared, shortcuts, slain, opened },
+    );
+  };
   const withMotes = (state, motes, lifetimeMotes = motes) => ({ ...state, character: { ...state.character, motes, lifetimeMotes } });
   /** Changes to the character. `inventory` is added to what there is. */
   const kitted = (state, { inventory, ...over }) => ({ ...state, character: { ...state.character, ...over, inventory: { ...state.character.inventory, ...inventory } } });
@@ -222,5 +261,5 @@ export function makeSaves(game) {
     next.battle.enemies[0].health = 1;
     return next;
   };
-  return { nearlySlain, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
+  return { nearlySlain, progressed, inArea, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
 }

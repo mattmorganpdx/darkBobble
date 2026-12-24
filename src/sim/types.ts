@@ -1,6 +1,8 @@
 // The battle contract (GDD §3, §4). Everything here is plain JSON so a battle can be saved after every turn.
 // Units: one orb diameter = 1, x right, y down, row 0 is the ceiling.
 
+import type { TraitId } from './traits';
+
 export const COLS = 8;
 /** Vertical distance between rows. */
 export const ROW_PITCH = Math.sqrt(3) / 2;
@@ -56,7 +58,22 @@ export interface EnemyAction {
   summons?: string;
 }
 
-/** An enemy as data (`src/data/enemies.ts`). */
+/**
+ * What a chamber's place in the world does to every enemy in it (`src/data/tuning-world.ts`). An `EnemyDef` is written in
+ * the first area's numbers, and these multiply them. All 1 there.
+ */
+export interface Scale {
+  /** Health, what a `mend` gives back, and the harm of one that `explodes`. */
+  health: number;
+  /** What a `strike` does. */
+  harm: number;
+  /** Poise and armour. */
+  guard: number;
+  /** Motes for orbs and for the slain. Motes in relics are multiplied as the chamber is made. */
+  motes: number;
+}
+
+/** An enemy as data (`src/data/areas/<id>/enemies.ts`). */
 export interface EnemyDef {
   id: string;
   name: string;
@@ -75,8 +92,23 @@ export interface EnemyDef {
   motes: number;
   /** Its death wins a `boss` chamber. */
   boss?: boolean;
-  /** What staggering it does besides. `shed`: every orb touching it goes free. */
-  onStagger?: 'shed';
+  /** Rules that are its own, each a file in `src/sim/traits`. For bosses, mostly. */
+  traits?: TraitId[];
+  /**
+   * Taken off the harm of all the orbs freed beside it in a turn, down to 1. Orbs of its weakness get by, and so does
+   * everything that is not an orb freed: a strike, a flask, a bolt, the drop.
+   */
+  armour?: number;
+  /** It begins behind a shield. Nothing but the drop harms it until an orb of this humour is freed beside it. That turn only breaks the shield. */
+  shield?: Humour;
+  /** It cannot be harmed while its countdown is above this, but for the drop. At least 1, so that it can always be parried. */
+  hides?: number;
+  /** Every so many turns it changes places with an orb it touches. For one cell, not rooted. */
+  moves?: number;
+  /** Slain where it hangs, it frees every orb touching it, and does this much harm to every other Gloam that does. Dropped, it does not. */
+  explodes?: number;
+  /** What it gives every other Gloam within `reach` orb diameters: `harm` multiplies their strikes, and `armour` adds to theirs. */
+  aura?: { reach: number; harm?: number; armour?: number };
 }
 
 export interface Enemy {
@@ -95,6 +127,10 @@ export interface Enemy {
   intent: EnemyAction;
   /** Set by a parry and cleared in the Gloam phase of the same turn, so it is false in any state at rest. */
   staggered: boolean;
+  /** Left out once `EnemyDef.shield` is broken, or if it never had one. */
+  shielded?: true;
+  /** Whatever its traits keep count of. Replaced, never changed in place. */
+  memory?: Record<string, number>;
 }
 
 /**
@@ -281,6 +317,8 @@ export interface ChamberDef {
   humours: Humour[];
   /** Misses before the clot is pressed a row. */
   missLimit: number;
+  /** All 1 if left out. */
+  scale?: Scale;
 }
 
 export interface PlayerState {
@@ -352,6 +390,7 @@ export interface BattleState {
   loot: LootRoll[];
   /** Indices into `loadout.perks` of once-a-chamber perks that have gone off. */
   spent: number[];
+  scale: Scale;
   /** Seeded generator state (`src/core/rng.ts`). */
   rng: number;
 }
@@ -405,6 +444,16 @@ export type BattleEvent =
   | { kind: 'slain'; enemy: number; cells: CellRef[]; motes: number }
   /** What an enemy will do and when. Sent every time either changes, so once a turn for each living enemy. */
   | { kind: 'intent'; enemy: number; intent: EnemyAction; countdown: number }
+  /** The orb it needed was freed beside it, and its shield is gone; or a trait has put one up. */
+  | { kind: 'shield'; enemy: number; up: boolean }
+  /** Harm that came to nothing. */
+  | { kind: 'blocked'; enemy: number; by: 'shield' | 'hiding' }
+  /** It changes places with an orb: `cell` is what is now at `from`. */
+  | { kind: 'move'; enemy: number; from: CellRef; to: CellRef; cell: Cell }
+  /** One that `explodes` goes off. `cells` are where it was. The `pop` and `hurt` of what it reaches follow. */
+  | { kind: 'blast'; enemy: number; cells: CellRef[] }
+  /** A trait at work. `cells` are the board cells it changed, with what they became. Anything else it does follows in the usual events. */
+  | { kind: 'trait'; enemy: number; trait: TraitId; cells: Array<{ at: CellRef; cell: Cell | null }> }
   /** An enemy acts. `cells` are the board cells it changed, with what they became. `mended` is who a `mend` healed. */
   | {
       kind: 'act';

@@ -1,6 +1,6 @@
 // The world contract (GDD §5, §6): the character, the map and the run. All plain JSON, so a `GameState` is a save.
 
-import type { BattleState, CarriedIn, ChamberDef, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, ShotKind } from '../sim/types';
+import type { BattleState, CarriedIn, ChamberDef, EnemyDef, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, ShotKind } from '../sim/types';
 
 export const STATS = ['vigor', 'might', 'finesse', 'insight', 'attunement', 'fortune'] as const;
 export type Stat = (typeof STATS)[number];
@@ -149,12 +149,46 @@ export interface Placement {
   place: 'centre' | 'pair';
 }
 
-export interface ChamberParams {
+/**
+ * How a clot hangs as a whole (`src/world/silhouette.ts`).
+ * - `masses`: one mass of `shapes` below another, from narrow necks. The Chapel's.
+ * - `islands`: small masses, down the middle and in pairs by turns, each hung from the last by single orbs.
+ * - `pillar`: a column down the middle from top to bottom, with ledges out to the walls.
+ * - `lowCeiling`: the whole width, thick at the walls, ragged below. Made for few rows, 6 to 12.
+ * - `shaft`: narrow and long, with a waist every few rows. Made for many rows, up to 40.
+ */
+export const OUTLINES = ['masses', 'islands', 'pillar', 'lowCeiling', 'shaft'] as const;
+export type OutlineKind = (typeof OUTLINES)[number];
+
+/**
+ * What runs through a clot once it is made (`src/world/features.ts`). All are mirrored, and none touches the ceiling row.
+ * - `veins`: slanting lines of stone.
+ * - `chains`: whole rows of chained orbs, like a curtain drawn across.
+ * - `fog`: banks of fogged orbs, two or three rows deep.
+ * - `curse`: pockets of cursed orbs.
+ * - `embers`: slanting lines of ember orbs, for one to set off the next.
+ */
+export const FEATURES = ['veins', 'chains', 'fog', 'curse', 'embers'] as const;
+export type FeatureKind = (typeof FEATURES)[number];
+export interface Feature {
+  kind: FeatureKind;
+  /** About how much of the clot it takes, 0 to 0.5. */
+  share: number;
+}
+
+/** The look of a clot. An area gives its own, and each of its chambers may say otherwise. */
+export interface ChamberStyle {
+  /** `masses` if left out. */
+  outline?: OutlineKind;
+  features?: Feature[];
+}
+
+export interface ChamberParams extends ChamberStyle {
   goal: Goal;
-  /** 10 to 30. */
+  /** 10 to 40, or from 6 for a `lowCeiling`. */
   rows: number;
   humours: Humour[];
-  /** Drawn from at random, not twice running if there is a choice. */
+  /** For `masses`. Drawn from at random, not twice running if there is a choice. */
   shapes: ShapeKind[];
   /** Share of the silhouette left standing after holes are knocked in it. */
   density: number;
@@ -180,8 +214,13 @@ export type ChamberNode = NodeBase & { chamber: ChamberParams } & (
     | { kind: 'chamber' | 'elite' | 'treasure'; /** A chest cut loose here stays shut until a key is used on it. */ locked?: boolean }
     | { kind: 'boss'; boss: string }
   );
-/** `who` is the wanderer found there, by name. Nothing bars the way through any of these. */
-export type AreaNode = ChamberNode | (NodeBase & { kind: 'lantern' }) | (NodeBase & { kind: 'merchant'; who: string; stock: Ware[] }) | (NodeBase & { kind: 'smith'; who: string });
+/** `who` is the keeper found there, by name (`AreaWords.keepers`), or the wanderer who may be, by id. Nothing bars the way through any of these. */
+export type AreaNode =
+  | ChamberNode
+  | (NodeBase & { kind: 'lantern' })
+  | (NodeBase & { kind: 'merchant'; who: string; stock: Ware[] })
+  | (NodeBase & { kind: 'smith'; who: string })
+  | (NodeBase & { kind: 'wanderer'; who: string });
 
 /** Two node ids. Walked either way. */
 export type Edge = [string, string];
@@ -197,12 +236,118 @@ export interface Shortcut {
 export interface AreaDef {
   id: string;
   name: string;
+  /** How far down, from 1. It sets the order of the areas, and the numbers of everything in one (`src/data/tuning-world.ts`). */
+  depth: number;
+  /** Whose walls, map and music it has: an id in `src/render/areas` and `src/audio/areas`. */
+  theme: string;
+  /** What its chambers look like, unless one says otherwise. */
+  style?: ChamberStyle;
   /** The Lantern a new arrival wakes at. */
   start: string;
   nodes: AreaNode[];
   edges: Edge[];
   shortcuts: Shortcut[];
   loot: AreaLoot;
+}
+
+/** Someone who stays where they are: a merchant or a smith. */
+export interface Keeper {
+  /** What to call them in a sentence. */
+  short: string;
+  /** Under the name of the place, on the map. */
+  seen: string;
+  about: string;
+  /** What is said on the first visit. */
+  first: string[];
+  /** Then these, in turn. */
+  again: string[][];
+  /** And these in turn, once the area's boss is dead. */
+  after: string[][];
+  /** When something is bought or mended. */
+  served: string;
+  /** When something is sold. */
+  paid?: string;
+}
+
+/** A line scratched into the wall of a chamber by somebody who was there before. */
+export interface Message {
+  /** Unique in its area. Kept in the save once read, so it must not change. */
+  id: string;
+  text: string;
+  /** It is not true. Nobody is told. */
+  lie?: true;
+  /** The chambers it may be found in. Any, if left out. */
+  at?: string[];
+}
+
+/** Everything an area says that is not about gear or the Gloam (`src/data/areas/<id>/words.ts`). */
+export interface AreaWords {
+  /** By `who`, as the area's nodes have it. */
+  keepers: Record<string, Keeper>;
+  messages: Message[];
+  /** What the map says of the boss's door. */
+  door: {
+    sealed: string;
+    /** The boss is dead, and there is an area below. */
+    open: string;
+    /** The boss is dead, and there is not. */
+    shut: string;
+  };
+  /** What became of the boss. */
+  epitaph: { title: string; lines: string[] };
+  /** The card that follows it. `down` when there is somewhere to go, `shut` when there is not. `after` is about the area left behind. */
+  descent: { down: string; shut: string; after: string };
+  /** Said at the first Lantern, to someone who has just come down to it. */
+  arrival?: string[];
+}
+
+/** One area, as `src/data/areas/registry.ts` lists it. */
+export interface AreaPack {
+  area: AreaDef;
+  enemies: EnemyDef[];
+  words: AreaWords;
+}
+
+/** What must be so before a wanderer goes on to their next stage. They must always have been met at this one. */
+export type WandererCondition =
+  /** They have been given what they ask for. */
+  | { kind: 'given' }
+  | { kind: 'slain'; area: string; boss: string }
+  | { kind: 'kindled'; area: string; node: string }
+  | { kind: 'level'; least: number }
+  | { kind: 'deaths'; least: number };
+
+/** One part of a wanderer's story, and where it is told. */
+export interface WandererStage {
+  /** A node of kind `wanderer` with their id. A stage in an area that does not exist yet is passed over, and told once it does. */
+  at: { area: string; node: string };
+  /** Under the name of the place, on the map, while they are there. */
+  seen: string;
+  /** The same, once they have gone on from here. */
+  gone: string;
+  /** Said on meeting them here. */
+  first: string[];
+  /** Then these, in turn. */
+  again: string[][];
+  /** Put in your hands on meeting them here. */
+  gives?: Item[];
+  /** What they would have of you, once: goods only. `thanks` is said for it, and `gives` is what they give back. */
+  asks?: { item: Extract<Item, { count: number }>; line: string; thanks: string[]; gives?: Item[] };
+  sells?: Ware[];
+  /** All of these, before they go on. With none, meeting them is enough. */
+  until?: WandererCondition[];
+}
+
+/** Somebody met on the way down, more than once (`src/data/wanderers/<id>.ts`). */
+export interface WandererDef {
+  id: string;
+  name: string;
+  /** What to call them in a sentence. */
+  short: string;
+  about: string;
+  stages: WandererStage[];
+  /** When something is bought of them. */
+  served?: string;
 }
 
 export interface Carried {
@@ -226,6 +371,30 @@ export interface LockedChest {
   roll: number;
 }
 
+/** How far the player has come in one area, this cycle. */
+export interface AreaProgress {
+  /** Lanterns rested at least once. */
+  kindled: string[];
+  /** Until the next rest there. A boss stays dead. */
+  cleared: string[];
+  shortcuts: string[];
+  /** Enemy def ids of its bosses. */
+  slain: string[];
+  /** Chests and keys already had, as `<node id>:<chest or key>`. The relic hangs again after a rest, but is empty. */
+  opened: string[];
+}
+
+/** Where things stand with a keeper or a wanderer. */
+export interface Acquaintance {
+  /** Times called on. */
+  visits: number;
+  /** For a wanderer: index of the stage last met at. 0 for a keeper. */
+  stage: number;
+  /** For a wanderer: visits at that stage, and whether they have been given what they ask for there. */
+  here: number;
+  given: boolean;
+}
+
 export interface GameState {
   version: number;
   /** Fixed for the save. With `attempts` it seeds each battle. */
@@ -237,20 +406,19 @@ export interface GameState {
   at: string;
   /** The node before `at`: the only way out of a chamber that is not cleared. */
   from: string | null;
+  /** In `area`: coming to another area is always coming to a Lantern there. */
   lastLantern: string;
-  /** Lanterns rested at least once. */
-  kindled: string[];
-  cleared: string[];
-  shortcuts: string[];
-  /** Enemy def ids. */
-  bossesSlain: string[];
+  /** By area id. An area not yet come to is not in it: ask `progressIn`. */
+  progress: Record<string, AreaProgress>;
   carried: Carried;
   remnant: Remnant | null;
-  /** Chests and keys already had, as `<chamber id>:<chest or key>`. The relic hangs again after a rest, but is empty. */
-  opened: string[];
   lockedChests: LockedChest[];
   /** How many of a ware have been bought, by `<area id>/<node id>/<ware id>`. */
   sold: Record<string, number>;
+  /** Everyone met: wanderers by id, keepers by name. */
+  met: Record<string, Acquaintance>;
+  /** Scratched messages read, as `<area id>/<message id>`. */
+  read: string[];
   /** Since the Vigil began. Turns count once their battle is over. */
   tally: { deaths: number; turns: number };
   /** First-time hints: whether to show them, and the ids of those already shown. */
@@ -272,6 +440,21 @@ export interface Travelled {
   from: string;
   to: AreaNode;
 }
+/** Come to a Lantern in another way than on foot. */
+export interface Arrived {
+  state: GameState;
+  area: AreaDef;
+  lantern: string;
+  /** The first time in this area. */
+  isNew: boolean;
+}
+export interface Met {
+  state: GameState;
+  /** This was the first time at this stage. */
+  isFirst: boolean;
+  lines: string[];
+  found: Found[];
+}
 export interface Finished {
   state: GameState;
   /** Motes added to the character, `reclaimed` included. */
@@ -289,7 +472,7 @@ export interface Finished {
 }
 /** Something gained from a chest, a key relic or the slain. */
 export interface Found {
-  source: 'chest' | 'key' | 'slain';
+  source: 'chest' | 'key' | 'slain' | 'gift';
   /** For `slain`, the enemy's def id. */
   enemy?: string;
   item: Item;

@@ -2,7 +2,7 @@
 import { button, el, wait } from './dom';
 import { Cloth } from './cloth';
 
-export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'chamber' | 'death' | 'victory' | 'closing';
+export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'wanderer' | 'travel' | 'chamber' | 'death' | 'victory' | 'closing' | 'descent';
 
 export interface Screen {
   name: ScreenName;
@@ -23,7 +23,7 @@ export interface Question {
 /** Milliseconds each way. The curtain's transition in ui.css matches. */
 const FADE = 300;
 /** Where a new version may be offered. */
-const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing'];
+const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing', 'descent'];
 
 export class Shell {
   private readonly stage = el('main', { class: 'stage' });
@@ -32,6 +32,8 @@ export class Shell {
   private readonly cloth = new Cloth();
   private readonly offer: HTMLElement;
   private offered = false;
+  /** Whose walls hang behind the screens from the next one on: an `AreaDef.theme`. */
+  theme = '';
   private closeSheet: (() => void) | null = null;
   private turn: Promise<void> = Promise.resolve();
 
@@ -51,7 +53,7 @@ export class Shell {
     root.dataset.fading = 'true';
     // The battle's keys are listened for on the window. A key meant for a button or a slider must not reach it.
     root.addEventListener('keydown', (e) => e.stopPropagation());
-    addEventListener('resize', () => !this.cloth.el.hidden && this.cloth.paint());
+    addEventListener('resize', () => !this.cloth.el.hidden && this.cloth.paint(this.theme));
   }
 
   get name(): ScreenName | undefined {
@@ -77,7 +79,7 @@ export class Shell {
   put(screen: Screen): void {
     this.closeSheet?.();
     this.cloth.el.hidden = !screen.cloth;
-    if (screen.cloth) this.cloth.paint();
+    if (screen.cloth) this.cloth.paint(this.theme);
     // A redraw of the same screen keeps its place and its focus.
     const again = this.name === screen.name;
     const top = again ? this.stage.querySelector('.scrolls')?.scrollTop : undefined;

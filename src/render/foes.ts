@@ -1,7 +1,9 @@
 // What the screen knows about each Gloam. Like the renderer's board it lags behind the sim: it changes as events are
 // shown. No drawing here.
 import { ENEMIES } from '../data/enemies';
-import { cellCentre, type BattleEvent, type BattleState, type CellRef, type Enemy, type EnemyAction, type Humour, type Point } from '../sim/types';
+import { healthOf, isHidden } from '../sim/enemies';
+import { NO_SCALE } from '../sim/tuning';
+import { cellCentre, type BattleEvent, type BattleState, type CellRef, type Enemy, type EnemyAction, type Humour, type Point, type Scale } from '../sim/types';
 
 type EventOf<K extends BattleEvent['kind']> = Extract<BattleEvent, { kind: K }>;
 
@@ -24,10 +26,14 @@ export interface Foe {
   countdown: number;
   staggered: boolean;
   phase: number;
+  /** Behind its shield, and nothing gets through but the drop. */
+  shielded: boolean;
   /** When each thing last happened to it, on the playback clock. */
-  since: Record<'born' | 'hurt' | 'reel' | 'act' | 'phase', number>;
+  since: Record<'born' | 'hurt' | 'reel' | 'act' | 'phase' | 'move' | 'block', number>;
   /** Knocked off its place by a shot: which way, in orb diameters. */
   push: Point;
+  /** Where it has just come from, relative to where it is, in orb diameters. */
+  came: Point;
   /** Set once it has been cut loose: where it is now relative to its cells, in orb diameters. */
   fall: { x: number; y: number; vx: number; vy: number; turn: number; spin: number } | null;
 }
@@ -62,8 +68,10 @@ function foe(id: number, def: string, cells: CellRef[], maxHealth: number, now: 
     countdown: 0,
     staggered: false,
     phase: 0,
-    since: { born: now, hurt: NEVER, reel: NEVER, act: NEVER, phase: NEVER },
+    shielded: known?.shield !== undefined,
+    since: { born: now, hurt: NEVER, reel: NEVER, act: NEVER, phase: NEVER, move: NEVER, block: NEVER },
     push: { x: 0, y: 0 },
+    came: { x: 0, y: 0 },
     fall: null,
   };
 }
@@ -72,9 +80,11 @@ export class Foes {
   private readonly all = new Map<number, Foe>();
   /** Whose health is the wide bar. */
   boss: Foe | null = null;
+  private scale: Scale = NO_SCALE;
 
   load(state: BattleState): void {
     this.all.clear();
+    this.scale = state.scale ?? NO_SCALE;
     for (const e of state.enemies) {
       // The slain stay in the state.
       if (e.health <= 0) continue;
@@ -83,14 +93,19 @@ export class Foes {
       this.all.set(e.id, f);
       this.square(e);
     }
-    this.boss = [...this.all.values()].find((f) => ENEMIES[f.def]?.boss) ?? null;
+    this.pickBoss();
+  }
+
+  /** The first that still lives. Once none does, the last of them, as long as it is there to be seen. */
+  private pickBoss(): void {
+    this.boss = this.list().find((f) => ENEMIES[f.def]?.boss) ?? null;
   }
 
   get(id: number): Foe | undefined {
     return this.all.get(id);
   }
-  list(): IterableIterator<Foe> {
-    return this.all.values();
+  list(): Foe[] {
+    return [...this.all.values()];
   }
 
   /** Whether hurting it now can stagger it. */
@@ -106,6 +121,29 @@ export class Foes {
     f.maxHealth = Math.max(f.maxHealth, event.health + event.amount);
     f.health = event.health;
     f.since.hurt = now;
+  }
+
+  /** Out of reach until its countdown is lower. */
+  hidden(f: Foe): boolean {
+    return isHidden(f) && !f.fall;
+  }
+
+  shield({ enemy, up }: EventOf<'shield'>): void {
+    const f = this.all.get(enemy);
+    if (f) f.shielded = up;
+  }
+
+  block({ enemy }: EventOf<'blocked'>, now: number): void {
+    const f = this.all.get(enemy);
+    if (f) f.since.block = now;
+  }
+
+  move({ enemy, from, to }: EventOf<'move'>, now: number): void {
+    const f = this.all.get(enemy);
+    if (!f) return;
+    const [was, is] = [cellCentre(from.row, from.col), cellCentre(to.row, to.col)];
+    Object.assign(f, { cells: [{ ...to }], ...spanOf([to]), came: { x: was.x - is.x, y: was.y - is.y } });
+    f.since.move = now;
   }
 
   /** It does what it was about to. Until its next intent it threatens nothing. */
@@ -147,7 +185,7 @@ export class Foes {
     }
     return [...cells].map(([id, at]) => {
       const def = event.action.summons ?? '';
-      const f = foe(id, def, at, ENEMIES[def]?.health ?? 1, now);
+      const f = foe(id, def, at, healthOf(def, this.scale), now);
       this.all.set(id, f);
       return f;
     });
@@ -167,13 +205,19 @@ export class Foes {
   }
 
   remove(id: number): void {
+    const last = this.boss;
     this.all.delete(id);
+    if (last?.id !== id) return;
+    this.pickBoss();
+    this.boss ??= last;
   }
 
   /** Takes what the sim says as the truth, once playback has caught up with it. */
-  square(enemy: Pick<Enemy, 'id' | 'health' | 'maxHealth' | 'intent' | 'countdown' | 'staggered' | 'phase'>): void {
+  square(enemy: Pick<Enemy, 'id' | 'health' | 'maxHealth' | 'intent' | 'countdown' | 'staggered' | 'phase' | 'shielded'> & Partial<Pick<Enemy, 'cells'>>): void {
     const f = this.all.get(enemy.id);
     if (!f) return;
+    if (enemy.cells?.length) Object.assign(f, { cells: enemy.cells.map((c) => ({ ...c })), ...spanOf(enemy.cells) });
+    f.shielded = enemy.shielded === true;
     f.health = enemy.health;
     f.maxHealth = enemy.maxHealth;
     f.intent = enemy.intent;

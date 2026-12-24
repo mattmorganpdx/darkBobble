@@ -4,6 +4,7 @@ import type { BattleState } from '../sim/types';
 import { chamberProblems } from './chamber';
 import { levelCost, loadoutOf } from './character';
 import { canTravel, die, enterChamber, finishChamber, newGame, raise, rest, travel } from './run';
+import { progressIn } from './progress';
 import type { Entered, GameState } from './types';
 
 const remnantIn = (rows: BattleState['rows']): number[] =>
@@ -80,7 +81,7 @@ describe('a chamber', () => {
     expect(done).toMatchObject({ motes: 130, reclaimed: 0, opened: null, slain: null });
     expect(done.state.character).toMatchObject({ motes: 130, lifetimeMotes: 130 });
     expect(done.state.carried).toEqual({ health: 55, phials: 2, curse: 30 });
-    expect(done.state.cleared).toEqual(['narthex']);
+    expect(progressIn(done.state).cleared).toEqual(['narthex']);
   });
   it('carries hollowing as a full curse', () => {
     expect(win(go(start, 'narthex'), 0, { player: { hollowed: true, curse: 0 } }).state.carried.curse).toBe(100);
@@ -97,7 +98,7 @@ describe('death and the remnant', () => {
   it('leaves every carried mote where the player fell and wakes them rested', () => {
     expect(dead.remnant).toEqual({ area: 'chapel', node: 'nave', motes: 140 });
     expect(dead).toMatchObject({ lost: 0, wokeAt: 'door-lantern' });
-    expect(dead.state).toMatchObject({ at: 'door-lantern', cleared: [], battle: null, remnant: dead.remnant });
+    expect(dead.state).toMatchObject({ at: 'door-lantern', progress: { chapel: { cleared: [] } }, battle: null, remnant: dead.remnant });
     expect(dead.state.character).toMatchObject({ motes: 0, lifetimeMotes: 140 });
     expect(dead.state.carried).toEqual({ health: 100, phials: 4, curse: 0 });
   });
@@ -162,7 +163,7 @@ describe('the whole of the Chapel', () => {
   it('opens the lift with the lever, once, and keeps it through rest and death', () => {
     expect(lever.opened?.id).toBe('chapel-lift');
     const woken = lose(go(lever.state, 'chandlers-door')).state;
-    expect(woken).toMatchObject({ at: 'choir-lantern', shortcuts: ['chapel-lift'], cleared: [] });
+    expect(woken).toMatchObject({ at: 'choir-lantern', progress: { chapel: { shortcuts: ['chapel-lift'], cleared: [] } } });
     const upstairs = go(woken, 'door-lantern');
     expect(canTravel(upstairs, 'chandlers-door')).toBe(true);
     expect(win(go(clear(woken, 'font', 'sextons-walk'), 'bell-rope')).opened).toBeNull();
@@ -172,7 +173,7 @@ describe('the whole of the Chapel', () => {
     const slain = win(go(lever.state, 'chandlers-door'), 1500);
     expect(slain).toMatchObject({ slain: 'chandler' });
     const rested = rest(go(slain.state, 'door-lantern'))!;
-    expect(rested.state).toMatchObject({ bossesSlain: ['chandler'], cleared: ['chandlers-door'], shortcuts: ['chapel-lift'] });
+    expect(rested.state).toMatchObject({ progress: { chapel: { slain: ['chandler'], cleared: ['chandlers-door'], shortcuts: ['chapel-lift'] } } });
     expect(rested.reset).not.toContain('chandlers-door');
     expect(enterChamber(go(rested.state, 'chandlers-door'))).toBeNull();
   });
@@ -203,5 +204,5 @@ it('never changes the state it is given', () => {
   const at = freeze(go(freeze(raise(rich, 'might')!.state), 'narthex'));
   const dead = freeze(lose(at).state);
   const back = freeze(win(freeze(go(dead, 'narthex'))).state);
-  expect(rest(freeze(go(back, 'door-lantern')))!.state.cleared).toEqual([]);
+  expect(rest(freeze(go(back, 'door-lantern')))!.state.progress.chapel.cleared).toEqual([]);
 });

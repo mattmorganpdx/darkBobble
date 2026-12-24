@@ -54,12 +54,14 @@ const ICONS: Record<AreaNode['kind'], string> = {
   treasure: `<path class="back" d="M0 -21 L21 0 L0 21 L-21 0 Z"/><path d="M0 -21 L21 0 L0 21 L-21 0 Z"/><path class="solid" d="M-10 -1 C-10 -9 10 -9 10 -1 Z M-10 1 H10 V9 H-10 Z"/><path class="eyes" d="M-2 -2 H2 V4 H-2 Z"/>`,
   merchant: `<path class="back" d="M-15 -6 H15 L18 17 H-18 Z"/><path d="M-15 -6 H15 L18 17 H-18 Z M-9 -6 C-9 -18 9 -18 9 -6"/><path class="solid" d="M0 -1 L5 5 L0 11 L-5 5 Z"/>`,
   smith: `<path class="back" d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/><path d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/>`,
+  wanderer: `<path class="back" d="M0 -21 C12 -19 13 -6 16 17 H-16 C-13 -6 -12 -19 0 -21 Z"/><path d="M0 -21 C12 -19 13 -6 16 17 H-16 C-13 -6 -12 -19 0 -21 Z"/><path class="solid" d="M0 -14 C7 -13 7 -3 4 1 C2 3 -2 3 -4 1 C-7 -3 -7 -13 0 -14 Z"/><path d="M-6 6 C-7 10 -7 13 -8 17 M6 6 C7 10 7 13 8 17"/>`,
   boss: `<path class="back" d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z"/><path d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z M-19 30 V-5 C-19 -16 -8 -25 0 -30 C8 -25 19 -16 19 -5 V30 M-19 0 H19 M-19 17 H19"/><path class="seam" d="M0 -29 V30"/><g class="seal"><circle cx="0" cy="8" r="8"/><path d="M-5 8 C-2 4 2 4 5 8 C2 12 -2 12 -5 8 Z"/><circle class="eyes" cx="0" cy="8" r="1.700"/></g>`,
 };
 
-export function iconArt(kind: AreaNode['kind']): string {
+/** `own` is an area's drawing, in place of the usual one. */
+export function iconArt(kind: AreaNode['kind'], own?: string): string {
   const box = kind === 'boss' ? '-28 -40 56 74' : '-26 -26 52 52';
-  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${ICONS[kind]}</svg>`;
+  return `<svg class="icon" viewBox="${box}" aria-hidden="true">${own ?? ICONS[kind]}</svg>`;
 }
 
 export const PHIAL = `<svg class="glyph phial" viewBox="-13 -16 26 30" aria-hidden="true"><path class="oil" d="M-9.500 1 H9.500 C10 7 6 11 0 11 C-6 11 -10 7 -9.500 1 Z"/><path d="M-3 -12 V-5 C-12 0 -10 12 0 12 C10 12 12 0 3 -5 V-12 Z M-4.500 -13.500 H4.500"/></svg>`;

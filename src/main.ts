@@ -1,6 +1,6 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
 import { createAudio, type Levels } from './audio';
-import { AREAS } from './data/areas';
+import { AREAS, WORDS } from './data/areas';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
 import { PACE } from './render/renderer';
 import { battle } from './sim/battle';
@@ -16,16 +16,22 @@ import { OriginScreen } from './ui/origins';
 import { closingScreen, deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
 import { Shell, type Screen } from './ui/shell';
 import { soundSliders } from './ui/sound';
-import { forgetVisits, loadOptions, openStorage, saveOptions, visit } from './ui/storage';
+import { loadOptions, openStorage, saveOptions } from './ui/storage';
 import { titleScreen } from './ui/title';
-import { merchantScreen, smithScreen, talkOf, wandererHere, type Dealing } from './ui/trade';
-import { count, ENDINGS, goalOf, plural, relicsTaken } from './ui/words';
+import { keeperHere, merchantScreen, smithScreen, talkOf, type Dealing } from './ui/trade';
+import { travelScreen, type Destination } from './ui/travel';
+import { wandererScreen, type Talk } from './ui/wanderer';
+import { count, goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, nodeOf } from './world/area';
 import { loadoutOf } from './world/character';
 import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
 import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from './world/run';
+import { marksIn, read } from './world/messages';
+import { isKindled, progressIn } from './world/progress';
 import { load, save } from './world/save';
-import type { AreaNode, Character, GameState, Item, OriginId, Stat, Travelled } from './world/types';
+import { crossTo, descend, wayDown } from './world/travel';
+import type { AreaNode, Arrived, Character, GameState, Item, OriginId, Stat, Travelled } from './world/types';
+import { callOn, giveTo, meet, wandererAt } from './world/wanderers';
 import './ui/ui.css';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -40,10 +46,12 @@ audio.setLevels(options.levels);
 
 const shell = new Shell(ui, applyUpdate);
 let game = load(storage);
+if (game) shell.theme = AREAS[game.area].theme;
 
 /** Every change to the run goes through here, so a closed tab loses nothing. */
 function commit(next: GameState): GameState {
   game = next;
+  shell.theme = AREAS[next.area].theme;
   if (!save(next, storage)) shell.say('This browser is not keeping your save.');
   return next;
 }
@@ -74,7 +82,6 @@ async function begin(): Promise<void> {
 function beginAs(origin: OriginId): void {
   audio.ui('origin');
   const asked = Number(new URLSearchParams(location.search).get('seed') ?? NaN);
-  forgetVisits(storage);
   const fresh = newGame(origin, Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31));
   // Whoever has been taught once need not be again.
   commit(game ? { ...fresh, hints: game.hints } : fresh);
@@ -125,12 +132,12 @@ let map: MapScreen | null = null;
 
 function mapOf(state: GameState): Screen {
   map?.dispose();
-  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
+  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), descend: (steps) => void goDown(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
   return map;
 }
 
 function toMap(): void {
-  audio.music('chapel');
+  audio.music(AREAS[game!.area].theme, 'explore');
   void shell.fadeTo(() => mapOf(game!));
 }
 
@@ -170,7 +177,24 @@ async function speak(steps: Travelled[]): Promise<void> {
     commit(steps[steps.length - 1].state);
     await map!.walk(steps);
   }
-  toWanderer();
+  if (here(game!).kind === 'wanderer') toWanderer();
+  else toKeeper();
+}
+
+/** Down the stair behind a dead boss's door, to a Lantern that takes light as the player comes to it. */
+async function goDown(steps: Travelled[]): Promise<void> {
+  const down = descend(steps.length > 0 ? steps[steps.length - 1].state : game!);
+  if (!down) return;
+  audio.ui('travel');
+  await map?.walk(steps);
+  arrive(down);
+}
+
+function arrive({ state, area, isNew }: Arrived): void {
+  commit(state);
+  shell.say(`${area.name}. ${nodeOf(area, state.at).name}.`);
+  toLantern(isNew ? (WORDS[area.id].arrival ?? ['It takes. You will wake here if the dark has you.']) : ['The flame leans, and you are where it leans to.'], isNew);
+  if (isNew) void shell.settled().then(() => audio.ui('lantern'));
 }
 
 async function openChest(steps: Travelled[]): Promise<void> {
@@ -193,7 +217,7 @@ async function openChest(steps: Travelled[]): Promise<void> {
 function pack(): void {
   const state = game!;
   const node = here(state);
-  const atLight = node.kind === 'lantern' && state.kindled.includes(node.id);
+  const atLight = node.kind === 'lantern' && isKindled(state, node);
   const why = atLight ? 'There is light enough here to change it.' : node.kind === 'lantern' ? 'Kindle the Lantern to change any of it.' : 'To change any of it, sit at a Lantern.';
   const close = shell.sheet('What you carry', [
     ...packed(state.character, why),
@@ -216,12 +240,13 @@ let outcome: (() => void) | null = null;
 
 function toChamber(state: GameState, fight: BattleState): void {
   const node = here(state);
-  audio.music(node.kind === 'boss' ? 'chapel-boss' : 'chapel');
+  const { id, theme } = AREAS[state.area];
+  audio.music(theme, node.kind === 'boss' ? 'boss' : 'explore');
   outcome = null;
   void shell.fadeTo(() => {
     // Made on first use: painting its walls would hold up the title.
-    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint });
-    chamber.open(fight, node.name);
+    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)) });
+    chamber.open(fight, node.name, { theme, marks: marksIn(id, node.id, state.cycle), read: state.read });
     shell.say(`${node.name}. ${goalOf(fight.goal, node.kind === 'boss' ? node.boss : undefined)}.`);
     return chamber;
   });
@@ -251,13 +276,13 @@ function win(state: GameState, fight: BattleState): void {
     audio.music('victory');
     if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
     shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.`);
-    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(won.slain && ENDINGS[won.slain] ? () => toClosing(won.slain!) : toMap)));
+    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(won.slain ? toClosing : toMap)));
   };
 }
 
-function toClosing(boss: string): void {
+function toClosing(): void {
   audio.music('lantern');
-  void shell.fadeTo(() => closingScreen(game!, boss, toMap));
+  void shell.fadeTo(() => closingScreen(game!, wayDown(game!, here(game!)), { descend: () => void goDown([]), stay: toMap }));
 }
 
 function goBack(state: GameState, fight: BattleState): void {
@@ -355,13 +380,25 @@ async function abandon(state: GameState, fight: BattleState): Promise<void> {
 
 // Lantern.
 
-function toLantern(news: string[] = []): void {
+function toLantern(news: string[] = [], kindling = false): void {
   audio.music('lantern');
-  void shell.fadeTo(() => lanternOf(news));
+  void shell.fadeTo(() => lanternOf(news, kindling));
 }
 
 const lanternOf = (news: string[], kindling = false): Screen =>
-  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, leave: toMap });
+  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, travel: () => void shell.fadeTo(() => travelOf(null)), leave: toMap });
+
+const travelOf = (chosen: Destination | null): Screen =>
+  travelScreen(game!, chosen, {
+    choose: (to) => shell.put(travelOf(to)),
+    go({ area, node }) {
+      const crossed = crossTo(game!, area, node);
+      if (!crossed) return;
+      audio.ui('travel');
+      arrive(crossed);
+    },
+    back: () => void shell.fadeTo(() => lanternOf([])),
+  });
 
 function takeRest(): void {
   const rested = rest(game!);
@@ -415,42 +452,48 @@ const pickOf = (slot: Slot, chosen: string | null): Screen =>
 
 let dealing: Dealing = { talk: [], side: 'buy', chosen: null, fresh: null };
 
-function toWanderer(): void {
-  const { words, who } = wandererHere(game!)!;
-  const boss = AREAS[game!.area].nodes.find((n) => n.kind === 'boss');
-  const talk = talkOf(words, visit(who, game!.seed, storage), !!boss && game!.bossesSlain.includes(boss.boss));
+function toKeeper(): void {
+  const { words, who } = keeperHere(game!)!;
+  const called = callOn(game!, who);
+  const talk = talkOf(words, called.visits, progressIn(commit(called.state)).slain.length > 0);
   dealing = { talk, side: 'buy', chosen: null, fresh: null };
   audio.music(here(game!).kind === 'smith' ? 'smith' : 'merchant');
-  void shell.fadeTo(wandererOf);
+  void shell.fadeTo(keeperOf);
 }
 
-const wandererOf = (): Screen =>
+const keeperOf = (): Screen =>
   here(game!).kind === 'smith'
     ? smithScreen(game!, dealing, { choose: (chosen) => deal({ chosen }), reinforce: mend, leave: toMap })
     : merchantScreen(game!, dealing, { turn: (side) => deal({ side, chosen: null }), choose: (chosen) => deal({ chosen }), buy: (ware) => void buyWare(ware), sell: (item) => void sellItem(item), leave: toMap });
 
 function deal(change: Partial<Dealing>): void {
   dealing = { ...dealing, fresh: null, ...change };
-  shell.put(wandererOf());
+  shell.put(keeperOf());
 }
 
-async function buyWare(id: string): Promise<void> {
+/** Asks first if it is dear. What was bought, and what to say of it. */
+async function buyHere(id: string): Promise<string | null> {
   const offer = offers(game!).find((o) => o.ware.id === id);
-  if (!offer?.buyable) return;
+  if (!offer?.buyable) return null;
   const { price, ware } = offer;
   const { motes } = game!.character;
   const name = nameOf(ware.item);
   if (price * 2 > motes) {
     const sure = await shell.ask({ title: `Buy the ${name}?`, body: [`It costs ${count(price)} of your ${plural(motes, 'mote')}. That leaves ${count(motes - price)}.`], yes: 'Buy it', no: 'Keep them', mild: true });
-    if (!sure) return;
+    if (!sure) return null;
   }
   const bought = buy(game!, id);
-  if (!bought) return;
+  if (!bought) return null;
   const { character } = commit(bought.state);
   audio.ui('buy');
   const { item } = bought;
   const next = isGoods(item) ? `You have ${count(character.inventory[item.kind])} now.` : (beyond(character, item) ?? 'At a Lantern, you can make it ready.');
-  tell(wandererHere(game!)!.words.served, `${name}. ${next}`, { chosen: id, fresh: id });
+  return `${name}. ${next}`;
+}
+
+async function buyWare(id: string): Promise<void> {
+  const what = await buyHere(id);
+  if (what) tell(keeperHere(game!)!.words.served, what, { chosen: id, fresh: id });
 }
 
 async function sellItem(item: Item): Promise<void> {
@@ -463,7 +506,7 @@ async function sellItem(item: Item): Promise<void> {
   if (!sold) return;
   commit(sold.state);
   audio.ui('sell');
-  const { words } = wandererHere(game!)!;
+  const { words } = keeperHere(game!)!;
   tell(words.paid ?? words.served, `${name}, for ${plural(sold.gained, 'mote')}.`, {});
 }
 
@@ -472,13 +515,53 @@ function mend(id: string): void {
   if (!done) return;
   commit(done.state);
   audio.ui('reinforce', done.sling.plus);
-  tell(wandererHere(game!)!.words.served, `${slingName(done.sling)}.`, { chosen: id, fresh: id });
+  tell(keeperHere(game!)!.words.served, `${slingName(done.sling)}.`, { chosen: id, fresh: id });
 }
 
 /** Redraws after a deal is done, with what was said and what changed hands. */
 function tell(said: string, what: string, change: Partial<Dealing>): void {
   shell.say(what);
   deal({ ...change, talk: [said, what] });
+}
+
+// Wanderers.
+
+let talk: Talk = { lines: [], found: [], chosen: null, fresh: null };
+
+function toWanderer(): void {
+  const met = meet(game!);
+  if (!met) return toMap();
+  commit(met.state);
+  talk = { lines: met.lines, found: met.found, chosen: null, fresh: null };
+  audio.music('merchant');
+  void shell.fadeTo(() => {
+    if (met.found.length > 0) audio.ui('unlock');
+    return wandererOf();
+  });
+}
+
+const wandererOf = (): Screen =>
+  wandererScreen(game!, talk, {
+    give() {
+      const given = giveTo(game!);
+      if (!given) return;
+      commit(given.state);
+      audio.ui('confirm');
+      speakOn({ lines: given.lines, found: given.found });
+    },
+    choose: (chosen) => speakOn({ chosen }),
+    async buy(id) {
+      const what = await buyHere(id);
+      const served = wandererAt(game!)?.def.served;
+      if (what) speakOn({ lines: served ? [served, what] : [what], chosen: id, fresh: id });
+    },
+    leave: toMap,
+  });
+
+function speakOn(change: Partial<Talk>): void {
+  talk = { ...talk, fresh: null, ...change };
+  shell.say(talk.lines.join(' '));
+  shell.put(wandererOf());
 }
 
 // What belongs to no one screen.

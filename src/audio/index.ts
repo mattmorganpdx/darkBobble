@@ -6,11 +6,12 @@ import { clampLevels } from './levels';
 import { MusicPlayer } from './music-player';
 import { Rig } from './rig';
 import { DEFAULT_LEVELS, SHOT_SPEED } from './tuning';
-import type { AudioApi, Cue, Levels, Track } from './types';
+import { moodOf, trackOf } from './tracks';
+import type { AudioApi, Cue, Levels, Mood, Track } from './types';
 import { uiCue } from './ui-cues';
 
 export { DEFAULT_LEVELS } from './tuning';
-export type { AudioApi, Levels, Track, UiCue } from './types';
+export type { AudioApi, Levels, Mood, Track, UiCue } from './types';
 
 export interface AudioOptions {
   /** How fast the renderer flies a shot, in orb diameters a second. The ticks of a bank shot are timed by it. */
@@ -98,7 +99,7 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
     },
     battle(event, lands) {
       if (event.kind === 'shot') stopAim();
-      play(ear.hear(event, { shotSpeed, boss: track === 'chapel-boss', lands }));
+      play(ear.hear(event, { shotSpeed, boss: track !== null && moodOf(track) === 'boss', lands }));
     },
     ui(cue, plus) {
       play(uiCue(cue, plus));
@@ -108,6 +109,9 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
     },
     setRites(costs) {
       ear.riteCosts = [...costs];
+    },
+    setFoes(defs) {
+      ear.foes = new Map(defs.entries());
     },
     aim(angle) {
       if (angle === null) return stopAim();
@@ -125,9 +129,9 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
     danger(level) {
       danger = level;
     },
-    music(next) {
-      track = next;
-      if (ctx) player?.play(next, ctx.currentTime);
+    music(next: Track | null, mood?: Mood) {
+      track = next !== null && mood ? trackOf(next, mood) : next;
+      if (ctx) player?.play(track, ctx.currentTime);
     },
     setLevels(next) {
       levels = clampLevels(next, levels);

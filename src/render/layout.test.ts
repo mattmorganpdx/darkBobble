@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HUMOURS, ITEM_KINDS, type ItemKind } from '../sim/types';
-import { BOSS_BAR_HEIGHT, chipsFor, controlsFor, layoutFor, type Rect } from './layout';
+import { HUMOURS, ITEM_KINDS, REST_ROW, ROW_PITCH, type ItemKind } from '../sim/types';
+import { BOSS_BAR_HEIGHT, chipsFor, controlsFor, layoutFor, marksFor, type Rect } from './layout';
 
 const none = { top: 0, right: 0, bottom: 0, left: 0 };
 const notch = { top: 47, right: 0, bottom: 34, left: 0 };
@@ -37,6 +37,19 @@ describe.each(screens)('controlsFor at %s', (_, width, height, insets) => {
       expect(r.y + r.h).toBeLessThanOrEqual(height - insets.bottom);
     }
     all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+  });
+
+  it('puts messages on the walls, where a finger can hit them, between the resting clot and the line', () => {
+    const at = ([0, 1] as const).flatMap((height) => (['left', 'right'] as const).map((side) => ({ side, height })));
+    for (const r of marksFor(l, at)) {
+      expect(Math.min(r.w, r.h)).toBeGreaterThanOrEqual(44);
+      expect(r.x >= 0 && r.x + r.w <= width).toBe(true);
+      expect(r.y + r.h).toBeLessThan(l.vigilY);
+      // The lowest orb of a clot at rest is on row 7, and its foot is one orb under the top of that row.
+      expect(r.y + r.h / 2).toBeGreaterThan(l.field.y + (REST_ROW * ROW_PITCH + 1) * l.unit);
+    }
+    const [left, right] = marksFor(l, at);
+    expect(apart(left, right)).toBe(true);
   });
 
   it('fits a chip a finger can hit for every humour', () => {

@@ -23,22 +23,25 @@ import { ENEMIES } from '../data/enemies';
 import { cellAt, cellKey, lowestRow, neighbours, place, type Rows } from '../sim/grid';
 import { canCast } from '../sim/rites';
 import { PLAIN_SLING, TWIN_SPREAD } from '../sim/tuning';
-import { paintBackdrop, type Backdrop } from './backdrop';
+import type { Mark } from '../world/messages';
 import { showAct, type ActStage } from './acts';
+import { themeOf } from './areas';
+import { paintBackdrop, type Backdrop } from './backdrop-kit';
 import { clamp01, diamond, easeInOut, easeOut, flame, flicker, font, lerp, linear, radial, spaced, sprite, stamp, TAU, type Ctx } from './canvas';
 import { drawChoice, drawControls, drawNotes, drawVeil, emptyHand, middleOf, rectOf, type Choice, type GearView, type Hand } from './controls';
 import { Effects, GRAVITY } from './effects';
 import { along, lengthOf, nearestTo, pathOf, type Path } from './flight';
-import { drawBossBar, drawFoe, drawFoeHealth, drawTag, foeAt, type FoeStage } from './foe-art';
+import { drawBossBar, drawFoe, drawFoeHealth, drawTag, foeAt, GLIDE, type FoeStage } from './foe-art';
 import { Foes, type Foe } from './foes';
 import { drawPitch, makeGearIcons, riteColour, type GearIcons } from './gear-icons';
 import { drawHud, healthAt, motesAt, type HudView } from './hud';
 import { makeIntentIcons, type IntentIcons } from './intents';
-import { BOSS_BAR_HEIGHT, controlsFor, layoutFor, WALL, type Controls, type Insets, type Layout } from './layout';
+import { BOSS_BAR_HEIGHT, controlsFor, layoutFor, marksFor, WALL, type Controls, type Insets, type Layout } from './layout';
 import { drawBoons, drawPouch, drawRibbons, perkName, pouchAt, ribbonAt, type Ribbon } from './marks';
 import { alpha, GLASS, INK } from './palette';
 import { Gallery } from './portraits';
 import { showRite, type RiteStage } from './rite-acts';
+import { drawScratches } from './scratches';
 import { bronze, drawSlingArt } from './slings';
 import { hueOf, makeSprites, type Sprites } from './sprites';
 import { drawGlow, drawThing } from './things';
@@ -71,6 +74,12 @@ export const PACE = {
   heal: 0.1,
   /** From an item being used to what it does. */
   item: 0.3,
+  /** A shield goes up or breaks, a blow comes to nothing, one of the Gloam changes places, goes off, or uses a trait of its own. */
+  shield: 0.26,
+  blocked: 0.12,
+  move: 0.2,
+  blast: 0.14,
+  trait: 0.3,
   /** A shatter breaks its orb, and the clock stops as it does. */
   crush: 0.05,
   crushFreeze: 0.07,
@@ -101,6 +110,15 @@ interface Nudge {
   /** How flat it is squashed on arrival. */
   squash: number;
   since: number;
+}
+
+/** Where a chamber is, for what the battle itself does not know. */
+export interface Place {
+  /** `AreaDef.theme`. */
+  theme?: string;
+  marks?: Mark[];
+  /** Ids of the marks already read. */
+  read?: readonly string[];
 }
 
 /** The furthest from its cell an orb is seen to spring from, in orb diameters. */
@@ -144,6 +162,10 @@ export class Renderer {
   private dpr = 1;
   private sprites!: Sprites;
   private backdrop!: Backdrop;
+  private theme = themeOf('');
+  /** Messages on the walls, and which have been read. */
+  private marks: Mark[] = [];
+  private readonly read = new Set<string>();
   private gallery!: Gallery;
   private icons!: IntentIcons;
   private readonly effects = new Effects();
@@ -227,7 +249,7 @@ export class Renderer {
     this.icons = makeIntentIcons(32 * this.dpr);
     this.gearIcons = makeGearIcons(40 * this.dpr);
     this.placeControls();
-    this.backdrop = paintBackdrop(this.layout, this.dpr);
+    this.backdrop = paintBackdrop(this.theme.scene, this.layout, this.dpr);
   }
 
   private placeControls(): void {
@@ -249,12 +271,17 @@ export class Renderer {
   }
 
   /** Shows a chamber from its current state, with its name. */
-  load(state: BattleState, title: string): void {
+  load(state: BattleState, title: string, { theme = '', marks = [], read = [] }: Place = {}): void {
     this.time.clear();
     this.effects.clear();
     this.foes.load(state);
-    if (this.hasBoss !== !!this.foes.boss) {
+    this.marks = marks;
+    this.read.clear();
+    for (const id of read) this.read.add(id);
+    const look = themeOf(theme);
+    if (this.hasBoss !== !!this.foes.boss || look !== this.theme) {
       this.hasBoss = !!this.foes.boss;
+      this.theme = look;
       this.resize();
     }
     for (const f of this.foes.list()) this.gallery.prepare(f);
@@ -470,6 +497,35 @@ export class Renderer {
         case 'intent':
           then(() => this.foes.intend(event));
           break;
+        case 'shield':
+          then(() => this.shield(event));
+          at += PACE.shield;
+          break;
+        case 'blocked':
+          then(() => this.block(event));
+          at += PACE.blocked;
+          break;
+        case 'move':
+          then(() => {
+            this.foes.move(event, this.clock);
+            this.setCell(event.from, event.cell);
+            this.setCell(event.to, { kind: 'enemy', id: event.enemy });
+            // The orb goes the other way.
+            const [was, is] = [this.inView(event.to), this.inView(event.from)];
+            this.nudges.set(`${event.from.row},${event.from.col}`, { dx: (was.x - is.x) * NUDGE_MOST, dy: (was.y - is.y) * NUDGE_MOST, squash: 0, since: this.clock });
+          });
+          at += Math.max(PACE.move, GLIDE);
+          break;
+        case 'blast':
+          then(() => this.blast(event));
+          at += PACE.blast;
+          break;
+        case 'trait': {
+          const stage = this.actStage(event.enemy, then);
+          const own = this.theme.traits?.[event.trait];
+          at += own ? own(event, stage) : this.showTrait(event, stage);
+          break;
+        }
         case 'act':
           then(() => this.foes.act(event.enemy, this.clock));
           at += showAct(event, this.actStage(event.enemy, then));
@@ -565,7 +621,7 @@ export class Renderer {
       Object.assign(this.gear, { charge, castable, items: { ...items } });
       this.hud.phials = player.phials;
       const living = new Set(enemies.filter((e) => e.health > 0).map((e) => e.id));
-      for (const f of [...this.foes.list()]) if (!living.has(f.id)) this.foes.remove(f.id);
+      for (const f of this.foes.list()) if (!living.has(f.id)) this.foes.remove(f.id);
       enemies.forEach((e) => this.foes.square(e));
       this.health = player.health;
       this.curse = player.curse;
@@ -763,13 +819,78 @@ export class Renderer {
     this.effects.ring(p.x, p.y, reach * 0.4, reach * 2.2, u * 0.1, '#ffffff', 0.3);
     this.effects.puff(p.x, p.y, reach * 3.4, 'white', 1, 0, 0.3);
     this.effects.splinters(p.x, p.y, 16, u * 9, u * 0.12, ['#ffe9b0', '#f0d596', '#ffffff']);
-    if (ENEMIES[f.def]?.onStagger === 'shed') {
+    if (ENEMIES[f.def]?.traits?.includes('shed')) {
       // Its wax runs, and takes what was stuck to it along.
       this.effects.splinters(p.x, p.y, 40, u * 12, u * 0.2, ['#efc885', '#b98f5a', '#ff8a2c']);
       this.effects.ring(p.x, p.y, reach * 0.8, reach * 1.8, u * 0.4, '#e0a050', 0.55);
     }
     this.time.hold(PACE.freeze);
     buzz([12, 30, 35]);
+  }
+
+  /** It breaks like the glass it is made of, or closes again. */
+  private shield(event: Extract<BattleEvent, { kind: 'shield' }>): void {
+    this.foes.shield(event);
+    const f = this.foes.get(event.enemy);
+    const humour = f && ENEMIES[f.def]?.shield;
+    if (!f || !humour) return;
+    const u = this.layout.unit;
+    const p = foeAt(this.foeStage(), f);
+    const reach = Math.max(f.reach.x, f.reach.y) * u;
+    const { core, glow, sigil } = GLASS[humour];
+    if (event.up) {
+      this.effects.ring(p.x, p.y, reach * 2, reach * 1.1, u * 0.12, core, 0.4);
+      return;
+    }
+    this.effects.ring(p.x, p.y, reach * 1.1, reach * 1.9, u * 0.18, core, 0.5, true);
+    this.effects.splinters(p.x, p.y, 34, u * 10, u * 0.18, [core, glow, sigil, '#ffffff']);
+    this.effects.puff(p.x, p.y, reach * 3.4, 'white', 0.9, 0, 0.3);
+    this.shake = Math.max(this.shake, 0.4);
+    buzz([15, 25, 30]);
+  }
+
+  /** The blow rings off it. */
+  private block(event: Extract<BattleEvent, { kind: 'blocked' }>): void {
+    this.foes.block(event, this.clock);
+    const f = this.foes.get(event.enemy);
+    if (!f) return;
+    const u = this.layout.unit;
+    const p = foeAt(this.foeStage(), f);
+    const reach = Math.max(f.reach.x, f.reach.y) * u;
+    this.effects.label(event.by === 'shield' ? 'Shielded' : 'Hidden', p.x, p.y - f.reach.y * u * 0.2, 15, '#b9c2cc');
+    if (event.by === 'shield') this.effects.splinters(p.x, p.y, 8, u * 6, u * 0.07, ['#ffffff', '#b9c2cc']);
+    else this.effects.ring(p.x, p.y, reach * 1.2, reach * 0.7, u * 0.06, '#8d8798', 0.3);
+  }
+
+  private blast(event: Extract<BattleEvent, { kind: 'blast' }>): void {
+    const u = this.layout.unit;
+    const spots = event.cells.map((at) => this.onScreen(at));
+    const p = { x: spots.reduce((sum, q) => sum + q.x, 0) / spots.length, y: spots.reduce((sum, q) => sum + q.y, 0) / spots.length };
+    this.effects.ring(p.x, p.y, u * 0.4, u * 2.2, u * 0.32, '#ff9a3c', 0.45);
+    this.effects.ring(p.x, p.y, u * 0.3, u * 1.5, u * 0.16, '#fff0c8', 0.35);
+    this.effects.puff(p.x, p.y, u * 5.4, 'warm', 1, 0, 0.55);
+    for (let i = 0; i < 5; i++) this.effects.puff(p.x, p.y, u * 1.6, 'ash', 0.5, u * 1.6, 0.9);
+    this.effects.splinters(p.x, p.y, 30, u * 13, u * 0.16, ['#1b1213', '#ff6a1c', '#ffb347']);
+    this.shake = Math.max(this.shake, 0.9);
+    buzz([50, 20, 30]);
+  }
+
+  /** For a trait its area has not drawn: a light goes to each cell, and the cell changes as it arrives. */
+  private showTrait(event: Extract<BattleEvent, { kind: 'trait' }>, stage: ActStage): number {
+    const u = this.layout.unit;
+    stage.then(0, () => {
+      const p = stage.actor();
+      this.effects.ring(p.x, p.y, u * 0.6, u * 1.7, u * 0.12, '#c88cff', 0.4);
+    });
+    for (const { at, cell } of event.cells) {
+      stage.then(0, () => this.effects.spark(stage.actor(), stage.cell(at), 0, 'violet', PACE.trait * 0.8, u * 0.7, u * 0.8));
+      stage.then(PACE.trait * 0.8, () => {
+        const p = stage.cell(at);
+        stage.change(at, cell, true);
+        this.effects.puff(p.x, p.y, u * 1.7, 'violet', 0.8, 0, 0.45);
+      });
+    }
+    return PACE.trait;
   }
 
   private enterPhase(event: Extract<BattleEvent, { kind: 'phase' }>): void {
@@ -1049,6 +1170,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     ctx.drawImage(this.backdrop.image, 0, 0, l.width, l.height);
     this.drawFog(0.9);
+    this.drawMarks();
 
     ctx.save();
     if (this.shake > 0.02 && !reducedMotion()) {
@@ -1068,7 +1190,7 @@ export class Renderer {
     this.drawWard();
     const gearStage = { ctx, l, controls: this.controls, gear: this.gear, hand: this.hand, icons: this.gearIcons, sprites: this.sprites };
     drawControls(gearStage);
-    this.effects.drawAmbient(ctx, this.sprites, Math.min(1, this.light));
+    this.effects.drawAmbient(ctx, this.sprites, Math.min(1, this.light), this.theme.accents.air);
     for (const [image, strength] of [[VIGNETTES.blood, this.flash], [VIGNETTES.curse, this.curseFlash * 0.75]] as const) {
       if (strength < 0.02) continue;
       ctx.globalAlpha = Math.min(1, strength);
@@ -1120,6 +1242,30 @@ export class Renderer {
     ctx.restore();
   }
 
+  private drawMarks(): void {
+    const { ctx, sprites, marks } = this;
+    marksFor(this.layout, marks).forEach((rect, i) => drawScratches(ctx, rect, marks[i], this.read.has(marks[i].id), this.idle, Math.min(1, this.light), sprites));
+  }
+
+  /** The message at a point on the screen, unless something hangs in front of it. */
+  markAt(x: number, y: number): Mark | null {
+    const i = marksFor(this.layout, this.marks).findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    if (i < 0) return null;
+    const { x: vx, y: vy } = this.toField(x, y);
+    let isCovered = false;
+    this.eachCell((at) => {
+      const p = this.inView(at);
+      if (Math.hypot(p.x - vx, p.y - vy) < 0.5) isCovered = true;
+    });
+    return isCovered ? null : this.marks[i];
+  }
+
+  /** It is only a scratch once it has been read. The chamber's name makes way for it. */
+  markRead(id: string): void {
+    this.titleSince = -Infinity;
+    this.read.add(id);
+  }
+
   private drawCeiling(): void {
     const { ctx, layout: l } = this;
     const { ceiling, ceilingHeight } = this.backdrop;
@@ -1147,7 +1293,7 @@ export class Renderer {
       ]);
       ctx.fillRect(left, l.vigilY - reach, width, reach * 2);
     }
-    const colour = danger > 0 ? '#ff7a50' : INK.gold;
+    const colour = danger > 0 ? '#ff7a50' : this.theme.accents.line;
     ctx.fillStyle = linear(ctx, left, 0, left + width, 0, [
       [0, alpha(colour, 0.1)],
       [0.2, alpha(colour, 0.6 + 0.35 * danger)],
@@ -1604,7 +1750,7 @@ export class Renderer {
       if (size < c.size * 0.3) return;
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 0.95;
-      flame(ctx, c.x, c.y, size, Math.sin(this.idle * 3.1 + i * 2) * size * 0.14);
+      flame(ctx, c.x, c.y, size, Math.sin(this.idle * 3.1 + i * 2) * size * 0.14, ...(c.colours ?? []));
       ctx.globalCompositeOperation = 'lighter';
     });
     ctx.globalAlpha = 0.5 * Math.min(1, this.light) * (0.92 + 0.08 * Math.sin(this.clock * 7));

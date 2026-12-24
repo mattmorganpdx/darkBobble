@@ -6,29 +6,30 @@ import { DEFAULT_LOADOUT } from '../sim/tuning';
 import { chamberFor } from '../world/area';
 import { newCharacter } from '../world/character';
 import { newGame } from '../world/run';
+import { done } from '../world/test-kit';
 import type { GameState } from '../world/types';
 import { routeTo } from './route';
 import { loadOptions, OPTIONS_KEY, saveOptions } from './storage';
-import { counter, ENDINGS, nextPoint, relicsTaken } from './words';
+import { counter, nextPoint, relicsTaken } from './words';
 
 const game = (over: Partial<GameState> = {}): GameState => ({ ...newGame('lampwright', 1), ...over });
 const path = (state: GameState, to: string): string[] | undefined => routeTo(state, to)?.map((step) => step.to.id);
 
 describe('routeTo', () => {
   it('walks through cleared chambers and stops at the first that is not', () => {
-    const state = game({ cleared: ['narthex', 'nave'] });
+    const state = game({ progress: done({ cleared: ['narthex', 'nave'] }) });
     expect(path(state, 'choir-stair')).toEqual(['narthex', 'nave', 'choir-stair']);
     expect(path(state, 'choir-lantern')).toBeUndefined();
   });
 
   it('takes an opened shortcut, and leaves the state at the target', () => {
-    const steps = routeTo(game({ shortcuts: ['chapel-lift'] }), 'chandlers-door')!;
+    const steps = routeTo(game({ progress: done({ shortcuts: ['chapel-lift'] }) }), 'chandlers-door')!;
     expect(steps.map((s) => s.to.id)).toEqual(['chandlers-door']);
     expect(steps[0].state.at).toBe('chandlers-door');
   });
 
   it('only leads back out of a chamber not yet cleared', () => {
-    const state = game({ at: 'nave', from: 'narthex', cleared: ['narthex'] });
+    const state = game({ at: 'nave', from: 'narthex', progress: done({ cleared: ['narthex'] }) });
     expect(path(state, 'choir-stair')).toBeUndefined();
     expect(path(state, 'door-lantern')).toEqual(['narthex', 'door-lantern']);
     expect(path(state, 'nave')).toEqual([]);
@@ -55,12 +56,6 @@ describe('words', () => {
     expect(relicsTaken(chamber, state)).toEqual({});
     state.rows = state.rows.map((row) => row.map((cell) => (cell?.kind === 'relic' ? null : cell)));
     expect(relicsTaken(chamber, state)).toEqual({ chest: 1, motes: 2 });
-  });
-});
-
-describe('endings', () => {
-  it('has an ending for every boss in the Chapel', () => {
-    for (const node of AREAS.chapel.nodes) if (node.kind === 'boss') expect(ENDINGS).toHaveProperty(node.boss);
   });
 });
 

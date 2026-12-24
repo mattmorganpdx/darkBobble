@@ -9,5 +9,7 @@ export { MAX_ANGLE } from '../../src/sim/types';
 export { routeTo } from '../../src/ui/route';
 export { chamberFor, nodeOf } from '../../src/world/area';
 export { chamberProblems } from '../../src/world/chamber';
+export { progressIn } from '../../src/world/progress';
+export { levelAfter, levelsAt } from '../../src/world/scale';
 export { levelCost, loadoutOf, newCharacter } from '../../src/world/character';
 export { die, enterChamber, finishChamber, newGame, raise, rest } from '../../src/world/run';

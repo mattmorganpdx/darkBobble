@@ -40,9 +40,10 @@ export function playRun(sim, build, seed, aim, readsIntents) {
     const { maxHealth } = sim.loadoutOf(game.character);
     const { health, phials } = game.carried;
     const isWhole = health === maxHealth && phials === game.character.phialsMax;
-    if (game.shortcuts.length > 0) return isWhole && !canAfford() ? DOOR : game.lastLantern;
+    const { cleared, shortcuts } = sim.progressIn(game);
+    if (shortcuts.length > 0) return isWhole && !canAfford() ? DOOR : game.lastLantern;
     if (phials === 0 && health < maxHealth * SPENT) return game.lastLantern;
-    return WAY.slice(WAY.indexOf(game.lastLantern) + 1).find((id) => !game.cleared.includes(id) && !(id === 'almonry' && hasChest));
+    return WAY.slice(WAY.indexOf(game.lastLantern) + 1).find((id) => !cleared.includes(id) && !(id === 'almonry' && hasChest));
   };
 
   sit();

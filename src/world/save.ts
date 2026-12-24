@@ -9,7 +9,9 @@ import { GOODS, STATS, type GameState } from './types';
 
 export const SAVE_KEY = 'ashen-vigil:save';
 export const BACKUP_KEY = 'ashen-vigil:save:unreadable';
-export const SAVE_VERSION = 3;
+/** Where builds up to save version 3 kept how often each keeper had been called on, as `{ seed, times }`. */
+export const VISITS_KEY = 'ashen-vigil:visits';
+export const SAVE_VERSION = 4;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -18,8 +20,8 @@ export interface StorageLike {
 
 type Raw = Record<string, unknown>;
 
-/** `MIGRATIONS[n]` turns a version n save into version n + 1. */
-const MIGRATIONS: Record<number, (old: Raw) => Raw> = {
+/** `MIGRATIONS[n]` turns a version n save into version n + 1. `visits` is what was under `VISITS_KEY`, parsed. */
+const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
   // Version 0 is the shape in the design issue: no battle seed, no way back, no record of Lanterns lit.
   0: (old) => ({ ...old, seed: 0, attempts: 0, from: null, kindled: [old.lastLantern] }),
   // Version 1 had no gear: everyone was a Lampwright with a Censer-sling and empty pockets.
@@ -57,10 +59,34 @@ const MIGRATIONS: Record<number, (old: Raw) => Raw> = {
   }),
   // Version 2 counted neither deaths nor turns, and gave no hints.
   2: (old) => ({ ...old, tally: { deaths: 0, turns: 0 }, hints: { on: true, seen: [] } }),
+  // Version 3 knew of one area at a time, and of nobody.
+  3: ({ kindled, cleared, shortcuts, bossesSlain, opened, ...old }, visits) => ({
+    ...old,
+    progress: {
+      [String(old.area)]: {
+        kindled,
+        cleared,
+        shortcuts,
+        slain: bossesSlain,
+        // They were by chamber id, `<area>/<node>/<cycle>:<what>`.
+        opened: isStrings(opened) ? opened.map((id) => id.replace(/^[^/]*\/(.*)\/\d+:/, '$1:')) : opened,
+      },
+    },
+    met: metBefore(old.seed, visits),
+    read: [],
+    battle: isRecord(old.battle) ? { ...old.battle, scale: { health: 1, harm: 1, guard: 1, motes: 1 } } : old.battle,
+  }),
 };
 
+/** The visits kept beside an older save, if they are of the same Vigil. */
+function metBefore(seed: unknown, visits: unknown): GameState['met'] {
+  if (!isRecord(visits) || visits.seed !== seed || !isRecord(visits.times)) return {};
+  const times = Object.entries(visits.times).filter((entry): entry is [string, number] => Number.isInteger(entry[1]) && (entry[1] as number) > 0);
+  return Object.fromEntries(times.map(([who, n]) => [who, { visits: n, stage: 0, here: 0, given: false }]));
+}
+
 /** Brings a parsed save up to the current version, or returns `null` if that cannot be done. */
-export function migrate(raw: unknown): GameState | null {
+export function migrate(raw: unknown, visits: unknown = null): GameState | null {
   if (!isRecord(raw)) return null;
   let save = raw;
   let version = typeof raw.version === 'number' ? raw.version : 0;
@@ -68,7 +94,7 @@ export function migrate(raw: unknown): GameState | null {
     const step = MIGRATIONS[version];
     if (!step) return null;
     version++;
-    save = { ...step(save), version };
+    save = { ...step(save, visits), version };
   }
   return isGameState(save) ? save : null;
 }
@@ -89,7 +115,7 @@ export function load(storage: StorageLike): GameState | null {
   try {
     text = storage.getItem(SAVE_KEY);
     if (text === null) return null;
-    const state = migrate(JSON.parse(text));
+    const state = migrate(JSON.parse(text), visitsIn(storage));
     if (state) return state;
   } catch {
     // Not JSON, or storage is blocked. Either way there is nothing to load.
@@ -102,6 +128,15 @@ export function load(storage: StorageLike): GameState | null {
     }
   }
   return null;
+}
+
+function visitsIn(storage: StorageLike): unknown {
+  try {
+    return JSON.parse(storage.getItem(VISITS_KEY) ?? 'null');
+  } catch {
+    // They greet you as a stranger.
+    return null;
+  }
 }
 
 const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -126,6 +161,13 @@ function isGear(c: Raw): boolean {
   );
 }
 
+/** An area this build does not have is let be: it is in no list and on no map until it is back. */
+const isProgress = ([id, v]: [string, unknown]): boolean =>
+  isRecord(v) &&
+  [v.kindled, v.cleared, v.shortcuts, v.slain, v.opened].every(isStrings) &&
+  (!Object.hasOwn(AREAS, id) || (v.cleared as string[]).every((node) => AREAS[id].nodes.some((n) => n.id === node)));
+const isAcquaintance = (v: unknown): boolean => isRecord(v) && [v.visits, v.stage, v.here].every(isCount) && typeof v.given === 'boolean';
+
 /** Enough to know the world code will not trip over it. A battle is only checked for being there or not. */
 function isGameState(v: Raw): v is Raw & GameState {
   const { character, carried, remnant, battle } = v;
@@ -140,11 +182,11 @@ function isGameState(v: Raw): v is Raw & GameState {
     isNode(v.at) &&
     (v.from === null || isNode(v.from)) &&
     isLantern(v.lastLantern) &&
-    isStrings(v.kindled) &&
-    isStrings(v.cleared) &&
-    v.cleared.every(isNode) &&
-    isStrings(v.shortcuts) &&
-    isStrings(v.bossesSlain) &&
+    isRecord(v.progress) &&
+    Object.entries(v.progress).every(isProgress) &&
+    isRecord(v.met) &&
+    Object.values(v.met).every(isAcquaintance) &&
+    isStrings(v.read) &&
     isRecord(character) &&
     typeof character.origin === 'string' &&
     Object.hasOwn(ORIGINS, character.origin) &&
@@ -152,7 +194,6 @@ function isGameState(v: Raw): v is Raw & GameState {
     isRecord(character.stats) &&
     STATS.every((stat) => isCount((character.stats as Raw)[stat])) &&
     isGear(character) &&
-    isStrings(v.opened) &&
     Array.isArray(v.lockedChests) &&
     v.lockedChests.every((chest) => isRecord(chest) && isIdOf(AREAS)(chest.area) && typeof chest.node === 'string' && isCount(chest.roll)) &&
     isRecord(v.sold) &&

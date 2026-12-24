@@ -4,6 +4,8 @@ import { AREAS } from '../data/areas';
 import { DUPLICATE_SHARDS } from '../data/tuning-gear';
 import type { BattleState, LootRoll } from '../sim/types';
 import { luckOf } from './character';
+import { progressIn } from './progress';
+import { shardsAt } from './scale';
 import type { AreaLoot, AreaNode, Character, Found, GameState, Item, LootEntry } from './types';
 
 export const ownsGear = (character: Character, item: Item): boolean => {
@@ -56,22 +58,24 @@ function tableFor(loot: AreaLoot, { source, enemy }: LootRoll): LootEntry[] {
 /** One roll, as an area's tables have it. The same roll in the same save always comes to the same thing. */
 export function resolve({ character, seed }: Pick<GameState, 'character' | 'seed'>, area: string, loot: LootRoll): { character: Character; found: Found | null } {
   const { source, enemy, roll } = loot;
-  const item = draw(tableFor(AREAS[area].loot, loot), luckOf(character), `${seed}/${area}/${enemy ?? source}/${roll}`);
-  if (!item) return { character, found: null };
+  const drawn = draw(tableFor(AREAS[area].loot, loot), luckOf(character), `${seed}/${area}/${enemy ?? source}/${roll}`);
+  if (!drawn) return { character, found: null };
+  const item: Item = drawn.kind === 'shards' ? { ...drawn, count: drawn.count * shardsAt(AREAS[area]) } : drawn;
   const { character: next, instead } = gain(character, item);
   return { character: next, found: { source, ...(enemy && { enemy }), item, ...(instead && { instead }) } };
 }
 
 /** Everything found in a chamber that was won. A chest and a key relic hang again after a rest, but only ever hold something once a cycle. */
-export function takeLoot(state: GameState, node: AreaNode, battle: BattleState): Pick<GameState, 'character' | 'opened' | 'lockedChests'> & { found: Found[]; locked: boolean } {
+export function takeLoot(state: GameState, node: AreaNode, battle: BattleState): Pick<GameState, 'character' | 'lockedChests'> & { opened: string[]; found: Found[]; locked: boolean } {
   let { character, lockedChests } = state;
-  const opened = new Set(state.opened);
+  const before = progressIn(state).opened;
+  const opened = new Set(before);
   const found: Found[] = [];
   let locked = false;
   for (const loot of battle.loot) {
     if (loot.source !== 'slain') {
-      const once = `${battle.chamber}:${loot.source}`;
-      if (state.opened.includes(once)) continue;
+      const once = `${node.id}:${loot.source}`;
+      if (before.includes(once)) continue;
       opened.add(once);
     }
     if (loot.source === 'chest' && 'locked' in node && node.locked) {

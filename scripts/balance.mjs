@@ -1,11 +1,12 @@
-// Plays the Chapel many times with two bots and prints how it went.
-//   pnpm balance [--games 200] [--node nave,font] [--levels 5] [--cycle 1] [--aim 0.02] [--area chapel] [--build bellfounder]
+// Plays an area many times with two bots and prints how it went.
+//   pnpm balance [--area chapel] [--games 200] [--node nave,font] [--levels 5] [--cycle 1] [--aim 0.02] [--build bellfounder]
 //   pnpm balance --whole [--games 200] [--aim 0.02] [--build bellfounder]
-// By itself it plays every chamber alone, entered at full health. `--whole` plays whole runs, from a new game to the
-// Chandler's death (scripts/balance/whole.mjs).
+// By itself it plays every chamber alone, entered at full health, and says what a pass of the area is worth in levels.
+// `--whole` plays whole runs of the Chapel, from a new game to the Chandler's death (scripts/balance/whole.mjs).
 // `--aim` is the standard deviation of a shot from where it was meant, in radians; 0 never misses.
 // `--build` is one of the presets in ./balance/builds.mjs, to compare origins and gear. Without it, a Lampwright.
-// `--levels` spends that many level-ups on Vigor and Might in turn. The chamber is the one a player meets in that
+// `--levels` spends that many level-ups on Vigor and Might in turn. Without it, as many as the area is made to be entered
+// with (`DEPTHS` in src/data/tuning-world.ts), which is none for the Chapel. The chamber is the one a player meets in that
 // cycle; only the queue and the Gloam's choices differ from game to game.
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +31,7 @@ async function main() {
       whole: { type: 'boolean', default: false },
       games: { type: 'string', default: '200' },
       node: { type: 'string' },
-      levels: { type: 'string', default: '0' },
+      levels: { type: 'string' },
       cycle: { type: 'string', default: '1' },
       aim: { type: 'string', default: '0.02' },
       area: { type: 'string', default: 'chapel' },
@@ -38,9 +39,15 @@ async function main() {
     },
   });
   if (!Object.hasOwn(BUILDS, values.build)) throw new Error(`No build called ${values.build}. There are: ${Object.keys(BUILDS).join(', ')}`);
-  const options = { area: values.area, games: Number(values.games), levels: Number(values.levels), cycle: Number(values.cycle), aim: Number(values.aim), build: values.build };
+  const options = { area: values.area, games: Number(values.games), levels: values.levels === undefined ? await levelsFor(values.area) : Number(values.levels), cycle: Number(values.cycle), aim: Number(values.aim), build: values.build };
   if (values.whole) await wholeRuns(options);
   else await chambers(options, values.node?.split(','));
+}
+
+async function levelsFor(id) {
+  const { AREAS, levelsAt } = await load();
+  if (!Object.hasOwn(AREAS, id)) throw new Error(`No area called ${id}. There are: ${Object.keys(AREAS).join(', ')}`);
+  return levelsAt(AREAS[id]).enter - 1;
 }
 
 async function chambers(options, only) {
@@ -64,6 +71,17 @@ async function chambers(options, only) {
     const left = goal === 'boss' && lost.length ? `, ${median(lost.map((g) => Math.round(100 * g.bossLeft)))}% boss left` : '';
     console.log(`| ${node} | ${goal} | ${bot} | ${share((g) => g.won)} | ${mid('turns')} | ${mid('hurt')} | ${mid('phials')} | ${mid('staggers')} | ${mid('motes')} | ${causes.join(', ') || '-'}${left} |`);
   });
+  if (only) return;
+
+  // Each chamber won once, by whichever bot.
+  const once = nodes.reduce((sum, { id }) => {
+    const won = results.flatMap((games, i) => (jobs[i].node === id ? games.filter((g) => g.won).map((g) => g.motes) : []));
+    if (won.length === 0) console.log(`\nNobody ever won ${id}: what follows leaves it out.`);
+    return sum + (won.length > 0 ? median(won) : 0);
+  }, 0);
+  const area = sim.AREAS[options.area];
+  const { enter, leave } = sim.levelsAt(area);
+  console.log(`\nWon once each, its chambers give ${once} motes. With what is played again on a first pass, that takes level ${enter} to ${sim.levelAfter(enter, once).toFixed(1)}. It should come to about ${leave}.`);
 }
 
 async function wholeRuns(options) {

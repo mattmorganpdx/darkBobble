@@ -1,0 +1,171 @@
+# Making an area
+
+Everything about one area lives in files under its own id, and each registry lists it in one line. Two areas can be built at the same time without touching the same files. The Sunken Chapel (`chapel`) is the worked example of all of it: read it beside this.
+
+The ids are settled, because stories already point at them: `catacombs` (depth 2), `archive` (3), `gardens` (4), `foundry` (5), `throne` (6).
+
+## 1. The files
+
+| File | Holds |
+|---|---|
+| `src/data/areas/<id>/area.ts` | The `AreaDef`: nodes, edges, shortcuts, `depth`, `theme`, `style`. Merchants' stock is named here and written in `gear.ts` |
+| `src/data/areas/<id>/enemies.ts` | Its `EnemyDef`s, in the Chapel's numbers (§3) |
+| `src/data/areas/<id>/gear.ts` | Loot tables and merchants' stock |
+| `src/data/areas/<id>/words.ts` | Node names, keepers' talk, scratched messages, the boss's door, epitaph and descent, the arrival |
+| `src/data/areas/<id>/index.ts` | The four put together as an `AreaPack` |
+| `src/render/areas/<id>/portraits.ts` | One painter for each enemy |
+| `src/render/areas/<id>/backdrop.ts` | `scene`: what is behind the field. `ground`: what is behind the map |
+| `src/render/areas/<id>/figures.ts` | Portraits of the people met there, as SVG |
+| `src/render/areas/<id>/index.ts` | The `AreaTheme`: those three, the accents, and if wanted, map icons and how its traits look |
+| `src/audio/areas/<id>.ts` | The `AreaSound`: its music, its boss's, and any sounds its enemies have of their own |
+| `src/sim/traits/<name>.ts` and `<name>.test.ts` | A rule that belongs to its boss, if there is one (§5) |
+| `src/data/wanderers/<id>.ts` | Someone new, if they are first met here (§7) |
+
+An area that exists before its folder does may have its gear waiting in `src/data/areas/<id>-gear.ts` or `src/data/areas/<id>/gear.ts`. Move it into the folder with `git mv` and use it.
+
+## 2. The registries
+
+Each has a numbered comment for each area. Put your line under your own comment and touch no other, and git merges two areas without a conflict.
+
+| Registry | Line |
+|---|---|
+| `src/data/areas/registry.ts` | `export { catacombs } from './catacombs';` |
+| `src/render/areas/registry.ts` | `export { catacombs } from './catacombs';` |
+| `src/audio/areas/registry.ts` | `export { catacombs } from './catacombs';` |
+| `src/sim/traits/registry.ts` | `export { toll } from './toll';` for each trait |
+| `src/data/wanderers/registry.ts` | `export { someone } from './someone';` for each wanderer |
+
+The name exported from the render and audio folders is the area's `theme`. Until they exist the area looks and sounds like the Chapel, and an enemy without a portrait is soot with too many eyes, so the data can be played first and painted after.
+
+## 3. Numbers
+
+Write every enemy, and every cache of motes, **as if the area were the Chapel**, met by the character who enters it. `src/data/tuning-world.ts` multiplies them by the area's `depth`:
+
+| Depth | Levels | Health | Harm | Guard | Motes | Shards |
+|---:|---|---:|---:|---:|---:|---:|
+| 1 | 1 to 8 | 1 | 1 | 1 | 1 | 1 |
+| 2 | 8 to 15 | 1.5 | 1.25 | 1.2 | 2.4 | 1 |
+| 3 | 15 to 22 | 2.1 | 1.4 | 1.5 | 4.5 | 2 |
+| 4 | 22 to 29 | 2.7 | 1.6 | 1.8 | 7.2 | 2 |
+| 5 | 29 to 36 | 3.2 | 1.7 | 2.1 | 10.5 | 3 |
+| 6 | 36 to 43 | 3.7 | 1.85 | 2.4 | 14.5 | 3 |
+
+- **Health** also multiplies what `mend` gives back and what `explodes` does. **Harm** is strikes. **Guard** is poise and armour. **Motes** are for orbs, the slain and caches. **Shards** multiply each lot found.
+- What is counted in cells, rows or turns is never scaled.
+- Each cycle after the first adds `CYCLE_STEP` to all of them.
+- An area whose chambers give about what the Chapel's do, 4500 motes in its own numbers when each is won once, is worth seven levels. `pnpm balance --area <id>` ends by saying what yours is worth.
+
+Aim for the Chapel's win rates: the first chamber gentle, ordinary ones 75 to 90% for the greedy bot, an elite 50 to 65%, the boss 20 to 35% at the level of entry and 60 to 75% five levels on.
+
+The health and harm factors are first guesses at what a character will have grown to. No area has been played at depth 2 or below. If a whole area is off by the same amount, say so rather than bend every enemy.
+
+## 4. What an enemy can be
+
+Patterns of actions and phases as in GDD §4. Besides those, each of these is one field of `EnemyDef`, and an enemy may have several:
+
+| Field | Does |
+|---|---|
+| `armour: 8` | Comes off the harm of all orbs freed beside it in one turn, down to 1. Orbs of its weakness, strikes, flasks, bolts and the drop ignore it |
+| `shield: 'moss'` | Nothing but the drop harms it until a Moss orb is freed beside it. That turn only breaks the shield |
+| `hides: 1` | Cannot be harmed while its countdown is above this, but for the drop |
+| `moves: 2` | Every second turn, changes places with an orb it touches. One cell, not rooted |
+| `explodes: 30` | Slain where it hangs, frees every orb touching it and does this much to other Gloam there. Not when dropped |
+| `aura: { reach: 2.5, harm: 1.5, armour: 6 }` | Every other Gloam within reach strikes harder, or is armoured |
+
+An area's chambers may use enemies from any other area by id. The scale is that of where they are met.
+
+Give a new enemy one idea. Say in a comment above it what the player is to learn from it.
+
+## 5. Traits
+
+A rule only one boss has goes in `src/sim/traits/<name>.ts`, and its name in `EnemyDef.traits`. `shed` is the Chandler's. A `Trait` may have any of these:
+
+| Hook | When |
+|---|---|
+| `stagger(turn, enemy)` | It has been parried. It has already chosen what it does next |
+| `phase(turn, enemy)` | It has just entered `enemy.phase` |
+| `act(turn, enemy, action)` | It has just acted. For an action all its own, give the pattern one with an `amount` of 0, and do the rest here |
+| `hurt(turn, enemy, hits)` | It is about to be hurt. Return the hits that count, `[]` for none. A parry is judged on what is returned. The drop does not ask |
+| `turnStart(turn, enemy)` | The Gloam have acted and the Press has moved: the player is about to aim. Not before the first turn |
+| `popped(turn, enemy, freed)` | These went free beside it, and any harm they did is done |
+
+Rules for writing one:
+
+1. **Tell the screen.** The renderer sees only events. `work(turn, enemy, id, cells)` in `traits/kit.ts` changes cells and says so. `free`, `harm`, `wound`, `pressDown`, `addCurse` and `raiseShield` send their own. Never write to `state.rows` directly.
+2. **Leave enemies' cells alone** in `work`. What it leaves hanging from nothing falls by itself before the next shot.
+3. **Remember in `enemy.memory`**, through `recall` and `remember`: numbers only, so that a battle can be saved.
+4. **Take chance from `rngOf(state)`**, so that a battle can be played again.
+5. **Test it** in `<name>.test.ts` beside it, with `begin`, `foe` and `shoot` from `src/sim/test-kit.ts`: what it does, and that it does not when it should not. `shed.test.ts` is a short example, and `traits.test.ts` uses every hook.
+
+It is shown as a violet light to each cell it changes. For something of its own, give the theme `traits: { <id>: (event, stage) => seconds }`, in the manner of `src/render/acts.ts`.
+
+Several bosses in one chamber are allowed: all must die. The wide bar is for the first that lives.
+
+## 6. Chambers
+
+`AreaDef.style` is what the area's chambers look like, and each may say otherwise in its `ChamberParams`.
+
+| `outline` | Rows | Hangs as |
+|---|---|---|
+| `masses` | 10 to 40 | One mass of the `shapes` below another, from narrow necks. The Chapel's |
+| `islands` | 10 to 40 | Small masses, down the middle and in pairs by turns, hung by single orbs |
+| `pillar` | 10 to 40 | A column down the middle, with ledges |
+| `lowCeiling` | 6 to 12 | The whole width, thick at the walls |
+| `shaft` | 20 to 40 | Narrow and long, with a waist every few rows |
+
+| `features`, each with a `share` of the clot, 0 to 0.5 | |
+|---|---|
+| `veins` | Slanting lines of stone |
+| `chains` | Whole rows of chained orbs |
+| `fog` | Banks of fogged orbs, two or three rows deep |
+| `curse` | Pockets of cursed orbs |
+| `embers` | Slanting lines of ember orbs |
+
+`stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
+
+## 7. People and messages
+
+**Keepers** (merchants and smiths) stay where they are: `words.ts` has them by name.
+
+**Wanderers** are met again further down. A `WandererDef` is a list of stages, each at a node of kind `wanderer`, with what is said there, what is given, asked for or sold, and what must be so before they go on. They never go while the player is standing there. A stage in an area that does not exist is passed over, and told once it does.
+
+These places are waiting. The area must have a node of kind `wanderer` with this id and `who`, or `src/world/areas.test.ts` fails:
+
+| Area | Node id | `who` |
+|---|---|---|
+| `catacombs` | `ibbot` | `ibbot` |
+| `archive` | `ibbot` | `ibbot` |
+
+Ibbot's words are written. The node's name and its place on the map are yours. If you add a wanderer, add their later places to this table.
+
+**Scratched messages** are the area's `messages`: none, one or two to a chamber, on the walls beside the field. About one in three should be a `lie`. Keep them under 60 characters. Ids are kept in the save, so do not change one that has shipped.
+
+## 8. How it looks and sounds
+
+- `portraits`: units are orb diameters, the origin is the middle of its cells, `reach` is half its width and height. The kit is `src/render/portrait-kit.ts`. Dark body on `body`, what glows on `lit`. Told apart by outline at 40 pixels, before colour.
+- `scene` and `ground`: the kit is `src/render/backdrop-kit.ts`. Keep the middle of the wall dark and quiet, since the glass hangs in front of it. Ids inside `ground` must begin with the area's id.
+- `accents`: the vigil line, the map's paths and places, the boss's door. Leave text and buttons as they are.
+- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). Change the tempo, the voices, the chords and the noises, not only the notes.
+
+## 9. Tone
+
+Quiet, mournful, dry. GDD §2 has the vocabulary.
+
+- **Places** are named for what they were, then for what is wrong with them: the Font Without a Floor, the Listing Nave. Never an adjective for how frightening it is.
+- **Enemies** are a trade, a habit or a thing: the Sexton, Pew Mourner, Guttering. No proper names, no "dark", "blood", "doom".
+- **People** speak plainly, about small things, and past the point. They never explain the world. Two short lines, then stop. A joke may be there, but nobody is telling it.
+- **The epitaph** says what is left, not what was won.
+- **Messages** are what someone would have had time to scratch: `The neck first. Then stand back.` A lie should be one that a tired person could believe.
+- Everything is original. If a name or a line reminds you of a game, change it.
+
+## 10. Before a PR
+
+| Run | It checks, for every registered area by itself |
+|---|---|
+| `pnpm check` | Types and the build. `src/world/areas.test.ts`: the map, the words, the loot, the wanderers' places, and 250 clots of every chamber. `src/sim/gloam.test.ts`: random battles leave the board whole. `src/render/renderer.test.ts` and `foes.test.ts`: the screen keeps up with the sim from its events. `src/render/areas/areas.test.ts`: a portrait for every enemy in every phase, the walls and the map at three sizes. `src/audio/score.test.ts`: the music |
+| `pnpm balance --area <id>` | Win rates at the level it is made for, and what a pass is worth |
+| `pnpm audio-check` | Every track, and every sound of an enemy's own, for loudness |
+| `pnpm shot --area <id> --all` | A picture of the map, every chamber, every person and the ending, in `shots/<id>`. Look at them |
+| `pnpm e2e` and `pnpm check:offline` | That the game still plays |
+
+`src/testing/proving.ts` is an area in no registry, with one of everything. `VITE_PROVING=1 pnpm dev` puts it under the Chapel, and `pnpm shot --proving --area proving --all` takes its picture.

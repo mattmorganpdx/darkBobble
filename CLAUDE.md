@@ -1,14 +1,14 @@
 # Ashen Vigil
 
-Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `docs/ROADMAP.md` (milestones) before changing anything.
+Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `docs/ROADMAP.md` (milestones) before changing anything, and `docs/AREAS.md` before making or changing an area.
 
 ## Commands
 
 - `pnpm dev` — dev server
 - `pnpm check` — typecheck + tests + build. Must pass before a PR.
 - `pnpm test` — vitest only
-- `pnpm shot [out.png] --screen NAME` — headless phone-sized screenshot of the built game; `--all DIR` takes every screen
-- `pnpm balance` — bots play every chamber (`--whole` for whole runs, `--build NAME` for other origins)
+- `pnpm shot [out.png] --screen NAME` — headless phone-sized screenshot of the built game; `--all DIR` takes every screen, `--area ID --all` every place in one area
+- `pnpm balance` — bots play every chamber of the Chapel, or of `--area ID` (`--whole` for whole runs, `--build NAME` for other origins)
 - `pnpm e2e` — plays the built game by touch in headless Chrome, from a new game through death and back
 
 ## Rules
@@ -21,6 +21,7 @@ Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `doc
 - Sim units: one orb diameter = 1, x right, y down, row 0 is the ceiling. Angles are radians from straight up, positive to the right.
 - Portrait phone is the target: 390×844 CSS px is the reference screen. Touch targets at least 44 px.
 - No runtime dependencies. No asset downloads: art is drawn on canvas, audio is synthesized.
+- Everything about one area is in folders under its id, and each registry (`registry.ts` in `src/data/areas`, `src/render/areas`, `src/audio/areas`, `src/sim/traits`, `src/data/wanderers`) lists it in one line under its own numbered comment. Do not name an area anywhere else.
 - Tunable numbers live in data tables (`src/sim/tuning.ts`, `src/data/*`), not scattered through logic.
 
 ## Workflow
