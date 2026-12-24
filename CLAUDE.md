@@ -7,7 +7,8 @@ Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `doc
 - `pnpm dev` — dev server
 - `pnpm check` — typecheck + tests + build. Must pass before a PR.
 - `pnpm test` — vitest only
-- `pnpm shot [out.png]` — headless phone-sized screenshot of the built game
+- `pnpm shot [out.png] --screen NAME` — headless phone-sized screenshot of the built game; `--all DIR` takes every screen
+- `pnpm e2e` — plays the built game by touch in headless Chrome, from a new game through death and back
 
 ## Rules
 
