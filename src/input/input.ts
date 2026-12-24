@@ -1,0 +1,122 @@
+// Touch, mouse and keyboard, turned into aims and commands. It knows the layout but nothing about the battle.
+import type { Layout, Rect } from '../render/layout';
+import { MAX_ANGLE, type Point } from '../sim/types';
+import { aimAt, SLING_REACH } from './aim';
+
+export interface InputTarget {
+  layout: Layout;
+  toField(x: number, y: number): Point;
+}
+
+export interface InputHandlers {
+  /** The aim moved. `null` when a drag is cancelled or lifted. */
+  aim(angle: number | null): void;
+  fire(angle: number): void;
+  swap(): void;
+  phial(): void;
+  /** Any press, before anything else is made of it. Return true to swallow it (an end banner being dismissed). */
+  press(): boolean;
+}
+
+/** Radians per second with an arrow key held, and with shift. */
+const TURN = 1.5;
+const TURN_FINE = 0.3;
+/** Smallest touch target radius, in CSS pixels. */
+const TOUCH = 26;
+
+const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+const near = (p: Point, x: number, y: number, radius: number): boolean => Math.hypot(p.x - x, p.y - y) <= Math.max(TOUCH, radius);
+
+export interface Input {
+  /** Call every frame so held arrow keys turn the sling. */
+  update(dt: number): void;
+}
+
+export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: InputHandlers): Input {
+  /** The pointer in use. Others are ignored, so a resting palm does not steal the aim. */
+  let pointer: number | null = null;
+  let gesture: 'aim' | 'swap' | 'phial' | 'none' = 'none';
+  let angle = 0;
+  const held = new Set<string>();
+  let fine = false;
+
+  const spotAt = (x: number, y: number): typeof gesture => {
+    const l = target.layout;
+    if (inside(l.phials, x, y)) return 'phial';
+    if (near(l.sling, x, y, l.unit * SLING_REACH) || near(l.next[0], x, y, (l.unit * l.next[0].scale) / 2 + 8)) return 'swap';
+    return y > l.hud.y + l.hud.h ? 'aim' : 'none';
+  };
+  const aimTo = (x: number, y: number): number | null => {
+    const next = aimAt(target.toField(x, y));
+    if (next !== null) angle = next;
+    on.aim(next);
+    return next;
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (pointer !== null || e.button !== 0) return;
+    e.preventDefault();
+    if (on.press()) return;
+    pointer = e.pointerId;
+    canvas.setPointerCapture(e.pointerId);
+    gesture = spotAt(e.clientX, e.clientY);
+    if (gesture === 'aim') aimTo(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const hovering = pointer === null && e.pointerType === 'mouse';
+    if (!hovering && e.pointerId !== pointer) return;
+    // A press on the sling that drags off it becomes an aim.
+    if (gesture === 'swap' && !hovering && spotAt(e.clientX, e.clientY) !== 'swap') gesture = 'aim';
+    if (hovering || gesture === 'aim') aimTo(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    const spot = spotAt(e.clientX, e.clientY);
+    if (gesture === 'swap') on.swap();
+    else if (gesture === 'phial' && spot === 'phial') on.phial();
+    else if (gesture === 'aim') {
+      const final = aimTo(e.clientX, e.clientY);
+      if (e.pointerType !== 'mouse') on.aim(null);
+      if (final !== null) on.fire(final);
+    }
+    gesture = 'none';
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    gesture = 'none';
+    on.aim(null);
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  addEventListener('keydown', (e) => {
+    fine = e.shiftKey;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const key = e.key.toLowerCase();
+    if (!['arrowleft', 'arrowright', ' ', 'enter', 's', 'p'].includes(key)) return;
+    e.preventDefault();
+    if (key.startsWith('arrow')) {
+      held.add(e.key);
+      return;
+    }
+    if (e.repeat || on.press()) return;
+    if (key === ' ') on.fire(angle);
+    else if (key === 's') on.swap();
+    else if (key === 'p') on.phial();
+  });
+  addEventListener('keyup', (e) => {
+    held.delete(e.key);
+    fine = e.shiftKey;
+  });
+  addEventListener('blur', () => held.clear());
+
+  return {
+    update(dt) {
+      const turn = Number(held.has('ArrowRight')) - Number(held.has('ArrowLeft'));
+      if (turn === 0) return;
+      angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle + turn * (fine ? TURN_FINE : TURN) * dt));
+      on.aim(angle);
+    },
+  };
+}
