@@ -7,18 +7,24 @@ import { battle } from './sim/battle';
 import type { BattleState } from './sim/types';
 import { Chamber } from './ui/chamber';
 import { button, el, wait } from './ui/dom';
+import { equipmentScreen, packList, pickScreen, type Slot } from './ui/equipment';
+import { beyond, isGoods, nameOf, ownName, slingName } from './ui/gear-words';
 import { lanternScreen, levelScreen } from './ui/lantern';
 import { MapScreen } from './ui/map';
-import { deathScreen, TOLD_AFTER, victoryScreen } from './ui/outcome';
+import { OriginScreen } from './ui/origins';
+import { deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
 import { Shell, type Screen } from './ui/shell';
 import { soundSliders } from './ui/sound';
-import { loadOptions, openStorage, saveOptions } from './ui/storage';
+import { forgetVisits, loadOptions, openStorage, saveOptions, visit } from './ui/storage';
 import { titleScreen } from './ui/title';
-import { goalOf, plural, relicsTaken } from './ui/words';
+import { merchantScreen, smithScreen, talkOf, wandererHere, type Dealing } from './ui/trade';
+import { count, goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, nodeOf } from './world/area';
+import { loadoutOf } from './world/character';
+import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
 import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from './world/run';
 import { load, save } from './world/save';
-import type { AreaNode, GameState, Stat, Travelled } from './world/types';
+import type { AreaNode, Character, GameState, Item, OriginId, Stat, Travelled } from './world/types';
 import './ui/ui.css';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -61,8 +67,14 @@ async function begin(): Promise<void> {
     });
     if (!sure) return;
   }
+  void shell.fadeTo(() => new OriginScreen({ begin: beginAs, back: toTitle }));
+}
+
+function beginAs(origin: OriginId): void {
+  audio.ui('origin');
   const asked = Number(new URLSearchParams(location.search).get('seed') ?? NaN);
-  commit(newGame('lampwright', Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31)));
+  forgetVisits(storage);
+  commit(newGame(origin, Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31)));
   toMap();
 }
 
@@ -110,7 +122,7 @@ let map: MapScreen | null = null;
 
 function mapOf(state: GameState): Screen {
   map?.dispose();
-  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), menu });
+  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
   return map;
 }
 
@@ -148,6 +160,50 @@ async function enter(steps: Travelled[]): Promise<void> {
   await map!.walk(steps);
   toChamber(next, next.battle!);
 }
+
+async function speak(steps: Travelled[]): Promise<void> {
+  if (steps.length > 0) {
+    audio.ui('travel');
+    commit(steps[steps.length - 1].state);
+    await map!.walk(steps);
+  }
+  toWanderer();
+}
+
+async function openChest(steps: Travelled[]): Promise<void> {
+  const opened = unlock(steps.length > 0 ? steps[steps.length - 1].state : game!);
+  if (!opened) return;
+  if (steps.length > 0) audio.ui('travel');
+  commit(opened.state);
+  await map!.walk(steps);
+  shell.put(mapOf(opened.state));
+  audio.ui('unlock');
+  const close = shell.sheet('The chest', [
+    el('p', { class: 'kind' }, 'The key turns, and stays'),
+    el('h2', {}, 'The chest is open'),
+    foundList(opened.found),
+    el('div', { class: 'buttons' }, button('Take it', () => close(), { look: 'main', cue: 'confirm', id: 'close' })),
+  ]);
+}
+
+/** What is carried, to read. It can only be changed at a lit Lantern, and says so elsewhere. */
+function pack(): void {
+  const state = game!;
+  const node = here(state);
+  const atLight = node.kind === 'lantern' && state.kindled.includes(node.id);
+  const why = atLight ? 'There is light enough here to change it.' : node.kind === 'lantern' ? 'Kindle the Lantern to change any of it.' : 'To change any of it, sit at a Lantern.';
+  const close = shell.sheet('What you carry', [
+    ...packed(state.character, why),
+    el(
+      'div',
+      { class: atLight ? 'buttons pair' : 'buttons' },
+      button('Close', () => close(), { cue: 'back', look: atLight ? 'plain' : 'main', id: 'close' }),
+      atLight && button('Change', () => (close(), toEquipment()), { look: 'main', id: 'change' }),
+    ),
+  ]);
+}
+
+const packed = (character: Character, why: string): Node[] => [el('h2', {}, 'What you carry'), el('p', { class: 'why' }, why), packList(character)];
 
 // Chamber.
 
@@ -231,6 +287,10 @@ function pause(): void {
         'div',
         { class: 'buttons' },
         button('Resume', () => close(), { look: 'main', id: 'resume' }),
+        button('What you carry', () => {
+          then = () => {};
+          packInChamber(state, fight);
+        }, { id: 'pack' }),
         button('Abandon the chamber', () => {
           then = () => {};
           void abandon(state, fight);
@@ -238,6 +298,16 @@ function pause(): void {
       ),
     ],
     () => then(),
+  );
+}
+
+/** As `pack`, with what is left of what was brought in. Closing it goes back to the pause panel. */
+function packInChamber({ character }: GameState, fight: BattleState): void {
+  const left = { ...character, inventory: { ...character.inventory, ...fight.items } };
+  const close = shell.sheet(
+    'What you carry',
+    [...packed(left, 'Nothing can be changed in a chamber.'), el('div', { class: 'buttons' }, button('Back', () => close(), { cue: 'back', look: 'main', id: 'close' }))],
+    pause,
   );
 }
 
@@ -264,7 +334,7 @@ function toLantern(news: string[] = []): void {
 }
 
 const lanternOf = (news: string[], kindling = false): Screen =>
-  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), leave: toMap });
+  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, leave: toMap });
 
 function takeRest(): void {
   const rested = rest(game!);
@@ -293,6 +363,95 @@ function levelOf(chosen: Stat, raised: Stat | null = null): Screen {
     },
     back: () => void shell.fadeTo(() => lanternOf([])),
   });
+}
+
+// Equipment, at a Lantern.
+
+const toEquipment = (): void => void shell.fadeTo(() => equipmentOf());
+
+const equipmentOf = (fresh: Slot | null = null): Screen =>
+  equipmentScreen(game!, fresh, { open: (slot) => shell.put(pickOf(slot, null)), back: () => void shell.fadeTo(() => lanternOf([])) });
+
+const pickOf = (slot: Slot, chosen: string | null): Screen =>
+  pickScreen(game!, slot, chosen, {
+    choose: (id) => shell.put(pickOf(slot, id)),
+    confirm(next, off) {
+      const { maxHealth } = loadoutOf(commit(next.state).character);
+      audio.ui(off ? 'unequip' : 'equip');
+      shell.say(`Done. ${maxHealth} health.`);
+      shell.put(equipmentOf(slot));
+    },
+    back: () => shell.put(equipmentOf()),
+  });
+
+// The merchant and the smith.
+
+let dealing: Dealing = { talk: [], side: 'buy', chosen: null, fresh: null };
+
+function toWanderer(): void {
+  const { words, who } = wandererHere(game!)!;
+  const boss = AREAS[game!.area].nodes.find((n) => n.kind === 'boss');
+  const talk = talkOf(words, visit(who, game!.seed, storage), !!boss && game!.bossesSlain.includes(boss.boss));
+  dealing = { talk, side: 'buy', chosen: null, fresh: null };
+  audio.music(here(game!).kind === 'smith' ? 'smith' : 'merchant');
+  void shell.fadeTo(wandererOf);
+}
+
+const wandererOf = (): Screen =>
+  here(game!).kind === 'smith'
+    ? smithScreen(game!, dealing, { choose: (chosen) => deal({ chosen }), reinforce: mend, leave: toMap })
+    : merchantScreen(game!, dealing, { turn: (side) => deal({ side, chosen: null }), choose: (chosen) => deal({ chosen }), buy: (ware) => void buyWare(ware), sell: (item) => void sellItem(item), leave: toMap });
+
+function deal(change: Partial<Dealing>): void {
+  dealing = { ...dealing, fresh: null, ...change };
+  shell.put(wandererOf());
+}
+
+async function buyWare(id: string): Promise<void> {
+  const offer = offers(game!).find((o) => o.ware.id === id);
+  if (!offer?.buyable) return;
+  const { price, ware } = offer;
+  const { motes } = game!.character;
+  const name = nameOf(ware.item);
+  if (price * 2 > motes) {
+    const sure = await shell.ask({ title: `Buy the ${name}?`, body: [`It costs ${count(price)} of your ${plural(motes, 'mote')}. That leaves ${count(motes - price)}.`], yes: 'Buy it', no: 'Keep them', mild: true });
+    if (!sure) return;
+  }
+  const bought = buy(game!, id);
+  if (!bought) return;
+  const { character } = commit(bought.state);
+  audio.ui('buy');
+  const { item } = bought;
+  const next = isGoods(item) ? `You have ${count(character.inventory[item.kind])} now.` : (beyond(character, item) ?? 'At a Lantern, you can make it ready.');
+  tell(wandererHere(game!)!.words.served, `${name}. ${next}`, { chosen: id, fresh: id });
+}
+
+async function sellItem(item: Item): Promise<void> {
+  const name = ownName(game!.character, item);
+  if (!isGoods(item)) {
+    const sure = await shell.ask({ title: `Sell the ${name}?`, body: [`${count(sellPrice(item))} motes, and it is gone. It may not be for sale again.`], yes: 'Sell it', no: 'Keep it', mild: true });
+    if (!sure) return;
+  }
+  const sold = sell(game!, item);
+  if (!sold) return;
+  commit(sold.state);
+  audio.ui('sell');
+  const { words } = wandererHere(game!)!;
+  tell(words.paid ?? words.served, `${name}, for ${plural(sold.gained, 'mote')}.`, {});
+}
+
+function mend(id: string): void {
+  const done = reinforce(game!, id);
+  if (!done) return;
+  commit(done.state);
+  audio.ui('reinforce', done.sling.plus);
+  tell(wandererHere(game!)!.words.served, `${slingName(done.sling)}.`, { chosen: id, fresh: id });
+}
+
+/** Redraws after a deal is done, with what was said and what changed hands. */
+function tell(said: string, what: string, change: Partial<Dealing>): void {
+  shell.say(what);
+  deal({ ...change, talk: [said, what] });
 }
 
 // What belongs to no one screen.

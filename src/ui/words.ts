@@ -1,7 +1,8 @@
 // What the screens say, worked out from the state. No DOM, so it can be tested in Node.
 import { ENEMIES } from '../data/enemies';
-import type { BattleState, ChamberDef, Goal, RelicKind } from '../sim/types';
-import { levelUp, loadoutOf } from '../world/character';
+import { RITE_SLOTS_AT } from '../data/tuning-gear';
+import type { BattleState, ChamberDef, Goal, Loadout, RelicKind } from '../sim/types';
+import { levelUp, loadoutOf, riteSlots } from '../world/character';
 import type { AreaNode, Character, LoadoutStat, Stat } from '../world/types';
 
 export const count = (n: number): string => Math.round(n).toLocaleString('en-US');
@@ -54,31 +55,44 @@ export const STAT_WORDS: Record<Stat, { name: string; does: string }> = {
   might: { name: 'Might', does: 'Harm done by orbs you free' },
   finesse: { name: 'Finesse', does: 'Harm done by a direct hit' },
   insight: { name: 'Insight', does: 'How far ahead you see' },
-  attunement: { name: 'Attunement', does: 'Rites. None are known yet' },
+  attunement: { name: 'Attunement', does: 'Rites, and how fast they fill' },
   fortune: { name: 'Fortune', does: 'What the dead leave you' },
 };
 
-/** Stats nothing reads yet. */
-export const ASLEEP: readonly Stat[] = ['attunement'];
-
 const percent = (n: number): string => `${Number((n * 100).toFixed(1))}%`;
+const upTo = (places: number) => (n: number): string => String(Number(n.toFixed(places)));
+/** More is better in every one of these. */
 const FIELDS: Array<[LoadoutStat, string, (n: number) => string]> = [
   ['maxHealth', 'Health', String],
   ['phialHeal', 'Phial', String],
   ['power', 'Freeing harm', String],
   ['strike', 'Strike harm', String],
   ['critChance', 'Crit', percent],
-  ['guideLength', 'Guide', (n) => String(Number(n.toFixed(1)))],
+  ['guideLength', 'Guide', upTo(1)],
   ['guideBounces', 'Bounces shown', String],
   ['queueDepth', 'Orbs foreseen', String],
+  ['chargeRate', 'Charge per orb', upTo(2)],
   ['moteGain', 'Motes', percent],
   ['wildChance', 'Wild orbs', percent],
 ];
+
+/** Every number of a loadout, for reading. */
+export const figuresOf = (loadout: Loadout): Array<{ label: string; value: string }> => FIELDS.map(([field, label, show]) => ({ label, value: show(loadout[field]) }));
 
 export interface Change {
   label: string;
   from: string;
   to: string;
+  /** Set when the change is for the worse. */
+  worse?: true;
+}
+
+/** The numbers that differ between two loadouts, as they are shown: one that rounds to the same is left out. */
+export function compare(before: Loadout, after: Loadout): Change[] {
+  const changes = FIELDS.map(([field, label, show]): Change => ({ label, from: show(before[field]), to: show(after[field]), ...(after[field] < before[field] && { worse: true as const }) }));
+  const [was, is] = [before.sling.pressWeight, after.sling.pressWeight];
+  changes.push({ label: 'A miss counts', from: String(was), to: String(is), ...(is > was && { worse: true as const }) });
+  return changes.filter((c) => c.from !== c.to);
 }
 
 /** What one more point in a stat does, in the numbers a battle uses. Empty when rounding hides it. */
@@ -86,7 +100,9 @@ export function nextPoint(character: Character, stat: Stat): Change[] {
   // Asked as if the motes were there, so the screen can show what is being saved for.
   const raised = levelUp({ ...character, motes: Number.MAX_SAFE_INTEGER }, stat);
   if (!raised) return [];
-  const before = loadoutOf(character);
-  const after = loadoutOf(raised);
-  return FIELDS.map(([field, label, show]) => ({ label, from: show(before[field]), to: show(after[field]) })).filter((c) => c.from !== c.to);
+  const [slots, more] = [riteSlots(character), riteSlots(raised)];
+  return [...(more > slots ? [{ label: 'Rite slots', from: String(slots), to: String(more) }] : []), ...compare(loadoutOf(character), loadoutOf(raised))];
 }
+
+/** Attunement needed for the next rite slot, or `null` if there are no more. */
+export const nextRiteSlot = (character: Character): number | null => RITE_SLOTS_AT[riteSlots(character)] ?? null;

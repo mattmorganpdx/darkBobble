@@ -1,6 +1,6 @@
 // Pictures of the built game at phone size. Run `vite build` first (`pnpm shot` does). Software rendering only.
 //   node scripts/shot.mjs [out.png|out.jpg] [--screen NAME] [--size 390x844] [--shots N] [--seed N] [--notch] [--update]
-//   node scripts/shot.mjs --all DIR    every screen as a JPEG, into a folder
+//   node scripts/shot.mjs --all DIR [--only a,b]    every screen, or some, as JPEGs into a folder
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -18,26 +18,67 @@ const { values, positionals } = parseArgs({
     notch: { type: 'boolean', default: false },
     update: { type: 'boolean', default: false },
     all: { type: 'string' },
+    only: { type: 'string' },
   },
 });
 const [width, height] = values.size.split('x').map(Number);
 
 /** For each screen: the save to start from, and how to get there from the title. */
 function screens(game) {
-  const { at, withMotes, begin, nearlyWon, nearlyLost } = makeSaves(game);
+  const { at, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = makeSaves(game);
   const midway = withMotes(at('nave', 'narthex', { cleared: ['narthex', 'nave'], remnant: { area: 'chapel', node: 'choir-stair', motes: 412 }, carried: { health: 64, phials: 2, curse: 0 } }), 286, 12_480);
   const lit = withMotes(at('door-lantern', null, { cleared: ['narthex', 'nave'] }), 1250, 12_480);
+  /** Some of everything, at the second Lantern. */
+  const laden = {
+    stats: { vigor: 14, might: 12, finesse: 13, insight: 11, attunement: 17, fortune: 12 },
+    level: 20,
+    sling: { id: 'censer-sling', plus: 2 },
+    slings: [{ id: 'bell-hammer', plus: 0 }, { id: 'shroud-needle', plus: 1 }],
+    charms: ['oil-soaked-rag', 'mourners-hood', 'tithe-bell'],
+    equippedCharms: ['oil-soaked-rag'],
+    rites: ['kindle', 'stillness'],
+    equippedRites: ['kindle'],
+    inventory: { shards: 4, keys: 1, pitch: 2, cure: 1, wick: 0 },
+  };
+  const deep = { cleared: ['narthex', 'nave', 'almonry', 'choir-stair'], kindled: ['door-lantern', 'choir-lantern'] };
+  const choir = kitted(withMotes(at('choir-lantern', 'choir-stair', deep), 1240, 18_020), laden);
   const own = (node, motes) => ({ remnant: { area: 'chapel', node, motes } });
   const resume = (then) => async (p) => {
     await p.tap('continue');
     await then?.(p);
   };
-  const sit = resume(async (p) => {
+  const sitAt = (node) =>
+    resume(async (p) => {
+      await p.on('map');
+      await p.tap(node);
+      await p.tap('go');
+      await p.on('lantern');
+    });
+  const sit = sitAt('door-lantern');
+  const toGear = (then) => async (p) => {
+    await sitAt('choir-lantern')(p);
+    await p.tap('equipment');
+    await p.on('equipment');
+    await then?.(p);
+  };
+  const speak = (node, then) =>
+    resume(async (p) => {
+      await p.on('map');
+      await p.tap(node);
+      await p.tap('go');
+      await p.on(node === 'poor-box' ? 'merchant' : 'smith');
+      await then?.(p);
+    });
+  const origin = (id) => async (p) => {
+    await p.tap('new');
+    await p.on('origins');
+    if (id) await p.tap(id);
+  };
+  const first = async (p) => {
+    await origin()(p);
+    await p.tap('begin');
     await p.on('map');
-    await p.tap('door-lantern');
-    await p.tap('go');
-    await p.on('lantern');
-  });
+  };
   /** One shot, then the ending in full. */
   const finish = (worth) => async (p) => {
     await p.on('chamber');
@@ -52,11 +93,30 @@ function screens(game) {
     title: [midway, async () => {}],
     'title-first': [null, async () => {}],
     map: [midway, resume((p) => p.on('map'))],
-    'map-first': [null, async (p) => (await p.tap('new'), await p.on('map'))],
+    'map-first': [null, first],
     'map-late': [withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'], shortcuts: ['chapel-lift'], kindled: ['door-lantern', 'choir-lantern'], at: 'bell-rope', from: 'sextons-walk' }), 2210, 30_112), resume((p) => p.on('map'))],
+    'map-merchant': [choir, resume(async (p) => (await p.on('map'), await p.tap('poor-box')))],
+    'map-chest': [{ ...choir, at: 'almonry', from: 'nave', lockedChests: [{ area: 'chapel', node: 'almonry', roll: 3 }] }, resume(async (p) => (await p.on('map'), await p.tap('almonry')))],
+    chest: [{ ...choir, at: 'almonry', from: 'nave', lockedChests: [{ area: 'chapel', node: 'almonry', roll: 3 }] }, resume(async (p) => (await p.on('map'), await p.tap('almonry'), await p.tap('unlock')))],
+    'origin-lampwright': [null, origin()],
+    'origin-votary': [null, origin('votary')],
+    'origin-wretch': [null, origin('wretch')],
+    equipment: [choir, toGear()],
+    slings: [choir, toGear(async (p) => (await p.tap('sling'), await p.tap('bell-hammer')))],
+    charms: [choir, toGear(async (p) => (await p.tap('charm-0'), await p.tap('mourners-hood')))],
+    rites: [choir, toGear(async (p) => (await p.tap('rite-1'), await p.tap('stillness')))],
+    'rites-none': [withMotes(at('choir-lantern', 'choir-stair', deep), 90), toGear((p) => p.tap('rite-0'))],
+    merchant: [choir, speak('poor-box')],
+    'merchant-rites': [kitted(choir, { stats: { ...laden.stats, attunement: 10 }, rites: [] }), speak('poor-box', async (p) => (await p.tap('ware-unbind'), await p.page.locator('[data-id=ware-unbind]').scrollIntoViewIfNeeded()))],
+    'merchant-confirm': [choir, speak('poor-box', async (p) => (await p.tap('ware-drowned-bead'), await p.tap('confirm')))],
+    'merchant-sell': [choir, speak('poor-box', (p) => p.tap('tab-sell'))],
+    smith: [choir, speak('cold-forge')],
+    'smith-mended': [choir, speak('cold-forge', (p) => p.tap('confirm'))],
+    pack: [choir, resume(async (p) => (await p.on('map'), await p.tap('pack')))],
+    'pack-chamber': [begin(kitted(at('narthex', 'door-lantern'), laden)), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause'), await p.tap('pack')))],
     menu: [midway, resume(async (p) => (await p.on('map'), await p.tap('menu')))],
-    'lantern-cold': [null, async (p) => (await p.tap('new'), await p.on('map'), await p.tap('go'), await p.on('lantern'))],
-    kindled: [null, async (p) => (await p.tap('new'), await p.on('map'), await p.tap('go'), await p.on('lantern'), await p.tap('rest'), await p.page.waitForTimeout(1200))],
+    'lantern-cold': [null, async (p) => (await first(p), await p.tap('go'), await p.on('lantern'))],
+    kindled: [null, async (p) => (await first(p), await p.tap('go'), await p.on('lantern'), await p.tap('rest'), await p.page.waitForTimeout(1200))],
     lantern: [lit, async (p) => (await sit(p), await p.tap('rest'))],
     levelup: [lit, async (p) => (await sit(p), await p.tap('levelup'), await p.on('levelup'))],
     chamber: [
@@ -73,6 +133,14 @@ function screens(game) {
     pause: [begin(at('narthex', 'door-lantern')), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause')))],
     abandon: [begin(withMotes(at('narthex', 'door-lantern', own('nave', 90)), 320)), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause'), await p.tap('abandon')))],
     victory: [nearlyWon(withMotes(at('narthex', 'door-lantern', own('narthex', 412)), 55)), win],
+    'victory-chest': [chestLoose(withMotes(at('almonry', 'nave', { cleared: ['narthex', 'nave'] }), 240)), win],
+    'victory-loot': [
+      ((state) => {
+        state.battle.loot = [{ source: 'slain', enemy: 'sexton', roll: 5 }, { source: 'slain', enemy: 'guttering', roll: 86 }, { source: 'slain', enemy: 'guttering', roll: 11 }, { source: 'chest', roll: 1 }];
+        return state;
+      })(nearlyWon(kitted(withMotes(at('sextons-walk', 'font', { cleared: all.slice(0, -1), ...own('sextons-walk', 412) }), 900), { slings: [{ id: 'bell-hammer', plus: 0 }, { id: 'shroud-needle', plus: 0 }] }))),
+      win,
+    ],
     'victory-lever': [nearlyWon(withMotes(at('bell-rope', 'sextons-walk', { cleared: all }), 1900)), win],
     'victory-boss': [nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900)), win],
     death: [nearlyLost(withMotes(at('narthex', 'door-lantern', own('nave', 90)), 320)), lose],
@@ -97,7 +165,7 @@ await withGame(async ({ open, game }) => {
   };
   if (values.all) {
     await mkdir(values.all, { recursive: true });
-    for (const name of Object.keys(known)) await shoot(name, join(values.all, `${name}.jpg`));
+    for (const name of values.only?.split(',') ?? Object.keys(known)) await shoot(name, join(values.all, `${name}.jpg`));
   } else await shoot(values.screen, positionals[0] ?? 'shot.png');
 });
 if (errors.length > 0) {

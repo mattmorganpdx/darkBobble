@@ -10,10 +10,10 @@ const SAVE_KEY = 'ashen-vigil:save';
 async function loadModules() {
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   const load = (path) => vite.ssrLoadModule(path);
-  const [run, area, areas, character, sim, types, grid, layout, aim] = await Promise.all(
-    ['world/run', 'world/area', 'data/areas/index', 'world/character', 'sim/battle', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+  const [run, area, gear, world, wanderers, origins, words, areas, character, sim, types, grid, layout, aim] = await Promise.all(
+    ['world/run', 'world/area', 'world/gear', 'world/types', 'data/wanderers', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/battle', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
-  return { modules: { ...run, ...area, ...areas, ...character, ...types, ...grid, ...layout, ...aim, battle: sim.battle }, close: () => vite.close() };
+  return { modules: { ...run, ...area, ...gear, ...world, ...wanderers, ...origins, ...words, ...areas, ...character, ...types, ...grid, ...layout, ...aim, battle: sim.battle }, close: () => vite.close() };
 }
 
 /**
@@ -110,6 +110,14 @@ export class Player {
     return true;
   }
 
+  /** Touches a rite, by slot, or an item, by name, where the chamber draws it. `held` is what was carried in. */
+  async press(control, held) {
+    const { battle } = await this.save();
+    const { rites, items } = this.game.controlsFor(this.layout(), battle.loadout.rites.length, held);
+    const { x, y, w, h } = typeof control === 'number' ? rites[control] : items.find((i) => i.item === control);
+    await this.page.touchscreen.tap(x + w / 2, y + h / 2);
+  }
+
   layout() {
     const { width, height } = this.screen;
     return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 });
@@ -146,7 +154,9 @@ export class Player {
 /** Souls and stones out of the clot, harm to the Gloam and none to the player, and a win above all. */
 export function freed(after, events) {
   if (after.phase !== 'playing') return after.phase === 'won' ? 1e6 : -1e6;
-  let total = after.player.health / 5 - (after.goal.kind === 'clear' ? 0 : events[1].at.row - after.scroll) / 10;
+  // A shot can break something before it lands, or land twice: count the highest place it came to rest.
+  const landed = events.filter((e) => e.kind === 'attach').map((e) => e.at.row - after.scroll);
+  let total = after.player.health / 5 - (after.goal.kind === 'clear' || landed.length === 0 ? 0 : Math.min(...landed)) / 10;
   for (const e of events) {
     if (e.kind === 'pop') total += e.cells.length;
     if (e.kind === 'fall') total += e.cells.length * 2;
@@ -164,6 +174,8 @@ export function makeSaves(game) {
   const { newGame, travel, enterChamber, battle, rowLength, REST_ROW, VIGIL_ROW } = game;
   const at = (node, from, over = {}) => ({ ...newGame('lampwright', 7), at: node, from, kindled: ['door-lantern'], ...over });
   const withMotes = (state, motes, lifetimeMotes = motes) => ({ ...state, character: { ...state.character, motes, lifetimeMotes } });
+  /** Changes to the character. `inventory` is added to what there is. */
+  const kitted = (state, { inventory, ...over }) => ({ ...state, character: { ...state.character, ...over, inventory: { ...state.character.inventory, ...inventory } } });
   const begin = (state) => {
     const { state: next, chamber, loadout, carried, seed } = enterChamber(state);
     return { ...next, battle: battle.start(chamber, loadout, carried, seed) };
@@ -176,6 +188,16 @@ export function makeSaves(game) {
     // Every relic counts as cut loose already.
     for (const cell of next.battle.rows.flat()) if (cell?.relic === 'motes' || cell?.relic === 'remnant') next.battle.player.motes += cell.value;
     Object.assign(next.battle, { goal: { kind: 'clear' }, rows: [row], enemies: [], scroll: 0, pressed: 0, loaded: { kind: 'orb', humour: 'gilt' } });
+    return next;
+  };
+  /** A chest hanging from the last two orbs, and the third in the sling: a shot beside them cuts it loose and wins. */
+  const chestLoose = (state) => {
+    const next = begin(state);
+    const chest = next.battle.rows.flat().find((cell) => cell?.relic === 'chest');
+    const [ceiling, under] = [0, 1].map((row) => new Array(rowLength(row)).fill(null));
+    ceiling[3] = ceiling[4] = { kind: 'orb', humour: 'gilt' };
+    under[3] = chest;
+    Object.assign(next.battle, { rows: [ceiling, under], enemies: [], scroll: 0, pressed: 0, loaded: { kind: 'orb', humour: 'gilt' } });
     return next;
   };
   /** The clot one row off the vigil line, and a stone in the sling, which frees nothing. */
@@ -193,5 +215,5 @@ export function makeSaves(game) {
     next.battle.enemies[0].health = 1;
     return next;
   };
-  return { nearlySlain, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
+  return { nearlySlain, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
 }

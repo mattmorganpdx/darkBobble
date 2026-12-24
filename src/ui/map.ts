@@ -8,7 +8,9 @@ import { art, button, el } from './dom';
 import { routeTo } from './route';
 import type { Screen } from './shell';
 import { vitals } from './vitals';
-import { count, goalOf, KINDS } from './words';
+import { WANDERERS } from '../data/wanderers';
+import { PACK } from './gear-art';
+import { count, goalOf, KINDS, plural } from './words';
 
 export interface MapActions {
   /** Walk to a Lantern or a cleared chamber. */
@@ -17,6 +19,12 @@ export interface MapActions {
   enter(steps: Travelled[]): void;
   /** Sit down at the Lantern stood at. */
   sit(): void;
+  /** Walk to a merchant or a smith and deal with them. No steps means the one stood at. */
+  speak(steps: Travelled[]): void;
+  /** Walk to a chamber where a locked chest lies, and use a key on it. */
+  unlock(steps: Travelled[]): void;
+  /** What is carried. */
+  pack(): void;
   menu(): void;
 }
 
@@ -43,13 +51,19 @@ function firstChoice(game: GameState, area: AreaDef): string {
   return (next.find((n) => n.kind !== 'treasure') ?? next[0] ?? here).id;
 }
 
+const hasChest = (game: GameState, node: AreaNode): boolean => game.lockedChests.some((chest) => chest.area === game.area && chest.node === node.id);
+
 function statusOf(game: GameState, node: AreaNode, reachable: boolean): string {
   const { remnant } = game;
   if (remnant?.area === game.area && remnant.node === node.id) return `Your remnant hangs here: ${count(remnant.motes)} motes.`;
+  if (hasChest(game, node)) {
+    const { keys } = game.character.inventory;
+    return keys > 0 ? `A locked chest lies here. You carry ${plural(keys, 'key')}.` : 'A locked chest lies here. It needs a key.';
+  }
   if (node.kind === 'lantern') return game.kindled.includes(node.id) ? 'Lit. It will hold until you come back.' : 'Cold. Nobody has tended it in years.';
   if (isDone(game, node)) return node.kind === 'boss' ? 'It is over. Nothing hangs here now.' : 'Still, for now. It fills again when you rest.';
   if (!reachable) return 'No way there yet.';
-  if (!hasChamber(node)) return `${node.who} is here, and has nothing to say to you yet.`;
+  if (!hasChamber(node)) return WANDERERS[node.who].seen;
   return { chamber: 'The clot hangs low here.', elite: 'Something in this one has a name.', treasure: 'Off the path. Something was left behind.', boss: 'Wax has run under the door.' }[node.kind];
 }
 
@@ -73,11 +87,12 @@ export class MapScreen implements Screen {
     this.area = AREAS[game.area];
     this.chosen = firstChoice(game, this.area);
     this.el.append(
-      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, this.area.name), button(art(MENU), on.menu, { id: 'menu' })), vitals(game)),
+      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, this.area.name), button(art(PACK), on.pack, { id: 'pack' }), button(art(MENU), on.menu, { id: 'menu' })), vitals(game)),
       this.chart,
       this.card,
     );
     this.el.querySelector('[data-id=menu]')!.setAttribute('aria-label', 'Menu');
+    this.el.querySelector('[data-id=pack]')!.setAttribute('aria-label', 'What you carry');
     this.watch.observe(this.chart);
     this.describe();
   }
@@ -153,11 +168,17 @@ export class MapScreen implements Screen {
     let action: HTMLElement;
     if (!steps) action = button('No way there yet', () => {}, { off: true, id: 'go' });
     else if (here && node.kind === 'lantern') action = act('Sit by the Lantern', on.sit, 'confirm');
+    else if (node.kind === 'merchant' || node.kind === 'smith') action = act(`Speak with ${WANDERERS[node.who].short}`, () => on.speak(steps), here ? 'confirm' : 'none');
     else if (!here && (done || !hasChamber(node))) action = act('Travel', () => on.travel(steps), 'none');
     else if (here && (done || !hasChamber(node))) action = button('You are here', () => {}, { off: true, id: 'go' });
     else action = act('Enter', () => on.enter(steps), 'none');
+    if (steps && hasChest(game, node) && game.character.inventory.keys > 0) {
+      const open = button('Unlock the chest', () => on.unlock(steps), { look: 'main', cue: 'none', id: 'unlock' });
+      action = here && done ? open : el('div', { class: 'pair' }, open, action);
+    }
+    const who = 'who' in node ? node.who : '';
     this.card.replaceChildren(
-      el('p', { class: 'kind' }, [KINDS[node.kind], goal].filter(Boolean).join(' · ')),
+      el('p', { class: 'kind' }, [KINDS[node.kind], goal, who].filter(Boolean).join(' · ')),
       el('h2', {}, node.name),
       el('p', { class: game.remnant?.node === node.id ? 'pale' : '' }, statusOf(game, node, steps !== null)),
       action,

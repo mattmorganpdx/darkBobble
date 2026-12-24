@@ -78,6 +78,8 @@ export class Chamber implements Screen {
 
   open(state: BattleState, title: string): void {
     this.state = state;
+    this.audio.setSling(state.loadout.sling.shot);
+    this.audio.setRites(state.loadout.rites.map((rite) => rite.cost));
     this.paused = false;
     this.pending = null;
     this.aim = null;

@@ -42,7 +42,7 @@ export const ORIGINS: Record<OriginId, OriginDef> = {
   },
   wretch: {
     name: 'Wretch',
-    description: 'You were not chosen. You picked up a sling because it was lying there.',
+    description: 'You were not chosen. The sling was lying there, and nobody else was. The hardest way down.',
     stats: { vigor: 7, might: 7, finesse: 7, insight: 7, attunement: 7, fortune: 7 },
     phials: PHIALS,
     kit: { sling: 'censer-sling' },
