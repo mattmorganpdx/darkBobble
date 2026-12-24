@@ -1,0 +1,117 @@
+import { AREAS } from '../data/areas';
+import { nodeOf } from '../world/area';
+import { canLevelUp, levelCost } from '../world/character';
+import { STATS, type GameState, type Stat } from '../world/types';
+import { lanternArt } from './art';
+import { art, button, el } from './dom';
+import type { Screen } from './shell';
+import { vitals } from './vitals';
+import { ASLEEP, count, nextPoint, STAT_WORDS } from './words';
+
+export interface LanternActions {
+  rest(): void;
+  levelUp(): void;
+  leave(): void;
+}
+
+/** `news` is what has just happened: a waking, a rest. `kindling` plays the lighting and its banner. */
+export function lanternScreen(game: GameState, news: string[], kindling: boolean, on: LanternActions): Screen {
+  const node = nodeOf(AREAS[game.area], game.at);
+  const lit = game.kindled.includes(node.id);
+  const words = news.length > 0 ? news : [lit ? 'The flame leans toward you.' : 'The oil is old, but there is oil.'];
+  return {
+    name: 'lantern',
+    cloth: true,
+    el: el(
+      'div',
+      { class: `screen lantern ${kindling ? 'kindling' : ''}` },
+      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, node.name)), vitals(game)),
+      el('div', { class: 'hang' }, art(lanternArt(lit)), kindling && el('p', { class: 'banner gold' }, 'Lantern Kindled')),
+      el(
+        'section',
+        { class: 'card' },
+        el('div', { class: 'news' }, ...words.map((line) => el('p', {}, line))),
+        el(
+          'div',
+          { class: 'buttons' },
+          button(
+            [el('span', {}, lit ? 'Rest' : 'Kindle the Lantern'), el('small', {}, 'Heals you and fills your phials. Every chamber fills again.')],
+            on.rest,
+            { look: 'main', cue: 'none', id: 'rest' },
+          ),
+          el(
+            'div',
+            { class: 'pair' },
+            button('Level up', on.levelUp, { off: !lit, id: 'levelup' }),
+            button('Leave', on.leave, { cue: 'back', id: 'leave' }),
+          ),
+        ),
+      ),
+    ),
+  };
+}
+
+export interface LevelActions {
+  choose(stat: Stat): void;
+  confirm(stat: Stat): void;
+  back(): void;
+}
+
+export function levelScreen({ character }: GameState, chosen: Stat, raised: Stat | null, on: LevelActions): Screen {
+  const cost = levelCost(character.level);
+  const short = cost - character.motes;
+  const rows = STATS.map((stat) => {
+    const { name, does } = STAT_WORDS[stat];
+    const asleep = ASLEEP.includes(stat);
+    const changes = asleep ? [] : nextPoint(character, stat);
+    const effect = asleep
+      ? el('small', {}, `${does}.`)
+      : el(
+          'small',
+          {},
+          ...changes.flatMap(({ label, from, to }, i) => [i > 0 && el('i', {}, ' · '), `${label} ${from} → `, el('b', {}, to)]),
+          changes.length === 0 && 'Too fine a change to show',
+        );
+    const row = button(
+      [el('span', { class: 'name' }, name), el('span', { class: 'value' }, asleep ? 'Not yet' : String(character.stats[stat])), el('em', {}, does), effect],
+      () => on.choose(stat),
+      { off: asleep, id: stat },
+    );
+    row.className = `stat ${asleep ? 'asleep' : ''} ${stat === raised ? 'raised' : ''}`;
+    if (asleep) row.querySelector('em')!.remove();
+    else row.setAttribute('aria-pressed', String(stat === chosen));
+    return row;
+  });
+  return {
+    name: 'levelup',
+    cloth: true,
+    el: el(
+      'div',
+      { class: 'screen levelup' },
+      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, 'Level up'))),
+      el('div', { class: 'stats scrolls' }, ...rows),
+      el(
+        'section',
+        { class: 'card' },
+        el(
+          'dl',
+          { class: 'price' },
+          el('div', {}, el('dt', {}, 'Level'), el('dd', {}, `${character.level} → ${character.level + 1}`)),
+          el('div', { class: short > 0 ? 'short' : '' }, el('dt', {}, 'Cost'), el('dd', {}, count(cost))),
+          el('div', {}, el('dt', {}, 'Carried'), el('dd', {}, count(character.motes))),
+        ),
+        el(
+          'div',
+          { class: 'buttons' },
+          button(short > 0 ? `${count(short)} motes short` : `Raise ${STAT_WORDS[chosen].name}`, () => on.confirm(chosen), {
+            look: 'main',
+            cue: 'none',
+            off: !canLevelUp(character, chosen),
+            id: 'confirm',
+          }),
+          button('Back', on.back, { cue: 'back', id: 'back' }),
+        ),
+      ),
+    ),
+  };
+}

@@ -1,0 +1,197 @@
+// Serves the built game to headless Chrome and drives it as a player would. Software rendering only, never the GPU.
+// Node gets the game's own modules too, to prepare saves and to choose shots: the page needs no back door.
+import { chromium } from 'playwright-core';
+import { createServer, preview } from 'vite';
+
+export const PHONE = { width: 390, height: 844 };
+const SAVE_KEY = 'ashen-vigil:save';
+
+/** The game's modules, loaded from source. */
+async function loadModules() {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
+  const load = (path) => vite.ssrLoadModule(path);
+  const [run, area, areas, character, sim, types, grid, layout, aim] = await Promise.all(
+    ['world/run', 'world/area', 'data/areas/index', 'world/character', 'sim/battle', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+  );
+  return { modules: { ...run, ...area, ...areas, ...character, ...types, ...grid, ...layout, ...aim, battle: sim.battle }, close: () => vite.close() };
+}
+
+/**
+ * Runs `play` with a page factory, and closes everything after it.
+ * @param {(tools: { open: (options?: object) => Promise<Player>, game: Record<string, any> }) => Promise<void>} play
+ */
+export async function withGame(play) {
+  const opened = [];
+  try {
+    const { modules, close } = await loadModules();
+    opened.push(close);
+    const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+    opened.push(() => server.close());
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    opened.push(() => browser.close());
+    const open = async ({ screen = PHONE, scale = 2, save = null, query = '', insets = null } = {}) => {
+      // The worker is tested by offline-check. Here it would only serve a page behind the test's back.
+      const context = await browser.newContext({ viewport: screen, deviceScaleFactor: scale, hasTouch: true, isMobile: screen.width < 700, serviceWorkers: 'block' });
+      const page = await context.newPage();
+      const player = new Player(page, modules, screen);
+      if (insets) {
+        await page.addInitScript(({ top, bottom }) => {
+          addEventListener('DOMContentLoaded', () => {
+            document.documentElement.style.setProperty('--safe-top', `${top}px`);
+            document.documentElement.style.setProperty('--safe-bottom', `${bottom}px`);
+          });
+        }, insets);
+      }
+      await page.goto(`${server.resolvedUrls.local[0]}${query}`);
+      if (save) await player.replaceSave(save);
+      await player.on('title');
+      return player;
+    };
+    await play({ open, game: modules });
+  } finally {
+    for (const close of opened.reverse()) await close();
+  }
+}
+
+export class Player {
+  errors = [];
+
+  constructor(page, game, screen) {
+    this.page = page;
+    this.game = game;
+    this.screen = screen;
+    page.on('pageerror', (e) => this.errors.push(`page error: ${e.stack ?? e}`));
+    page.on('console', (m) => m.type() === 'error' && this.errors.push(`console: ${m.text()}`));
+  }
+
+  /** Waits for a screen to be up with no fade over it. */
+  async on(name) {
+    await this.page.waitForSelector(`#ui[data-screen="${name}"][data-fading="false"]`, { state: 'attached', timeout: 20_000 });
+  }
+
+  /** Taps a control by its `data-id`. */
+  async tap(id) {
+    await this.page.locator(`#ui [data-id="${id}"]`).tap({ timeout: 15_000 });
+  }
+
+  save() {
+    return this.page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+  }
+
+  /** Puts a save in place and loads the game from it. */
+  async replaceSave(state) {
+    await this.page.evaluate(([key, text]) => localStorage.setItem(key, text), [SAVE_KEY, JSON.stringify(state)]);
+    await this.page.reload();
+    await this.on('title');
+  }
+
+  /** Waits until the renderer has shown everything. Returns `playing`, `won` or `lost`. */
+  async ready() {
+    await this.page.waitForSelector('#ui[data-busy="false"]', { state: 'attached', timeout: 20_000 });
+    return this.page.getAttribute('#ui', 'data-phase');
+  }
+
+  /** Drags to a point in the field and lets go. */
+  async fireAt({ x, y }) {
+    const { mouse } = this.page;
+    await mouse.move(this.screen.width / 2, y + 40);
+    await mouse.down();
+    await mouse.move(x, y, { steps: 3 });
+    await mouse.up();
+  }
+
+  /** Drinks a phial if one is wanted and left, by tapping them on the canvas. */
+  async drinkIfHurt() {
+    const { player } = (await this.save()).battle;
+    if (player.phials === 0 || player.health >= player.maxHealth * 0.45) return false;
+    const { x, y, h } = this.layout().phials;
+    await this.page.touchscreen.tap(x + 24, y + h / 2);
+    await this.ready();
+    return true;
+  }
+
+  layout() {
+    const { width, height } = this.screen;
+    return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 });
+  }
+
+  /**
+   * Fires the shot that comes out best by `worth`, tried on copies of the saved battle.
+   * @param {(after: object, events: object[]) => number} worth
+   */
+  async shoot(worth = freed) {
+    const { battle, aimAt } = this.game;
+    const { battle: state } = await this.save();
+    const { width } = this.screen;
+    const layout = this.layout();
+    let best = null;
+    // Along a line above the sling, then down both sides for the flat angles.
+    const y = Math.round(layout.vigilY - layout.unit * 3);
+    const points = [];
+    for (let x = 8; x < width - 8; x += 5) points.push({ x, y });
+    for (const x of [8, width - 9]) for (let down = y; down < layout.sling.y - 30; down += 8) points.push({ x, y: down });
+    for (const point of points) {
+      const angle = aimAt({ x: (point.x - layout.field.x) / layout.unit, y: (point.y - layout.field.y) / layout.unit });
+      const after = structuredClone(state);
+      const events = battle.act(after, { kind: 'fire', angle });
+      if (events.length === 0) continue;
+      const score = worth(after, events);
+      if (!best || score > best.score) best = { point, score, after };
+    }
+    await this.fireAt(best.point);
+    return best.after;
+  }
+}
+
+/** Souls and stones out of the clot, harm to the Gloam and none to the player, and a win above all. */
+export function freed(after, events) {
+  if (after.phase !== 'playing') return after.phase === 'won' ? 1e6 : -1e6;
+  let total = after.player.health / 5 - (after.goal.kind === 'clear' ? 0 : events[1].at.row - after.scroll) / 10;
+  for (const e of events) {
+    if (e.kind === 'pop') total += e.cells.length;
+    if (e.kind === 'fall') total += e.cells.length * 2;
+    if (e.kind === 'miss') total -= 1;
+    if (e.kind === 'hurt') total += e.amount / 5;
+    if (e.kind === 'slain') total += 15;
+    if (e.kind === 'stagger') total += 10;
+    if (e.kind === 'collect') total += 10;
+  }
+  return total;
+}
+
+/** Saves for reaching a screen or an ending without playing all the way to it. */
+export function makeSaves(game) {
+  const { newGame, travel, enterChamber, battle, rowLength, REST_ROW, VIGIL_ROW } = game;
+  const at = (node, from, over = {}) => ({ ...newGame('lampwright', 7), at: node, from, kindled: ['door-lantern'], ...over });
+  const withMotes = (state, motes, lifetimeMotes = motes) => ({ ...state, character: { ...state.character, motes, lifetimeMotes } });
+  const begin = (state) => {
+    const { state: next, chamber, loadout, carried, seed } = enterChamber(state);
+    return { ...next, battle: battle.start(chamber, loadout, carried, seed) };
+  };
+  /** Two orbs left and the third in the sling: any shot between them wins, whatever the goal was. */
+  const nearlyWon = (state) => {
+    const row = new Array(rowLength(0)).fill(null);
+    row[3] = row[4] = { kind: 'orb', humour: 'gilt' };
+    const next = begin(state);
+    // Every relic counts as cut loose already.
+    for (const cell of next.battle.rows.flat()) if (cell?.relic === 'motes' || cell?.relic === 'remnant') next.battle.player.motes += cell.value;
+    Object.assign(next.battle, { goal: { kind: 'clear' }, rows: [row], enemies: [], scroll: 0, pressed: 0, loaded: { kind: 'orb', humour: 'gilt' } });
+    return next;
+  };
+  /** The clot one row off the vigil line, and a stone in the sling, which frees nothing. */
+  const nearlyLost = (state) => {
+    const next = begin(state);
+    const by = VIGIL_ROW - 1 - REST_ROW;
+    next.battle.scroll -= by;
+    next.battle.pressed += by;
+    next.battle.loaded = { kind: 'stone' };
+    return next;
+  };
+  /** The first boss with one more blow in it. */
+  const nearlySlain = (state) => {
+    const next = begin(state);
+    next.battle.enemies[0].health = 1;
+    return next;
+  };
+  return { nearlySlain, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
+}

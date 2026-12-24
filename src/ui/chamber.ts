@@ -1,0 +1,191 @@
+// Plays one battle: input to the sim, the sim's events to the renderer, and the sound as each is shown.
+import type { AudioApi } from '../audio';
+import { attachInput, type Input } from '../input/input';
+import { Renderer } from '../render/renderer';
+import { battle as sim } from '../sim/battle';
+import type { BattleEvent, BattleState, Command } from '../sim/types';
+import { PAUSE } from './art';
+import { art, button, el } from './dom';
+import type { Screen } from './shell';
+
+/** A shot released this close to the end of playback, in seconds, is fired when playback ends rather than lost. */
+const RELEASE_GRACE = 0.3;
+/** Longest step the renderer is given, so a tab that was asleep does not jump. */
+const MAX_FRAME = 1 / 20;
+/** Seconds a still aim goes on sounding. A mouse left lying over the field would hum for good. */
+const AIM_HUM = 0.6;
+
+export interface ChamberHooks {
+  /** A command changed the battle. The screen has yet to show it. */
+  acted(battle: BattleState): void;
+  /** The end is now on screen. */
+  ended(phase: 'won' | 'lost'): void;
+  pause(): void;
+}
+
+export class Chamber implements Screen {
+  readonly name = 'chamber';
+  readonly el: HTMLElement;
+  private readonly renderer: Renderer;
+  private readonly input: Input;
+  private readonly pauseButton: HTMLElement;
+  private state: BattleState | null = null;
+  private aim: number | null = null;
+  private hum = 0;
+  private pending: { angle: number; wait: number } | null = null;
+  private paused = false;
+  private last = 0;
+  private frames = 0;
+  private sized = '';
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly root: HTMLElement,
+    private readonly audio: AudioApi,
+    private readonly on: ChamberHooks,
+  ) {
+    this.renderer = new Renderer(canvas);
+    this.renderer.banner = false;
+    this.renderer.onEvent = (event) => this.shown(event);
+    this.pauseButton = button(art(PAUSE), () => on.pause(), { id: 'pause' });
+    this.pauseButton.setAttribute('aria-label', 'Pause');
+    this.el = el('div', { class: 'screen chamber' }, this.pauseButton);
+    this.input = attachInput(canvas, this.renderer, {
+      aim: (angle) => {
+        if (angle !== this.aim) this.hum = AIM_HUM;
+        this.aim = angle;
+        if (this.live) this.audio.aim(this.renderer.busy ? null : angle);
+      },
+      fire: (angle) => {
+        if (!this.act({ kind: 'fire', angle })) this.pending = { angle, wait: RELEASE_GRACE };
+      },
+      swap: () => void this.act({ kind: 'swap' }),
+      phial: () => void this.act({ kind: 'phial' }),
+      press: () => !this.live,
+    });
+    addEventListener('resize', () => this.resize());
+    addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.live) on.pause();
+    });
+  }
+
+  /** Whether the player may act: a battle is open, still going, and not paused. */
+  private get live(): boolean {
+    return this.state?.phase === 'playing' && !this.paused;
+  }
+
+  open(state: BattleState, title: string): void {
+    this.state = state;
+    this.paused = false;
+    this.pending = null;
+    this.aim = null;
+    this.resize();
+    this.renderer.load(state, title);
+    this.el.classList.remove('over');
+    this.run();
+  }
+
+  /** Stops drawing. The last frame stays on the canvas. */
+  close(): void {
+    this.state = null;
+    this.stop();
+    this.audio.aim(null);
+    this.audio.danger(0);
+    delete this.root.dataset.busy;
+    delete this.root.dataset.phase;
+  }
+
+  pause(paused: boolean): void {
+    if (!this.state) return;
+    this.paused = paused;
+    this.pending = null;
+    this.audio.aim(null);
+    if (paused) this.stop();
+    else {
+      // Leave the pause button, or the space bar would press it again.
+      (document.activeElement as HTMLElement | null)?.blur();
+      this.run();
+    }
+  }
+
+  /** Shows an end the sim did not reach by itself: the chamber was abandoned. */
+  forsake(): void {
+    if (!this.state) return;
+    this.el.classList.add('over');
+    this.renderer.play([{ kind: 'end', phase: 'lost', cause: 'health' }]);
+    this.pause(false);
+    this.state = { ...this.state, phase: 'lost' };
+  }
+
+  act(command: Command): boolean {
+    if (!this.live || this.renderer.busy) return false;
+    const events = sim.act(this.state!, command);
+    if (events.length === 0) return false;
+    this.renderer.play(events, this.state!);
+    if (this.state!.phase !== 'playing') this.el.classList.add('over');
+    this.on.acted(this.state!);
+    this.describe();
+    return true;
+  }
+
+  private shown(event: BattleEvent): void {
+    this.audio.battle(event);
+    if (event.kind === 'end') this.on.ended(event.phase);
+  }
+
+  private resize(): void {
+    const size = `${innerWidth}x${innerHeight}@${devicePixelRatio}`;
+    if (!this.state || size === this.sized) return;
+    // The renderer measured the window itself when it was made.
+    if (this.sized) this.renderer.resize();
+    this.sized = size;
+    const { hud } = this.renderer.layout;
+    this.pauseButton.style.cssText = `left:${hud.x + hud.w}px;top:${hud.y}px`;
+    // A paused field is only drawn when asked.
+    if (this.paused) this.renderer.frame(0);
+  }
+
+  private run(): void {
+    this.stop();
+    this.last = performance.now();
+    const frame = (now: number): void => {
+      this.frames = requestAnimationFrame(frame);
+      this.frame(now);
+    };
+    this.frames = requestAnimationFrame(frame);
+  }
+
+  private stop(): void {
+    cancelAnimationFrame(this.frames);
+  }
+
+  private frame(now: number): void {
+    const { renderer, state } = this;
+    if (!state) return;
+    const dt = Math.min(MAX_FRAME, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.input.update(dt);
+    if (this.hum > 0 && (this.hum -= dt) <= 0) this.audio.aim(null);
+    if (this.pending) {
+      const { angle } = this.pending;
+      this.pending.wait -= dt;
+      if (!renderer.busy) {
+        this.pending = null;
+        this.act({ kind: 'fire', angle });
+      } else if (this.pending.wait <= 0) this.pending = null;
+    }
+    const aiming = this.live && !renderer.busy && this.aim !== null;
+    renderer.setAim(this.aim, aiming ? sim.trace(state, this.aim!) : null);
+    renderer.frame(dt);
+    this.audio.danger(state.phase === 'playing' ? renderer.danger() : 0);
+    this.describe();
+  }
+
+  /** What scripts see on #ui. It follows the screen, not the sim. */
+  private describe(): void {
+    if (!this.state) return;
+    const { dataset } = this.root;
+    dataset.busy = String(this.renderer.busy);
+    dataset.phase = this.renderer.busy ? 'playing' : this.state.phase;
+  }
+}

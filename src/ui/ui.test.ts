@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LEVELS } from '../audio';
+import { AREAS } from '../data/areas';
+import { battle } from '../sim/battle';
+import { DEFAULT_LOADOUT } from '../sim/tuning';
+import { chamberFor } from '../world/area';
+import { newCharacter } from '../world/character';
+import { newGame } from '../world/run';
+import type { GameState } from '../world/types';
+import { routeTo } from './route';
+import { loadOptions, OPTIONS_KEY, saveOptions } from './storage';
+import { counter, nextPoint, relicsTaken } from './words';
+
+const game = (over: Partial<GameState> = {}): GameState => ({ ...newGame('lampwright', 1), ...over });
+const path = (state: GameState, to: string): string[] | undefined => routeTo(state, to)?.map((step) => step.to.id);
+
+describe('routeTo', () => {
+  it('walks through cleared chambers and stops at the first that is not', () => {
+    const state = game({ cleared: ['narthex', 'nave'] });
+    expect(path(state, 'choir-stair')).toEqual(['narthex', 'nave', 'choir-stair']);
+    expect(path(state, 'choir-lantern')).toBeUndefined();
+  });
+
+  it('takes an opened shortcut, and leaves the state at the target', () => {
+    const steps = routeTo(game({ shortcuts: ['chapel-lift'] }), 'chandlers-door')!;
+    expect(steps.map((s) => s.to.id)).toEqual(['chandlers-door']);
+    expect(steps[0].state.at).toBe('chandlers-door');
+  });
+
+  it('only leads back out of a chamber not yet cleared', () => {
+    const state = game({ at: 'nave', from: 'narthex', cleared: ['narthex'] });
+    expect(path(state, 'choir-stair')).toBeUndefined();
+    expect(path(state, 'door-lantern')).toEqual(['narthex', 'door-lantern']);
+    expect(path(state, 'nave')).toEqual([]);
+  });
+});
+
+describe('words', () => {
+  it('counts the score in nine digits', () => {
+    expect(counter(12345)).toBe('000 012 345');
+    expect(counter(999_999_999)).toBe('999 999 999');
+  });
+
+  it('says what a point does, whatever the motes carried', () => {
+    const character = newCharacter('lampwright');
+    expect(nextPoint(character, 'vigor')).toContainEqual({ label: 'Health', from: '100', to: '106' });
+    expect(nextPoint({ ...character, stats: { ...character.stats, insight: 14 } }, 'insight')).toContainEqual({ label: 'Bounces shown', from: '0', to: '1' });
+    expect(nextPoint(character, 'attunement')).toEqual([]);
+  });
+
+  it('counts relics cut loose, without the remnant', () => {
+    const chamber = chamberFor(AREAS.chapel, 'almonry', 1, { remnant: 50 });
+    const state = battle.start(chamber, DEFAULT_LOADOUT, { health: 1, phials: 0, curse: 0 }, 1);
+    expect(relicsTaken(chamber, state)).toEqual({});
+    state.rows = state.rows.map((row) => row.map((cell) => (cell?.kind === 'relic' ? null : cell)));
+    expect(relicsTaken(chamber, state)).toEqual({ chest: 1, motes: 2 });
+  });
+});
+
+describe('options', () => {
+  const storageOf = (text: string | null) => {
+    let kept = text;
+    return { getItem: () => kept, setItem: (_: string, value: string) => void (kept = value) };
+  };
+
+  it('come back as saved', () => {
+    const storage = storageOf(null);
+    expect(loadOptions(storage).levels).toEqual(DEFAULT_LEVELS);
+    saveOptions({ levels: { master: 0.1, sfx: 0, music: 1 } }, storage);
+    expect(JSON.parse(storage.getItem()!)).toHaveProperty('levels');
+    expect(loadOptions(storage).levels).toEqual({ master: 0.1, sfx: 0, music: 1 });
+    expect(OPTIONS_KEY.startsWith('ashen-vigil:')).toBe(true);
+  });
+
+  it.each(['not json', 'null', '{"levels":{"master":"loud","sfx":7,"music":null}}'])('fall back to the defaults for %s', (text) => {
+    expect(loadOptions(storageOf(text)).levels).toEqual(DEFAULT_LEVELS);
+  });
+});

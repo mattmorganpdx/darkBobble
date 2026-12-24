@@ -12,6 +12,7 @@
     "check:offline": "node scripts/offline-check.mjs",
     "shot": "vite build && node scripts/shot.mjs",
     "balance": "node scripts/balance.mjs",
+    "e2e": "vite build && node scripts/e2e.mjs",
     "audio-check": "node scripts/audio-check.mjs"
   },
   "license": "UNLICENSED",
