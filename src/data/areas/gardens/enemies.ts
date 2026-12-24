@@ -43,7 +43,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     shape: [],
     pattern: [
       { kind: 'summon', amount: 1, windup: 2, summons: 'miller' },
-      { kind: 'strike', amount: 22, windup: 3 },
+      { kind: 'strike', amount: 18, windup: 3 },
     ],
     motes: 36,
   },
@@ -61,7 +61,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     traits: ['sap'],
     pattern: [
       { kind: 'taint', amount: 3, windup: 2 },
-      { kind: 'strike', amount: 21, windup: 2 },
+      { kind: 'strike', amount: 17, windup: 2 },
       { kind: 'mend', amount: 14, windup: 2 },
     ],
     motes: 45,
@@ -92,7 +92,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'pleacher',
     name: 'The Pleacher',
-    health: 300,
+    health: 190,
     poise: 28,
     weakness: 'moss',
     rooted: true,
@@ -104,10 +104,10 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     ],
     shears: 3.4,
     pattern: [
-      { kind: 'strike', amount: 36, windup: 3 },
+      { kind: 'strike', amount: 34, windup: 3 },
       { kind: 'snatch', amount: 1, windup: 2 },
-      { kind: 'strike', amount: 26, windup: 2 },
-      { kind: 'grow', amount: 3, windup: 2 },
+      { kind: 'strike', amount: 24, windup: 3 },
+      { kind: 'grow', amount: 4, windup: 2 },
     ],
     motes: 190,
   },
