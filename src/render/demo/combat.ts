@@ -72,7 +72,7 @@ const clot = (over: Partial<Enemy>[] = [], player: Partial<BattleState['player']
 const boss = (over: Partial<Enemy> = {}, player: Partial<BattleState['player']> = {}): BattleState =>
   stage(
     ['etgbettg', 'tgebbge', 'gte00etb', 'gb000te', 'ett00bge', 'gbeettg', '.gb..te.', '.e...t.'],
-    [{ def: 'chandler', intent: intent('strike', 22), countdown: 3, health: 380, ...over }],
+    [{ def: 'chandler', intent: intent('strike', 22), countdown: 3, health: 700, ...over }],
     { goal: { kind: 'boss' }, player },
   );
 
@@ -112,10 +112,19 @@ const SCENES: Record<string, () => Scene> = {
     aim: -0.235,
   }),
   boss: () => ({ state: boss() }),
-  'boss-worn': () => ({ state: boss({ health: 90, phase: 2, countdown: 1 }) }),
+  'boss-worn': () => ({ state: boss({ health: 190, phase: 2, countdown: 1 }) }),
   hurt: () => ({ state: clot(), events: [hurt(1, 8, 9), hurt(3, 40, 70, { crit: true, source: 'strike' }), hurt(2, 20, 10, { weak: true })] }),
-  stagger: () => ({ state: clot(), events: [hurt(0, 12, 8), { kind: 'stagger', enemy: 0 }, next(0, 'strike', 3)] }),
-  phase: () => ({ state: boss({ health: 230 }), events: [hurt(0, 30, 200, { weak: true }), { kind: 'phase', enemy: 0, phase: 1 }, next(0, 'grow', 2)] }),
+  stagger: () => ({ state: clot(), events: [hurt(0, 12, 38), { kind: 'stagger', enemy: 0 }, next(0, 'strike', 3)] }),
+  shed: () => ({
+    state: boss({ countdown: 1 }),
+    events: [
+      hurt(0, 60, 640, { weak: true }),
+      { kind: 'stagger', enemy: 0 },
+      next(0, 'grow', 2),
+      { kind: 'pop', cells: [at(1, 2), at(1, 3), at(1, 4), at(2, 2), at(2, 5), at(3, 1), at(3, 5), at(4, 2), at(4, 5), at(5, 2), at(5, 3), at(5, 4)], humour: null },
+    ],
+  }),
+  phase: () => ({ state: boss({ health: 540 }), events: [hurt(0, 30, 510, { weak: true }), { kind: 'phase', enemy: 0, phase: 1 }, next(0, 'grow', 2)] }),
   slain: () => ({ state: clot([{}, {}, {}, { health: 12 }]), events: [hurt(3, 12, 0), { kind: 'slain', enemy: 3, cells: [at(4, 3), at(5, 2), at(5, 3)], motes: 300 }, { kind: 'motes', amount: 300, total: 1540 }] }),
   drop: () => ({
     state: clot(),
@@ -133,9 +142,9 @@ const SCENES: Record<string, () => Scene> = {
   shroud: () => ({ state: clot(), events: [act(3, intent('shroud', 4), [[at(4, 2), orb('tide', 'fog')], [at(5, 1), orb('moss', 'fog')], [at(5, 4), orb('ember', 'fog')], [at(6, 2), orb('ember', 'fog')]]), next(3, 'strike', 3)] }),
   taint: () => ({ state: clot(), events: [act(3, intent('taint', 3), [[at(4, 2), orb('tide', 'cursed')], [at(5, 1), orb('moss', 'cursed')], [at(5, 4), orb('ember', 'cursed')]]), next(3, 'strike', 3)] }),
   grow: () => ({ state: boss(), events: [act(0, intent('grow', 5), [[at(6, 3), orb('tide')], [at(6, 4), orb('gilt')], [at(7, 2), orb('bone')], [at(7, 3), orb('ember')], [at(6, 0), orb('tide')]]), next(0, 'strike', 3)] }),
-  mend: () => ({ state: clot(), events: [act(3, intent('mend', 40)), next(3, 'strike', 3)] }),
+  mend: () => ({ state: clot(), events: [{ kind: 'act', enemy: 3, action: intent('mend', 40), cells: [], mended: { enemy: 2, amount: 40, health: 70 } }, next(3, 'strike', 3)] }),
   summon: () => ({ state: clot(), events: [act(0, { ...intent('summon', 1), summons: 'spill' }, [[at(7, 2), { kind: 'enemy', id: 9 }]]), next(9, 'strike', 2), next(0, 'strike', 3)] }),
-  snatch: () => ({ state: clot(), events: [act(4, intent('snatch')), next(4, 'strike', 2), { kind: 'queue', loaded: { kind: 'stone' }, queue: [{ kind: 'orb', humour: 'gilt' }] }] }),
+  snatch: () => ({ state: clot(), events: [act(4, intent('snatch')), next(4, 'strike', 2), { kind: 'queue', loaded: { kind: 'stone' }, queue: [{ kind: 'orb', humour: 'moss' }] }] }),
   recolour: () => ({ state: clot(), events: [act(3, intent('recolour', 4), [[at(4, 2), orb('gilt')], [at(5, 1), orb('dusk')], [at(5, 4), orb('bone')], [at(6, 2), orb('moss')]]), next(3, 'strike', 3)] }),
   curse: () => ({ state: clot([], { curse: 30 }), events: [{ kind: 'pop', cells: [at(2, 3), at(3, 1), at(1, 3)], humour: 'moss' }, { kind: 'curse', amount: 25, curse: 55, hollowed: false }] }),
   hollow: () => ({ state: clot([], { curse: 80, health: 72 }), events: [{ kind: 'curse', amount: 25, curse: 100, hollowed: true }] }),

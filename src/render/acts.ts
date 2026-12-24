@@ -24,6 +24,8 @@ export interface ActStage {
   summoned(act: Act): Point[];
   /** Gives back where the one mended is. */
   mended(act: Act): Point;
+  /** Where the next orb waits. It is the one that is snatched: the sling is empty while the Gloam act. */
+  next: Point;
   snatched(): void;
 }
 
@@ -105,7 +107,7 @@ export function showAct(act: Act, stage: ActStage): number {
         const p = stage.mended(act);
         effects.ring(p.x, p.y, u * 0.4, u * 1.1, u * 0.1, '#a9e88c', 0.4);
         effects.puff(p.x, p.y, u * 2.4, 'green', 0.7, 0, 0.5);
-        effects.label(`+${act.action.amount}`, p.x, p.y, 20, '#b9f09c');
+        effects.label(`+${act.mended?.amount ?? 0}`, p.x, p.y, 20, '#b9f09c');
       });
       return WINDUP + 0.62;
     }
@@ -128,12 +130,12 @@ export function showAct(act: Act, stage: ActStage): number {
     case 'snatch':
       stage.then(WINDUP, () => {
         const from = stage.actor();
-        effects.lash(from, stage.sling, u * 0.42, '#5d4a66', (from.x < stage.sling.x ? 1 : -1) * u * 1.2);
+        effects.lash(from, stage.next, u * 0.42, '#5d4a66', (from.x < stage.next.x ? 1 : -1) * u * 1.2);
       });
       stage.then(WINDUP + LASH_REACH, () => {
         stage.snatched();
-        effects.ring(stage.sling.x, stage.sling.y, u * 1.2, u * 0.5, u * 0.16, '#cfc8bc', 0.35);
-        effects.splinters(stage.sling.x, stage.sling.y, 16, u * 5, u * 0.1, ['#bdb6aa', '#77716a', '#48443f']);
+        effects.ring(stage.next.x, stage.next.y, u * 1.1, u * 0.4, u * 0.16, '#cfc8bc', 0.35);
+        effects.splinters(stage.next.x, stage.next.y, 16, u * 5, u * 0.1, ['#bdb6aa', '#77716a', '#48443f']);
       });
       return WINDUP + LASH_REACH + 0.26;
     case 'recolour':

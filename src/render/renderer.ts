@@ -16,6 +16,7 @@ import {
   type Shot,
   type Trace,
 } from '../sim/types';
+import { ENEMIES } from '../data/enemies';
 import { cellAt, lowestRow, neighbours, place, type Rows } from '../sim/grid';
 import { paintBackdrop, type Backdrop } from './backdrop';
 import { showAct, type ActStage } from './acts';
@@ -154,8 +155,6 @@ export class Renderer {
   private curseFlash = 0;
   /** A shadow over the field as a boss changes. */
   private gloom = 0;
-  /** The loaded orb was turned to stone, so the next queue does not swap it in. */
-  private snatched = false;
   /** The lamps. They go out with you. */
   private light = 1;
 
@@ -208,7 +207,6 @@ export class Renderer {
     this.health = state.player.health;
     this.curse = state.player.curse;
     this.motes = state.player.motes;
-    this.snatched = false;
     this.flash = this.curseFlash = this.gloom = this.shake = 0;
     this.bossSince = this.clock;
     this.hud = {
@@ -239,7 +237,7 @@ export class Renderer {
 
   /**
    * Queues a command's events for playback. Give it the state they led to as well, and the screen is squared with that
-   * once they have played: the events do not say everything, such as when a staggered Gloam recovers.
+   * once they have played, in case it has drifted.
    */
   play(events: BattleEvent[], after?: BattleState): void {
     let at = this.time.end;
@@ -330,8 +328,7 @@ export class Renderer {
         }
         case 'queue':
           then(() => {
-            this.reload = { since: this.clock, swap: this.loaded !== null && !this.snatched };
-            this.snatched = false;
+            this.reload = { since: this.clock, swap: this.loaded !== null };
             this.loaded = event.loaded;
             this.queue = event.queue;
           });
@@ -406,7 +403,7 @@ export class Renderer {
     const player = { ...state.player };
     this.time.at(at, () => {
       this.rows = rows;
-      const living = new Set(enemies.filter((e) => e.cells.length > 0).map((e) => e.id));
+      const living = new Set(enemies.filter((e) => e.health > 0).map((e) => e.id));
       for (const f of [...this.foes.list()]) if (!living.has(f.id)) this.foes.remove(f.id);
       enemies.forEach((e) => this.foes.square(e));
       this.health = player.health;
@@ -448,6 +445,11 @@ export class Renderer {
     this.effects.ring(p.x, p.y, reach * 0.4, reach * 2.2, u * 0.1, '#ffffff', 0.3);
     this.effects.puff(p.x, p.y, reach * 3.4, 'white', 1, 0, 0.3);
     this.effects.splinters(p.x, p.y, 16, u * 9, u * 0.12, ['#ffe9b0', '#f0d596', '#ffffff']);
+    if (ENEMIES[f.def]?.onStagger === 'shed') {
+      // Its wax runs, and takes what was stuck to it along.
+      this.effects.splinters(p.x, p.y, 40, u * 12, u * 0.2, ['#efc885', '#b98f5a', '#ff8a2c']);
+      this.effects.ring(p.x, p.y, reach * 0.8, reach * 1.8, u * 0.4, '#e0a050', 0.55);
+    }
     this.time.hold(PACE.freeze);
     buzz([12, 30, 35]);
   }
@@ -580,10 +582,9 @@ export class Renderer {
         const f = this.foes.mend(act);
         return f ? foeAt(this.foeStage(), f) : actor();
       },
+      next: this.layout.next[0],
       snatched: () => {
-        this.loaded = { kind: 'stone' };
-        this.reload = { since: this.clock - 1, swap: false };
-        this.snatched = true;
+        this.queue = [{ kind: 'stone' }, ...this.queue.slice(1)];
       },
     };
   }
@@ -1161,11 +1162,13 @@ export class Renderer {
     const { ctx, layout: l } = this;
     const y = l.vigilY - l.unit * 1.25;
     ctx.globalAlpha = Math.min(clamp01((age - 0.3) * 2), clamp01((PACE.title - age) * 1.6));
-    ctx.font = font(Math.min(25, l.unit * 0.52));
+    // Long names are set smaller, to stay inside the shaft.
+    const size = Math.min(25, l.unit * 0.52, (COLS * l.unit * 0.94) / this.title.length);
+    ctx.font = font(size);
     ctx.fillStyle = INK.bone;
     ctx.shadowColor = '#000';
     ctx.shadowBlur = 8;
-    spaced(ctx, this.title.toUpperCase(), l.sling.x, y, 5 + easeOut(age / PACE.title) * 2);
+    spaced(ctx, this.title.toUpperCase(), l.sling.x, y, size * (0.18 + 0.08 * easeOut(age / PACE.title)));
     ctx.shadowBlur = 0;
     const w = l.unit * 2.6;
     ctx.fillStyle = linear(ctx, l.sling.x - w, 0, l.sling.x + w, 0, [

@@ -76,13 +76,14 @@ export class Foes {
   load(state: BattleState): void {
     this.all.clear();
     for (const e of state.enemies) {
-      if (e.cells.length === 0) continue;
+      // The slain stay in the state.
+      if (e.health <= 0) continue;
       const f = foe(e.id, e.def, e.cells, e.maxHealth, NEVER);
       f.health = f.bar = f.ghost = e.health;
       this.all.set(e.id, f);
       this.square(e);
     }
-    this.boss = state.goal.kind === 'boss' ? ([...this.all.values()].sort((a, b) => b.maxHealth - a.maxHealth)[0] ?? null) : null;
+    this.boss = [...this.all.values()].find((f) => ENEMIES[f.def]?.boss) ?? null;
   }
 
   get(id: number): Foe | undefined {
@@ -152,11 +153,10 @@ export class Foes {
     });
   }
 
-  /** Whoever an action mended: the one whose cells it lists, or the one acting. */
-  mend(event: EventOf<'act'>): Foe | undefined {
-    const listed = event.cells.find((c) => c.cell?.kind === 'enemy')?.cell;
-    const f = this.all.get(listed?.kind === 'enemy' ? listed.id : event.enemy);
-    if (f) f.health = Math.min(f.maxHealth, f.health + event.action.amount);
+  /** Gives back whoever an action mended. */
+  mend({ mended }: EventOf<'act'>): Foe | undefined {
+    const f = mended && this.all.get(mended.enemy);
+    if (f) f.health = mended.health;
     return f;
   }
 

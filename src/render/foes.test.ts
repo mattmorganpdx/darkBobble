@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { rngOf } from '../core/rng';
+import { CHAPEL } from '../data/areas/chapel';
 import { ENEMIES } from '../data/enemies';
-import type { BattleState, Enemy } from '../sim/types';
+import { battle } from '../sim/battle';
+import { DEFAULT_LOADOUT } from '../sim/tuning';
+import type { BattleEvent, BattleState, Enemy } from '../sim/types';
+import { chamberFor } from '../world/area';
 import { Foes } from './foes';
 
 const strike = { kind: 'strike', amount: 8, windup: 3 } as const;
@@ -53,16 +58,63 @@ describe('Foes', () => {
     expect(foes.get(7)).toMatchObject({ health: 970, maxHealth: 1000 });
   });
 
-  it('mends whoever is listed, or itself, and never past full', () => {
-    const foes = withFoes(enemy({ health: 5 }), enemy({ id: 1, health: 15, cells: [{ row: 4, col: 4 }] }));
-    const action = { kind: 'mend', amount: 8, windup: 2 } as const;
-    foes.mend({ kind: 'act', enemy: 0, action, cells: [] });
-    foes.mend({ kind: 'act', enemy: 0, action, cells: [{ at: { row: 4, col: 4 }, cell: { kind: 'enemy', id: 1 } }] });
-    expect(foes.get(0)!.health).toBe(13);
-    expect(foes.get(1)!.health).toBe(20);
+  it('mends whoever the action says', () => {
+    const foes = withFoes(enemy({ health: 5 }), enemy({ id: 1, health: 12, cells: [{ row: 4, col: 4 }] }));
+    foes.mend({ kind: 'act', enemy: 0, action: { kind: 'mend', amount: 8, windup: 2 }, cells: [], mended: { enemy: 1, amount: 8, health: 20 } });
+    expect([foes.get(0)!.health, foes.get(1)!.health]).toEqual([5, 20]);
   });
 
-  it('gives the wide bar to the biggest of a boss chamber', () => {
-    expect(withFoes(enemy(), enemy({ id: 1, maxHealth: 400 })).boss?.id).toBe(1);
+  it('gives the wide bar to the boss', () => {
+    expect(withFoes(enemy({ maxHealth: 9999 }), enemy({ id: 1, def: 'chandler' })).boss?.id).toBe(1);
+    expect(withFoes(enemy()).boss).toBeNull();
+  });
+});
+
+/** Shows events to `Foes` as the renderer does. */
+function show(foes: Foes, events: BattleEvent[], now: number): void {
+  for (const e of events) {
+    if (e.kind === 'hurt') foes.hurt(e, now);
+    else if (e.kind === 'stagger') foes.stagger(e.enemy, now);
+    else if (e.kind === 'phase') foes.enterPhase(e, now);
+    else if (e.kind === 'intent') foes.intend(e);
+    else if (e.kind === 'slain') foes.remove(e.enemy);
+    else if (e.kind === 'act') {
+      foes.act(e.enemy, now);
+      foes.summon(e, now);
+      foes.mend(e);
+    }
+  }
+}
+
+describe('Foes in the Chapel', () => {
+  const shown = (e: Pick<Enemy, 'id' | 'health' | 'countdown' | 'phase' | 'staggered' | 'cells'>) => ({ id: e.id, health: e.health, countdown: e.countdown, phase: e.phase, staggered: e.staggered, cells: e.cells });
+  const nodes = CHAPEL.nodes.filter((n) => n.kind !== 'lantern' && n.chamber.enemies.length > 0).map((n) => n.id);
+  const seen = new Set<string>();
+
+  it.each(nodes)('keeps up with the sim in %s from its events alone', (node) => {
+    // Enough health to last through every phase, and enough power to get there.
+    const loadout = { ...DEFAULT_LOADOUT, maxHealth: 1e6, power: 25 };
+    for (let seed = 1; seed <= 6; seed++) {
+      const state = battle.start(chamberFor(CHAPEL, node, 1), loadout, { health: 1e6, phials: 0, curse: 0 }, seed);
+      const foes = new Foes();
+      foes.load(state);
+      const rng = rngOf({ rng: seed });
+      for (let turn = 1; turn <= 60 && state.phase === 'playing'; turn++) {
+        // The best of a few shots: enough aim to get the Gloam hurt, staggered and killed.
+        const tries = Array.from({ length: 8 }, () => (rng.float() - 0.5) * 2.4).map((angle) => {
+          const copy = structuredClone(state);
+          return { angle, worth: battle.act(copy, { kind: 'fire', angle }).reduce((n, e) => n + (e.kind === 'hurt' ? e.amount : e.kind === 'pop' ? e.cells.length : 0), 0) };
+        });
+        const { angle } = tries.reduce((a, b) => (b.worth > a.worth ? b : a));
+        const events = battle.act(state, { kind: 'fire', angle });
+        for (const e of events) seen.add(e.kind === 'act' ? e.action.kind : e.kind);
+        show(foes, events, turn);
+        expect([...foes.list()].map(shown)).toEqual(state.enemies.filter((e) => e.health > 0).map(shown));
+      }
+    }
+  });
+
+  it('saw everything the Chapel does to be kept up with', () => {
+    expect([...seen]).toEqual(expect.arrayContaining(['hurt', 'stagger', 'phase', 'slain', 'summon', 'grow', 'strike']));
   });
 });

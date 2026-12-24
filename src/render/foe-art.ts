@@ -248,7 +248,7 @@ export function drawBossBar(s: FoeStage, f: Foe, x: number, y: number, w: number
   drawBlood(ctx, left, top, long, h, f.bar / f.maxHealth, f.ghost / f.maxHealth);
   // Where it changes.
   for (const { belowHealth } of ENEMIES[f.def]?.phases ?? []) {
-    const at = left + long * (belowHealth <= 1 ? belowHealth : belowHealth / f.maxHealth);
+    const at = left + long * belowHealth;
     ctx.fillStyle = '#060407';
     ctx.fillRect(at - 1.5, top, 3, h);
     ctx.fillStyle = INK.gold;
