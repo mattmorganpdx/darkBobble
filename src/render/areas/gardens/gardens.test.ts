@@ -12,7 +12,7 @@ function shown(def: Partial<EnemyDef>): Foes {
 const strike = (windup: number) => [{ kind: 'strike' as const, amount: 5, windup }];
 
 describe('one that poses', () => {
-  const posing = () => shown({ poses: 'motes', pattern: strike(1), phases: [{ belowHealth: 1, pattern: strike(1) }] });
+  const posing = () => shown({ poses: 'motes', pattern: strike(1), phases: [{ belowHealth: 0.99, pattern: strike(1) }] });
 
   it('is a relic, and nothing to parry, until it is hurt', () => {
     const foes = posing();

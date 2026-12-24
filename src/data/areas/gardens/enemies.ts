@@ -79,7 +79,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     pattern: [{ kind: 'taint', amount: 1, windup: 3 }],
     phases: [
       {
-        belowHealth: 1,
+        belowHealth: 0.99,
         pattern: [
           { kind: 'strike', amount: 22, windup: 2 },
           { kind: 'taint', amount: 2, windup: 2 },

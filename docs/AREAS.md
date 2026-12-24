@@ -73,7 +73,7 @@ Patterns of actions and phases as in GDD §4. Besides those, each of these is on
 | `moves: 2` | Every second turn, changes places with an orb it touches. One cell, not rooted |
 | `explodes: 30` | Slain where it hangs, frees every orb touching it and does this much to other Gloam there. Not when dropped |
 | `aura: { reach: 2.5, harm: 1.5, armour: 6 }` | Every other Gloam within reach strikes harder, or is armoured |
-| `poses: 'motes'` | On screen it is that relic, with no intent shown, until its first phase. `belowHealth: 1` ends it at the first blow |
+| `poses: 'motes'` | On screen it is that relic, with no intent shown, until its first phase. `belowHealth: 0.99` ends it at the first blow |
 | `shears: 3.4` | While it lives the aim guide is no longer than this, and shows no bounce |
 
 An area's chambers may use enemies from any other area by id. The scale is that of where they are met.

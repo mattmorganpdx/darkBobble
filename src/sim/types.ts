@@ -109,7 +109,7 @@ export interface EnemyDef {
   explodes?: number;
   /** What it gives every other Gloam within `reach` orb diameters: `harm` multiplies their strikes, and `armour` adds to theirs. */
   aura?: { reach: number; harm?: number; armour?: number };
-  /** On screen it passes for this relic, and shows no intent, until its first phase. For one that ends at the first blow, `belowHealth: 1`. */
+  /** On screen it passes for this relic, and shows no intent, until its first phase. For one that ends at the first blow, `belowHealth: 0.99`. */
   poses?: RelicKind;
   /** While it lives the aim guide is no longer than this, in orb diameters, and shows no bounce. Only the screen knows. */
   shears?: number;
