@@ -169,8 +169,8 @@ const clapper: Painter = (s) => {
     body.save();
     body.translate(0, -0.42);
     body.rotate(turn);
-    line(body, `rgba(196,154,92,${a})`, 0.09, [[0, 0], [0, 0.5]]);
-    oval(body, 0, 0.62, 0.21, 0.21);
+    line(body, `rgba(196,154,92,${a})`, 0.09, [[0, 0], [0, 0.3]]);
+    oval(body, 0, 0.44, 0.21, 0.21);
     body.fillStyle = `rgba(196,154,92,${a})`;
     body.fill();
     body.restore();
@@ -184,26 +184,26 @@ const clapper: Painter = (s) => {
     body.strokeStyle = colour;
     body.stroke();
   }
-  along(body, [[-0.05, 0.08], [0.05, 0.08], [0.1, 0.46], [-0.1, 0.46]]);
+  along(body, [[-0.05, 0.08], [0.05, 0.08], [0.1, 0.3], [-0.1, 0.3]]);
   body.closePath();
   cast(body, 0.05, 0.5, BRONZE);
-  oval(body, 0, 0.62, 0.29, 0.28);
-  body.fillStyle = radial(body, -0.09, 0.5, 0.42, [[0, '#e0b672'], [0.45, '#7a5a30'], [1, '#1c130d']]);
+  oval(body, 0, 0.46, 0.31, 0.3);
+  body.fillStyle = radial(body, -0.09, 0.34, 0.44, [[0, '#e0b672'], [0.45, '#7a5a30'], [1, '#1c130d']]);
   body.fill();
   body.lineWidth = 0.03;
   body.strokeStyle = BLACK;
   body.stroke();
   // Worn flat and bright where it struck, and a mouth where it cracked.
-  oval(body, -0.24, 0.64, 0.045, 0.12, 0.1);
+  oval(body, -0.26, 0.48, 0.045, 0.12, 0.1);
   body.fillStyle = 'rgba(255,232,180,0.75)';
   body.fill();
-  along(body, [[-0.17, 0.7], [-0.08, 0.74], [-0.02, 0.69], [0.05, 0.75], [0.12, 0.69], [0.19, 0.72], [0.08, 0.82], [-0.08, 0.82]]);
+  along(body, [[-0.17, 0.52], [-0.08, 0.56], [-0.02, 0.51], [0.05, 0.57], [0.12, 0.51], [0.19, 0.54], [0.08, 0.64], [-0.08, 0.64]]);
   body.closePath();
   body.fillStyle = '#0a0506';
   body.fill();
   body.restore();
   s.lit.save();
-  s.lit.translate(0.03, 0.17);
+  s.lit.translate(0.05, -0.01);
   eyes(s, 0.095, 0, 0.07, 0.5);
   s.lit.restore();
 };

@@ -8,7 +8,7 @@ export const NAMES = {
   'bellows-loft': 'The Loft That Breathes',
   'pattern-loft': 'The Loft of One Pattern',
   'slag-walk': 'The Slag Walk',
-  'clay-room': 'The Moulding Room, Unbroken',
+  'clay-room': 'The Unbroken Moulds',
   'pit-lantern': 'Lantern Over the Casting Pit',
   'tuning-bench': "The Tuner's Bench",
   'scrap-scale': 'The Scrap Scale',
