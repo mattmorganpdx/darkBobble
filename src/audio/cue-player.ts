@@ -13,7 +13,7 @@ export class CuePlayer {
 
   play(cue: Cue, now: number): void {
     const { rig, playing } = this;
-    if (!this.gate.pass(cue.key, now)) return;
+    if (!this.gate.pass(cue.key, now, cue.gap)) return;
     for (const [id, p] of playing) if (p.end <= now) playing.delete(id);
     if (cue.duck) rig.duck(now, cue.duck);
     for (const note of cue.notes) {

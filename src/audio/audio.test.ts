@@ -60,6 +60,7 @@ describe('VoiceBudget', () => {
 it('RepeatGate drops only the same sound at the same moment', () => {
   const gate = new RepeatGate(0.03);
   expect([gate.pass('a', 0), gate.pass('a', 0.01), gate.pass('b', 0.01), gate.pass('a', 0.04)]).toEqual([true, false, true, true]);
+  expect([gate.pass('perk', 1, 0.4), gate.pass('perk', 1.3, 0.4), gate.pass('perk', 1.5, 0.4)]).toEqual([true, false, true]);
 });
 
 it('the heartbeat starts near the line and quickens', () => {
@@ -75,6 +76,9 @@ it('is safe to call where there is no Web Audio, before and after unlock', () =>
   for (let i = 0; i < 2; i++) {
     audio.battle({ kind: 'stagger', enemy: 0 });
     audio.ui('tap');
+    audio.ui('reinforce', 5);
+    audio.setSling('lob');
+    audio.setRites([16, 24]);
     audio.aim(0.4);
     audio.aim(null);
     audio.danger(1);

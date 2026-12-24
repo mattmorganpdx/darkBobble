@@ -43,9 +43,9 @@ export class RepeatGate {
 
   constructor(private readonly gap: number) {}
 
-  pass(key: string, now: number): boolean {
+  pass(key: string, now: number, gap = this.gap): boolean {
     const before = this.last.get(key);
-    if (before !== undefined && now - before < this.gap) return false;
+    if (before !== undefined && now - before < gap) return false;
     this.last.set(key, now);
     return true;
   }

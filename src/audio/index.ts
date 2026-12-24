@@ -1,5 +1,5 @@
 import { MAX_ANGLE } from '../sim/types';
-import { battleCue } from './battle-cues';
+import { BattleEar } from './battle-ear';
 import { CuePlayer } from './cue-player';
 import { heartbeat } from './heartbeat';
 import { clampLevels } from './levels';
@@ -37,6 +37,7 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
   let aiming: ReturnType<Rig['aimTone']> | null = null;
   let aimedAt = 0;
   let danger = 0;
+  const ear = new BattleEar();
   let nextBeat = 0;
 
   /** The rig, if a sound asked for now would be heard now. On a stopped clock they would pile up and all go off together. */
@@ -97,10 +98,16 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
     },
     battle(event) {
       if (event.kind === 'shot') stopAim();
-      play(battleCue(event, { shotSpeed, boss: track === 'chapel-boss' }));
+      play(ear.hear(event, { shotSpeed, boss: track === 'chapel-boss' }));
     },
-    ui(cue) {
-      play(uiCue(cue));
+    ui(cue, plus) {
+      play(uiCue(cue, plus));
+    },
+    setSling(shot) {
+      ear.sling = shot;
+    },
+    setRites(costs) {
+      ear.riteCosts = [...costs];
     },
     aim(angle) {
       if (angle === null) return stopAim();
