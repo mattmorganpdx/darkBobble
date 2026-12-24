@@ -87,7 +87,7 @@ Swapping and drinking a phial are free actions.
 | Fogged orb | Humour hidden until an adjacent orb pops or you hit it |
 | Cursed orb | Pops normally, but each one popped adds curse build-up. Dropping it instead is safe |
 | Chained orb | Needs to be in two matches: the first breaks the chain |
-| Ember orb | When popped, bursts and frees its six neighbours |
+| Ember orb | When popped, bursts and frees its six neighbours. One thrown from the sling bursts where it lands, matched or not |
 | Wild orb | Counts as any humour |
 | Relic | A chest, a key, a cache of motes or your remnant. Cannot be popped. Cut it loose to collect it |
 | Gloam | An enemy. See §4 |
@@ -155,15 +155,17 @@ Chosen at the start; only a starting spread and kit. All can become anything.
 - **Lampwright**: even stats, the plain sling, one extra phial.
 - **Bellfounder**: Vigor and Might, a heavy sling.
 - **Glasscutter**: Finesse and Insight, a light sling, long guide.
-- **Votary**: Attunement, a rite from the start, low health.
-- **Gleaner**: Fortune, few stats, starts with a charm.
+- **Votary**: Attunement, a staff that charges rites and one rite from the start, low health.
+- **Gleaner**: Fortune, few stats, a sling that pays and a charm.
 - **Wretch**: all stats at the floor, nothing but the sling. For those who want it.
 
 ### 5.3 Slings (weapons)
 
 A sling changes how a shot behaves, not just a number. Each scales with one or two stats (grades E to S) and can be reinforced +1 to +10 with glass shards.
 
-Examples: **Censer-sling** (plain, balanced). **Bell-hammer** (the shot shatters the first orb it touches and lodges behind it; the Press counts double). **Needle** (weak, fast; a crit pierces). **Votive Staff** (rites charge faster; weak strike). **Twin Thurible** (fires the current and next orb together in a narrow V).
+Examples: **Censer-sling** (plain, balanced). **Bell-hammer** (the shot shatters the first orb it touches and lodges behind it; the Press counts double). **Needle** (weak, fast; a crit pierces, or bites deeper where there is no room behind). **Votive Staff** (rites charge faster; weak strike). **Twin Thurible** (fires the current and next orb together in a narrow V). **Long Ladle** (throws over the front row).
+
+Nine in all, and every stat has one that grows with it. The full lists of slings, rites and charms are `src/data/{slings,rites,charms}.ts`; where each is found is in `src/data/areas/*-gear.ts`.
 
 ### 5.4 Rites (spells)
 
@@ -171,9 +173,11 @@ Charged by freeing orbs; each has a cost in charge. Equipped at a Lantern, as ma
 
 Examples: **Kindle** (load an ember orb). **Accord** (load a wild orb). **Unbind** (free every orb of the humour you tap). **Stillness** (the Gloam skip their next phase). **Lamplight** (clear fog, show the whole queue for the chamber). **Reprieve** (push the Press back two rows).
 
+Twelve in all: cheap ones to use as a habit, dear ones to save for a moment.
+
 ### 5.5 Charms
 
-Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead.
+Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift.
 
 ### 5.6 Consumables
 

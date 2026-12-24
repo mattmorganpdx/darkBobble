@@ -1525,7 +1525,7 @@ export class Renderer {
   private drawWay(trace: Trace, shot: Shot, pitched: boolean): void {
     const { ctx, sprites } = this;
     const u = this.layout.unit;
-    const { points, lands, through } = trace;
+    const { points, lands, through, drives } = trace;
     const path = this.pathOf(trace);
     const colour = hueOf(shot)?.sigil ?? INK.bone;
     const legs = Math.min(points.length - 1, this.guideBounces + 1);
@@ -1557,11 +1557,12 @@ export class Renderer {
       ctx.globalCompositeOperation = 'source-over';
     }
     const whole = lengthOf(path) <= seen + 1e-9;
-    if (lands && whole) this.drawLanding(lands, shot, colour, pitched, through);
+    if (lands && whole) this.drawLanding(lands, shot, colour, pitched || shot.kind === 'ember', through);
+    if (drives && whole) this.drawThrough(path, drives, true);
     if (through && nearestTo(path, this.inView(through)) <= seen + 1e-9) this.drawThrough(path, through);
   }
 
-  private drawLanding(lands: CellRef, shot: Shot, colour: string, pitched: boolean, through?: CellRef): void {
+  private drawLanding(lands: CellRef, shot: Shot, colour: string, bursts: boolean, through?: CellRef): void {
     const { ctx, sprites } = this;
     const u = this.layout.unit;
     const p = this.onScreen(lands);
@@ -1593,7 +1594,7 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(p.x, p.y, u * 0.45, 0, TAU);
     ctx.stroke();
-    if (pitched) {
+    if (bursts) {
       // How far it will burst.
       ctx.setLineDash([u * 0.16, u * 0.12]);
       ctx.lineDashOffset = -this.idle * u * 0.5;
@@ -1607,8 +1608,8 @@ export class Renderer {
     }
   }
 
-  /** Marks what the shot does more to than touch: cracks over what it breaks, a line through what it pierces, a hoop over what it clears. */
-  private drawThrough(path: Path, at: CellRef): void {
+  /** Marks what the shot does more to than touch: cracks over what it breaks, a line through what it pierces or into what it is driven into, a hoop over what it clears. */
+  private drawThrough(path: Path, at: CellRef, driven = false): void {
     const { ctx } = this;
     const u = this.layout.unit;
     const p = this.onScreen(at);
@@ -1638,6 +1639,18 @@ export class Renderer {
         const d = nearestTo(path, this.inView(at));
         const [a, b] = [along(path, d - 0.3), along(path, d + 0.3)];
         ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+        if (driven) {
+          // It stops in the middle, and the wound spreads from there.
+          strokes(() => {
+            ctx.moveTo(-u * 0.7, 0);
+            ctx.lineTo(0, 0);
+            for (const turn of [-1.9, -0.95, 0, 0.95, 1.9]) {
+              ctx.moveTo(Math.cos(turn) * u * 0.18, Math.sin(turn) * u * 0.18);
+              ctx.lineTo(Math.cos(turn) * u * 0.42, Math.sin(turn) * u * 0.42);
+            }
+          });
+          break;
+        }
         strokes(() => {
           ctx.moveTo(-u * 0.7, 0);
           ctx.lineTo(u * 0.72, 0);

@@ -139,7 +139,8 @@ export interface Enemy {
  * - `shatter`: destroys the first orb or wild it touches, no match needed, and rests in its place. It only breaks the
  *   chain of a chained orb, and rests in front. Anything else stops it as if it were plain.
  * - `needle`: goes through the first thing it touches and rests behind, if that is a fogged orb or an enemy it is about
- *   to crit, and if there is an empty cell behind. Otherwise plain.
+ *   to crit, and if there is an empty cell behind. With no room behind an enemy it rests in front, and the crit is driven
+ *   in for more (`DRIVE_FACTOR`). Otherwise plain.
  * - `twin`: throws the loaded orb and the next at once, a little to the left and right of the aim. One turn for both.
  * - `lob`: goes over the row of the first thing it touches and rests in the row behind, if there is an empty cell
  *   there within an orb of where it comes down. Otherwise plain.
@@ -160,7 +161,7 @@ export interface BattleSling {
  * Rites that take the turn are answered by the Gloam as a shot is, but never count as a miss and leave the queue alone.
  */
 export type RiteEffect =
-  /** Free. Puts this in the sling in place of what is loaded. An ember shot matches as Ember, and bursts when it pops. */
+  /** Free. Puts this in the sling in place of what is loaded. An ember shot matches as Ember, and bursts where it lands whether it matches or not. */
   | { kind: 'load'; shot: 'ember' | 'wild' }
   /** Takes the turn. Frees every orb of a humour, wherever it hangs. It hurts the Gloam as any freeing does. */
   | { kind: 'unbind' }
@@ -418,6 +419,8 @@ export interface Trace {
    * chained), what a `needle` goes through, or what a `lob` goes over. Left out when it flew as a plain shot would.
    */
   through?: CellRef;
+  /** `needle` only: the enemy's cell it touches when it will crit but has no room to go through. The strike does `DRIVE_FACTOR` more. */
+  drives?: CellRef;
   /** `twin` only: the flight of the next orb, which lands second. */
   second?: Trace;
 }

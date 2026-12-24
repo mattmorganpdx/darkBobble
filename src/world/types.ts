@@ -55,9 +55,10 @@ export type LoadoutStat = { [K in keyof Loadout]: Loadout[K] extends number ? K 
 
 /**
  * What a charm or a sling does. A `stat` changes a number of the loadout as it is put together, so the whole game sees
- * it (max health at a Lantern, say): first every `times`, then every `add`. The rest are for the sim to work out in battle.
+ * it (max health at a Lantern, say): first every `times`, then every `add`. `luck` is for the world alone: it multiplies
+ * `luckOf`, so finding nothing is that much rarer. The rest are for the sim to work out in battle.
  */
-export type GearPerk = Perk | { kind: 'stat'; stat: LoadoutStat; times?: number; add?: number };
+export type GearPerk = Perk | { kind: 'stat'; stat: LoadoutStat; times?: number; add?: number } | { kind: 'luck'; times: number };
 
 /** How much of a stat goes into a sling's harm. `GRADE_WORTH` in `src/data/tuning-gear.ts` has the numbers. */
 export type Grade = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';

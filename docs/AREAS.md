@@ -23,6 +23,8 @@ The ids are settled, because stories already point at them: `catacombs` (depth 2
 
 An area that exists before its folder does may have its gear waiting in `src/data/areas/<id>-gear.ts` or `src/data/areas/<id>/gear.ts`. Move it into the folder with `git mv` and use it.
 
+All five below the Chapel do: `<id>-gear.ts` has a chest table, the slain, a merchant's stock, and `PRIZES`, one thing each for the elite and the boss to leave. Every sling, rite and charm there is belongs to one area, and `src/world/gear.test.ts` fails if one goes missing or is placed twice, so carry its import along when you move the file.
+
 ## 2. The registries
 
 Each has a numbered comment for each area. Put your line under your own comment and touch no other, and git merges two areas without a conflict.

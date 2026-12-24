@@ -25,7 +25,7 @@ export function riteRefusal(state: BattleState, slot: number): string {
     case 'reprieve':
       return 'The Press has not gained on you.';
     case 'bolt':
-      return 'There is no one to strike.';
+      return state.enemies.some((e) => e.health > 0) ? 'Nothing here can be struck yet.' : 'There is no one to strike.';
     case 'ward':
       return 'You are warded already.';
     case 'mend':

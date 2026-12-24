@@ -1,6 +1,8 @@
 // Two players for the balance run. Both sweep the angles, try every landing with either orb, and take the best turn
 // they can see. The greedy one looks no further. The parry-aware one reads intents: when a Gloam will act the turn after
 // next, it also looks for the turn that leaves it a parry with the orb it already knows is coming.
+// What they do with rites and items is in ./gear-play.mjs.
+import { foreseen, prepare, ritesInPlaceOfAShot } from './gear-play.mjs';
 
 const ANGLES = 81;
 const DRINK_BELOW = 0.4;
@@ -52,14 +54,14 @@ function value(before, events, sim, readsIntents) {
     else if (e.kind === 'end') score += e.phase === 'won' ? SCORE.won : e.cause === 'vigil' ? SCORE.lost : 0;
   }
   if (readsIntents) score += timing(before, events);
-  // A rite puts nothing in the clot. Of a twin's two, the first will do.
-  const attach = events.find((e) => e.kind === 'attach');
-  if (!attach) return score;
-  const { at, cell } = attach;
-  score -= SCORE.low * (at.row - before.scroll);
-  if (!events.some((e) => e.kind === 'pop') && cell.kind === 'orb') {
+  // None for a rite, and two for a twin, which may have found each other.
+  const attached = events.filter((e) => e.kind === 'attach');
+  const isLeft = !events.some((e) => e.kind === 'pop');
+  for (const { at, cell } of attached) {
+    score -= (SCORE.low * (at.row - before.scroll)) / attached.length;
+    if (!isLeft || cell.kind !== 'orb') continue;
     const like = sim.neighbours(at).some((n) => {
-      const c = before.rows[n.row]?.[n.col];
+      const c = attached.find((a) => a.at.row === n.row && a.at.col === n.col)?.cell ?? before.rows[n.row]?.[n.col];
       return c?.kind === 'orb' && !c.mod && c.humour === cell.humour;
     });
     if (like) score += SCORE.pair;
@@ -78,13 +80,13 @@ function timing(before, events) {
   return score;
 }
 
-/** One angle for each cell that can be reached. */
+/** One angle for each cell that can be reached, or each two for a twin. */
 function landingsOf(state, sim, angles) {
   const landings = new Map();
   for (let i = 0; i < angles; i++) {
     const angle = sim.MAX_ANGLE * ((2 * i) / (angles - 1) - 1);
-    const { points, lands } = sim.battle.trace(state, angle);
-    if (lands && points.length - 2 <= MAX_BOUNCES) landings.set(lands.row * 8 + lands.col, angle);
+    const { points, lands, second } = sim.battle.trace(state, angle);
+    if (lands && points.length - 2 <= MAX_BOUNCES) landings.set(`${lands.row},${lands.col},${second?.lands?.row},${second?.lands?.col}`, angle);
   }
   return [...landings.values()];
 }
@@ -93,27 +95,30 @@ function landingsOf(state, sim, angles) {
 function bestParry(state, sim) {
   if (state.phase !== 'playing' || !state.enemies.some((e) => e.health > 0 && e.countdown === 1)) return 0;
   let best = 0;
-  for (const angle of landingsOf(state, sim, LOOK_ANGLES)) {
-    best = Math.max(best, timing(state, sim.battle.act(copy(state, state.loadout), { kind: 'fire', angle })));
+  // Not even a needle's thrower knows what will crit the turn after this one.
+  const later = { ...state, loadout: { ...state.loadout, critChance: 0 } };
+  for (const angle of landingsOf(later, sim, LOOK_ANGLES)) {
+    best = Math.max(best, timing(state, sim.battle.act(copy(later, later.loadout), { kind: 'fire', angle })));
   }
   return best;
 }
 
 function bestTurn(state, sim, readsIntents) {
-  // The bot may not know which strikes will crit.
-  const loadout = { ...state.loadout, critChance: 0 };
+  const loadout = foreseen(state.loadout);
   const turns = [];
-  for (const command of ritesInPlaceOfAShot(state, sim)) {
+  for (const { command, price } of ritesInPlaceOfAShot(state, sim)) {
     const after = copy(state, loadout);
-    turns.push({ command, after, score: value(state, sim.battle.act(after, command), sim, readsIntents) });
+    const events = sim.battle.act(after, command);
+    turns.push({ command, after, events, score: value(state, events, sim, readsIntents) - price });
   }
   for (const swap of [false, true]) {
     for (const angle of landingsOf(state, sim, ANGLES)) {
       const after = copy(state, loadout);
-      // Nor what the Gloam will pick at random.
-      if (readsIntents) after.rng ^= 0x2f6e2b1;
+      // Nor what the Gloam will pick at random. A needle's crit hangs on the same number, and that it can see.
+      if (readsIntents && loadout.sling.shot !== 'needle') after.rng ^= 0x2f6e2b1;
       if (swap) sim.battle.act(after, { kind: 'swap' });
-      turns.push({ angle, swap, after, score: value(state, sim.battle.act(after, { kind: 'fire', angle }), sim, readsIntents) });
+      const events = sim.battle.act(after, { kind: 'fire', angle });
+      turns.push({ angle, swap, after, events, score: value(state, events, sim, readsIntents) });
     }
   }
   // Earlier turns win ties, as the sort is stable.
@@ -132,32 +137,6 @@ function isThirsty({ player, enemies }, readsIntents) {
   return readsIntents && due >= player.health;
 }
 
-const aimedCells = (state, slot, sim) => {
-  const cells = sim.riteTargets(state, slot);
-  const { kind } = state.loadout.rites[slot].effect;
-  // One cell stands for its humour or its enemy.
-  const what = ({ row, col }) => (kind === 'unbind' ? state.rows[row][col].humour : kind === 'bolt' ? state.rows[row][col].id : `${row},${col}`);
-  return [...new Map(cells.map((at) => [what(at), at])).values()];
-};
-
-function ritesInPlaceOfAShot(state, sim) {
-  return state.loadout.rites.flatMap(({ effect }, slot) =>
-    sim.RITE_RULES[effect.kind].takesTurn && sim.canCast(state, slot) ? aimedCells(state, slot, sim).map((target) => ({ kind: 'rite', slot, target })) : [],
-  );
-}
-
-/** Rites that cost no turn are used as soon as they can be, except those that answer a blow: they wait for one. */
-function useFreeRites(state, sim) {
-  const struckNext = state.enemies.some((e) => e.health > 0 && e.countdown === 1 && e.intent.kind === 'strike');
-  for (const [slot, { effect }] of state.loadout.rites.entries()) {
-    if (sim.RITE_RULES[effect.kind].takesTurn || !sim.canCast(state, slot)) continue;
-    if ((effect.kind === 'still' || effect.kind === 'ward') && !struckNext) continue;
-    // It only bursts when it is matched, and it matches as Ember.
-    if (effect.kind === 'load' && effect.shot === 'ember' && !state.rows.flat().some((c) => c?.kind === 'orb' && c.humour === 'ember')) continue;
-    sim.battle.act(state, { kind: 'rite', slot, target: aimedCells(state, slot, sim)[0] });
-  }
-}
-
 /** Plays one chamber to its end. `aim` is how far shots stray, in radians. `readsIntents` is what makes a bot parry-aware. */
 export function play(sim, chamber, loadout, carried, seed, aim, readsIntents) {
   const state = sim.battle.start(chamber, loadout, carried, seed);
@@ -166,8 +145,7 @@ export function play(sim, chamber, loadout, carried, seed, aim, readsIntents) {
   const slip = () => aim * Math.sqrt(-2 * Math.log(1 - hand.float())) * Math.cos(2 * Math.PI * hand.float());
   while (state.phase === 'playing' && state.turn < 500) {
     while (isThirsty(state, readsIntents) && sim.battle.act(state, { kind: 'phial' }).length > 0) tally.phials++;
-    useFreeRites(state, sim);
-    const { angle, swap, command } = bestTurn(state, sim, readsIntents);
+    const { angle, swap, command } = prepare(state, sim, (s) => bestTurn(s, sim, readsIntents), (s) => copy(s, s.loadout));
     if (swap) sim.battle.act(state, { kind: 'swap' });
     for (const e of sim.battle.act(state, command ?? { kind: 'fire', angle: angle + slip() })) {
       if (e.kind === 'wound') tally.hurt += e.amount;
