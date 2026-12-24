@@ -1,7 +1,9 @@
-// Orbs, stones and relics, each drawn once per screen size and then stamped.
-import { HUMOURS, type Cell, type Humour, type RelicKind, type Shot } from '../sim/types';
+// Orbs, stones and relics, each drawn once per screen size and then stamped (see ./things.ts).
+import { HUMOURS, type Cell, type Humour, type OrbMod, type RelicKind, type Shot } from '../sim/types';
 import { diamond, linear, radial, sprite, TAU, type Ctx } from './canvas';
-import { alpha, GLASS, INK, type Glass } from './palette';
+import { drawChain, drawCoal, drawCurse, drawFogged, drawVeil } from './mods';
+import { alpha, GLASS, type Glass } from './palette';
+import { drawRelic } from './relics';
 
 /** Sigils are drawn in a box from -1 to 1 with the current fill and stroke. */
 const SIGILS: Record<Humour | 'wild', (ctx: Ctx) => void> = {
@@ -250,108 +252,6 @@ function drawStone(ctx: Ctx, r: number): void {
   ctx.stroke();
 }
 
-const RELIC_LIGHT: Record<RelicKind, string> = { motes: '#ffe9b0', chest: '#ffb35c', key: '#ffe08a', lever: '#d0b48a', remnant: '#a9ffe0' };
-
-function relicGlyph(ctx: Ctx, kind: RelicKind, r: number): void {
-  ctx.lineWidth = r * 0.12;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  switch (kind) {
-    case 'motes':
-    case 'remnant':
-      for (const [x, y, s] of [[0, 0.04, 0.3], [-0.36, 0.3, 0.12], [0.38, 0.2, 0.14], [0.26, -0.38, 0.12], [-0.32, -0.28, 0.14]]) {
-        diamond(ctx, x * r, y * r, s * r);
-        ctx.fill();
-      }
-      return;
-    case 'chest':
-      ctx.strokeRect(-r * 0.42, -r * 0.06, r * 0.84, r * 0.42);
-      ctx.moveTo(-r * 0.42, -r * 0.06);
-      ctx.quadraticCurveTo(0, -r * 0.62, r * 0.42, -r * 0.06);
-      break;
-    case 'key':
-      ctx.arc(0, -r * 0.26, r * 0.19, 0, TAU);
-      ctx.moveTo(0, -r * 0.07);
-      ctx.lineTo(0, r * 0.45);
-      ctx.moveTo(0, r * 0.42);
-      ctx.lineTo(r * 0.2, r * 0.42);
-      ctx.moveTo(0, r * 0.2);
-      ctx.lineTo(r * 0.16, r * 0.2);
-      break;
-    case 'lever':
-      ctx.moveTo(-r * 0.35, r * 0.35);
-      ctx.lineTo(r * 0.35, r * 0.35);
-      ctx.moveTo(0, r * 0.35);
-      ctx.lineTo(r * 0.26, -r * 0.4);
-      break;
-  }
-  ctx.stroke();
-}
-
-/** A bronze reliquary with a light inside. */
-function drawRelic(ctx: Ctx, r: number, kind: RelicKind): void {
-  const light = RELIC_LIGHT[kind];
-  ctx.fillStyle = radial(ctx, 0, 0, r, [
-    [0, alpha(light, 0.4)],
-    [0.5, '#3a2a12'],
-    [0.75, '#1d1409'],
-    [1, '#0d0906'],
-  ]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.95, 0, TAU);
-  ctx.fill();
-  ctx.save();
-  ctx.fillStyle = ctx.strokeStyle = light;
-  ctx.shadowColor = light;
-  ctx.shadowBlur = r * 0.35;
-  relicGlyph(ctx, kind, r);
-  ctx.restore();
-  ctx.lineWidth = r * 0.17;
-  ctx.strokeStyle = linear(ctx, -r, -r, r, r, [
-    [0, INK.goldBright],
-    [0.4, INK.gold],
-    [1, INK.goldDark],
-  ]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.86, 0, TAU);
-  ctx.stroke();
-  for (let i = 0; i < 4; i++) {
-    const a = (i * TAU) / 4;
-    diamond(ctx, Math.cos(a) * r * 0.84, Math.sin(a) * r * 0.84, r * 0.17);
-    ctx.fillStyle = INK.goldBright;
-    ctx.fill();
-    ctx.lineWidth = r * 0.04;
-    ctx.strokeStyle = '#1a1208';
-    ctx.stroke();
-  }
-}
-
-/** Stand-in until the Gloam get their own art. */
-function drawGloam(ctx: Ctx, r: number): void {
-  ctx.fillStyle = radial(ctx, 0, 0, r, [
-    [0, '#2a0f14'],
-    [0.6, '#120a10'],
-    [1, '#050407'],
-  ]);
-  ctx.beginPath();
-  ctx.arc(0, 0, r * 0.97, 0, TAU);
-  ctx.fill();
-  ctx.save();
-  ctx.shadowColor = '#ff3a20';
-  ctx.shadowBlur = r * 0.5;
-  ctx.fillStyle = '#ff6a3c';
-  ctx.beginPath();
-  ctx.moveTo(-r * 0.6, 0);
-  ctx.quadraticCurveTo(0, -r * 0.55, r * 0.6, 0);
-  ctx.quadraticCurveTo(0, r * 0.55, -r * 0.6, 0);
-  ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = '#0a0506';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, r * 0.1, r * 0.26, 0, 0, TAU);
-  ctx.fill();
-}
-
 const softGlow = (size: number, colour: string): HTMLCanvasElement =>
   sprite(size, (ctx, half) => {
     ctx.fillStyle = radial(ctx, 0, 0, half, [
@@ -363,17 +263,23 @@ const softGlow = (size: number, colour: string): HTMLCanvasElement =>
     ctx.fillRect(-half, -half, half * 2, half * 2);
   });
 
+export type LightName = 'warm' | 'white' | 'red' | 'gold' | 'violet' | 'pale' | 'green' | 'ash';
+
 export interface Sprites {
-  /** The body of whatever fills a cell, one orb diameter across. */
-  cell(cell: Cell): HTMLCanvasElement;
-  shot(shot: Shot): HTMLCanvasElement;
-  /** A soft light in the thing's colour, or `null` for things that give none. */
-  glow(thing: Cell | Shot): HTMLCanvasElement | null;
-  light: Record<'warm' | 'white' | 'red' | 'gold', HTMLCanvasElement>;
+  orbs: Record<Humour, HTMLCanvasElement>;
+  /** A wild orb, once for each humour it passes through. */
+  wild: HTMLCanvasElement[];
+  stone: HTMLCanvasElement;
+  relics: Record<RelicKind, HTMLCanvasElement>;
+  fogged: HTMLCanvasElement;
+  /** What is laid over an orb for its mod. `fog` is the veil that turns over a fogged one. */
+  over: Record<OrbMod, HTMLCanvasElement>;
+  glows: Record<Humour | 'wild', HTMLCanvasElement>;
+  light: Record<LightName, HTMLCanvasElement>;
   shadow: HTMLCanvasElement;
 }
 
-/** The colour a cell or shot burns with. */
+/** The colour a cell or shot breaks into. */
 export function hueOf(thing: Cell | Shot): Glass | null {
   switch (thing.kind) {
     case 'orb':
@@ -389,53 +295,28 @@ export function hueOf(thing: Cell | Shot): Glass | null {
 
 export function makeSprites(unitPx: number): Sprites {
   const r = unitPx * 0.49;
-  const names = [...HUMOURS, 'wild'] as const;
   const each = <K extends string>(keys: readonly K[], draw: (k: K) => HTMLCanvasElement) =>
     Object.fromEntries(keys.map((k) => [k, draw(k)])) as Record<K, HTMLCanvasElement>;
+  const overlay = (draw: (ctx: Ctx, r: number) => void) => sprite(unitPx, (ctx) => draw(ctx, r));
 
-  const orbs = each(names, (n) => sprite(unitPx, (ctx) => drawGlass(ctx, r, GLASS[n], n)));
-  const relics = each(['motes', 'chest', 'key', 'lever', 'remnant'] as const, (k) => sprite(unitPx, (ctx) => drawRelic(ctx, r, k)));
-  const stone = sprite(unitPx, (ctx) => drawStone(ctx, r));
-  const gloam = sprite(unitPx, (ctx) => drawGloam(ctx, r));
-  const glows = each(names, (n) => softGlow(unitPx, GLASS[n].glow));
-  const light = { warm: softGlow(128, '#ff9a3c'), white: softGlow(64, '#fff4dc'), red: softGlow(128, '#d8200e'), gold: softGlow(64, '#ffcf6a') };
-
-  const bodyOf = (thing: Cell | Shot): HTMLCanvasElement => {
-    switch (thing.kind) {
-      case 'orb':
-        return orbs[thing.humour];
-      case 'ember':
-        return orbs.ember;
-      case 'wild':
-        return orbs.wild;
-      case 'stone':
-        return stone;
-      case 'relic':
-        return relics[thing.relic];
-      case 'enemy':
-        return gloam;
-    }
-  };
   return {
-    cell: bodyOf,
-    shot: bodyOf,
-    glow(thing) {
-      switch (thing.kind) {
-        case 'orb':
-          return glows[thing.humour];
-        case 'ember':
-          return glows.ember;
-        case 'wild':
-          return glows.wild;
-        case 'relic':
-          return light.gold;
-        case 'enemy':
-          return light.red;
-        case 'stone':
-          return null;
-      }
+    orbs: each(HUMOURS, (h) => sprite(unitPx, (ctx) => drawGlass(ctx, r, GLASS[h], h))),
+    wild: HUMOURS.map((h) => sprite(unitPx, (ctx) => drawGlass(ctx, r, { ...GLASS[h], sigil: '#ffffff' }, 'wild'))),
+    stone: overlay(drawStone),
+    relics: each(['motes', 'chest', 'key', 'lever', 'remnant'] as const, (k) => sprite(unitPx, (ctx) => drawRelic(ctx, r, k))),
+    fogged: overlay(drawFogged),
+    over: { fog: overlay(drawVeil), cursed: overlay(drawCurse), chained: overlay(drawChain), ember: overlay(drawCoal) },
+    glows: each([...HUMOURS, 'wild'] as const, (n) => softGlow(unitPx, GLASS[n].glow)),
+    light: {
+      warm: softGlow(128, '#ff9a3c'),
+      white: softGlow(64, '#fff4dc'),
+      red: softGlow(128, '#d8200e'),
+      gold: softGlow(64, '#ffcf6a'),
+      violet: softGlow(64, '#9a3cf0'),
+      pale: softGlow(64, '#8ffbe4'),
+      green: softGlow(64, '#8fe070'),
+      ash: softGlow(64, '#9aa6b4'),
     },
-    light,
     shadow: sprite(96, (ctx, half) => {
       ctx.fillStyle = radial(ctx, 0, 0, half, [
         [0, 'rgba(0,0,0,0.85)'],

@@ -48,6 +48,21 @@ export function diamond(ctx: Ctx, x: number, y: number, r: number): void {
   ctx.closePath();
 }
 
+/** A flame standing on a wick, `size` its width. */
+export function flame(ctx: Ctx, x: number, y: number, size: number, lean: number, outer = '#ff7a1c', inner = '#ffe2a0'): void {
+  for (const [k, colour] of [[1, outer], [0.62, inner]] as const) {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(x + lean, y - size * 1.9 * k);
+    ctx.quadraticCurveTo(x + size * 0.62 * k, y - size * 0.45 * k, x, y);
+    ctx.quadraticCurveTo(x - size * 0.62 * k, y - size * 0.45 * k, x + lean, y - size * 1.9 * k);
+    ctx.fill();
+  }
+}
+
+/** How bright a flame burns now, around 0.82. `n` tells flames apart. */
+export const flicker = (time: number, n: number): number => 0.82 + 0.12 * Math.sin(time * 9 + n * 4) + 0.06 * Math.sin(time * 23 + n * 7);
+
 export const font = (px: number, style = ''): string => `${style} ${px}px ${SERIF}`.trim();
 
 /** Letter-spaced text. Drawn a letter at a time because `ctx.letterSpacing` is missing on older phones. */
