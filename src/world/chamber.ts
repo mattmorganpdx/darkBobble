@@ -33,7 +33,7 @@ export function generateChamber(id: string, name: string, params: ChamberParams,
   for (const { mark, share, rng: own } of features) mark?.({ board, share, rng: own });
   // Its own generator, so the rest of the chamber is the same with or without it.
   if (remnant > 0) placeRemnant(board, outline, enemies, remnant, rngOf({ rng: seed ^ 0x5eed }));
-  return { id, name, goal: params.goal, rows: board, enemies, humours: [...params.humours], missLimit: params.missLimit };
+  return { id, name, goal: params.goal, rows: board, enemies, humours: [...params.humours], missLimit: params.missLimit, ...(params.sunk && { sunk: params.sunk }) };
 }
 
 function placeEnemies(board: Board, outline: Silhouette, params: ChamberParams, rng: Rng): ChamberDef['enemies'] {

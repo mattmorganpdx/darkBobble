@@ -322,6 +322,8 @@ export interface ChamberDef {
   humours: Humour[];
   /** Misses before the clot is pressed a row. */
   missLimit: number;
+  /** Rows the clot has been pressed before the first shot. None if left out. */
+  sunk?: number;
   /** All 1 if left out. */
   scale?: Scale;
 }

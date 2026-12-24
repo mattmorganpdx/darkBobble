@@ -198,6 +198,8 @@ export interface ChamberParams extends ChamberStyle {
   /** Share of the clot that is stone. */
   stone: number;
   missLimit: number;
+  /** Rows it has already been pressed on the way in, 0 to 3. A large clear takes them back as it does any other. */
+  sunk?: number;
   enemies: Array<Placement & { def: string }>;
   /** `value` is motes for `motes`. A chest rolls its own and a lever needs none. */
   relics: Array<Placement & { relic: Exclude<RelicKind, 'remnant'>; value?: number }>;
