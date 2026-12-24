@@ -123,6 +123,8 @@ function useFreeRites(state, sim) {
   for (const [slot, { effect }] of state.loadout.rites.entries()) {
     if (sim.RITE_RULES[effect.kind].takesTurn || !sim.canCast(state, slot)) continue;
     if ((effect.kind === 'still' || effect.kind === 'ward') && !struckNext) continue;
+    // It only bursts when it is matched, and it matches as Ember.
+    if (effect.kind === 'load' && effect.shot === 'ember' && !state.rows.flat().some((c) => c?.kind === 'orb' && c.humour === 'ember')) continue;
     sim.battle.act(state, { kind: 'rite', slot, target: aimedCells(state, slot, sim)[0] });
   }
 }

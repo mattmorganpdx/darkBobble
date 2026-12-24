@@ -124,7 +124,7 @@ export interface BattleSling {
  * Rites that take the turn are answered by the Gloam as a shot is, but never count as a miss and leave the queue alone.
  */
 export type RiteEffect =
-  /** Free. Puts this in the sling in place of what is loaded. */
+  /** Free. Puts this in the sling in place of what is loaded. An ember shot matches as Ember, and bursts when it pops. */
   | { kind: 'load'; shot: 'ember' | 'wild' }
   /** Takes the turn. Frees every orb of a humour, wherever it hangs. It hurts the Gloam as any freeing does. */
   | { kind: 'unbind' }
