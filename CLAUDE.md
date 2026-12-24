@@ -1,0 +1,26 @@
+# Ashen Vigil
+
+Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `docs/ROADMAP.md` (milestones) before changing anything.
+
+## Commands
+
+- `pnpm dev` — dev server
+- `pnpm check` — typecheck + tests + build. Must pass before a PR.
+- `pnpm test` — vitest only
+- `pnpm shot [out.png]` — headless phone-sized screenshot of the built game
+
+## Rules
+
+- All content is original. Never use names, characters, level layouts, music or art from existing games. Use the vocabulary in GDD §2.
+- `src/sim` and `src/world` are pure simulation: no DOM, no `window`, no `Date`, no `Math.random`. Randomness comes from `src/core/rng.ts`. They are unit-tested in Node.
+- The sim is turn-based. A command goes in, the state is mutated, a list of `BattleEvent`s comes out (`src/sim/types.ts`). `src/render`, `src/ui` and `src/audio` play events back and read state. They never mutate sim state.
+- Sim state must be plain JSON (no classes, Maps, Sets or functions) so it can be saved after every turn.
+- Cross-module contracts live in each module's `types.ts`. Changing one is allowed when the issue needs it, but call it out in the PR description — other work depends on them.
+- Sim units: one orb diameter = 1, x right, y down, row 0 is the ceiling. Angles are radians from straight up, positive to the right.
+- Portrait phone is the target: 390×844 CSS px is the reference screen. Touch targets at least 44 px.
+- No runtime dependencies. No asset downloads: art is drawn on canvas, audio is synthesized.
+- Tunable numbers live in data tables (`src/sim/tuning.ts`, `src/data/*`), not scattered through logic.
+
+## Workflow
+
+One GitHub issue per branch per PR. Stay inside the module(s) the issue names; if you must touch another, keep it minimal and say so. PR body: what changed, how you verified it, anything you were unsure about, `Closes #N`.

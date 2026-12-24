@@ -1,0 +1,7 @@
+node_modules
+dist
+.worktrees
+.claude/worktrees
+*.local
+shot*.png
+shots

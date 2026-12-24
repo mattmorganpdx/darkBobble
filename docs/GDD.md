@@ -1,0 +1,234 @@
+# Ashen Vigil: game design
+
+A dark-fantasy orb-shooter RPG for the phone. You aim, bank shots off the walls and match three, as in the arcade bubble shooters of the 90s. Around that sits a punishing, patient action-RPG: stats, gear, lanterns to rest at, bosses to learn, and a currency you lose when you die and can win back if you return to where you fell.
+
+Everything here is original: names, places, creatures, art and sound. The genre mechanics are shared with many games; nothing is taken from any one of them.
+
+## 1. Pillars
+
+1. **The shot is the game.** One thumb, one aim, one release. Every system must make the next shot more interesting, never get in its way.
+2. **Death teaches.** Chambers are the same each time you return, so you learn them. Dying costs something real and gives you a reason to go back.
+3. **Builds matter.** Two players at the same level should be able to play differently: a heavy sling that punches through, a caster who charges rites, a gambler stacking fortune.
+4. **No end.** The Vigil turns over into harder cycles, and the Deepwell goes down for as long as you can.
+5. **Phone first.** Portrait, one-handed, playable offline, resumes exactly where you left it, fine in 90-second sittings.
+
+## 2. Fiction
+
+The Lanterns that guided the dead have gone out. Souls that cannot pass on harden into **soulglass**: orbs of coloured glass that clot together and sink through the shafts of the **Underkeep**. Three souls of one humour, brought together, remember what they were and go free.
+
+You are the last **Lampwright**. You carry a censer-sling that throws soulglass, a few phials of lamp oil, and the duty to relight the Lanterns on the way down. The things that live in the clot, the **Gloam**, would prefer the dark.
+
+Tone: quiet, mournful, dry. Sparse item descriptions that hint at the story. No jokes in the UI; the occasional bleak one in a description.
+
+Vocabulary (use these, consistently):
+
+| Term | Meaning |
+|---|---|
+| Soulglass, orb | The coloured spheres |
+| Humour | An orb's colour: Ember (red), Tide (blue), Moss (green), Gilt (yellow), Dusk (violet), Bone (white) |
+| Clot | The hanging mass of orbs in a chamber |
+| Chamber | One battle |
+| Lantern | Rest point: checkpoint, level up, refill |
+| Motes | Currency and experience. Dropped on death |
+| Remnant | Your dropped motes, lodged in the clot where you fell |
+| Phial | Healing charge, refilled at a Lantern |
+| Rite | A spell, charged by freeing souls |
+| Charm | Passive trinket |
+| Gloam | Enemies |
+| The Press | The clot sinking toward you |
+| Cycle | One full pass through the Underkeep (New Game+ is cycle 2, and so on) |
+
+Banner lines: death **THE LIGHT FAILS**, boss kill **VIGIL KEPT**, lantern lit **LANTERN KINDLED**, remnant recovered **MOTES RECLAIMED**.
+
+## 3. The chamber (core mechanics)
+
+### 3.1 Field
+
+- A hex-packed grid, **8 orbs wide**: even rows hold 8 cells, odd rows 7, offset by half an orb.
+- Sim units: one orb diameter = 1. Field width = 8. Row pitch = √3/2.
+- Row 0 is the ceiling. A chamber may be far taller than the screen; the view shows the bottom of the clot.
+- The **vigil line** sits 12 rows below the top of the view. If any orb rests at or below it after a turn, you die.
+- The sling sits bottom centre, below the vigil line.
+
+### 3.2 The shot
+
+- Drag anywhere to aim, release to fire. An aim guide shows the path; its length and whether it shows the bounce depend on Insight.
+- Angle is limited to 80° either side of straight up.
+- The orb flies straight, reflects off the side walls, and stops when it touches an orb or the ceiling. It snaps to the nearest empty cell.
+- **Three or more touching orbs of one humour** including the new one go free (pop).
+- Anything no longer connected to the ceiling **falls**. Falling orbs are worth more than popped ones.
+- You see the current orb and the next. You can **swap** them (tap the sling). Higher Insight shows more of the queue.
+- The queue only offers humours still present in the clot.
+
+### 3.3 The Press and the view
+
+- The view follows the lowest orb: at chamber start it sits 8 rows down the view. When you clear the bottom, the clot sinks to keep its lowest orb there, revealing more from above.
+- **The Press**: each turn that frees nothing adds to a miss count. At the chamber's miss limit (5 by default, shown as pips), the clot sinks one extra row and the count resets. Enemies can also press.
+- A large clear (7+ orbs freed in one turn) pushes the clot back one row, if it has been pressed.
+
+### 3.4 Turn order
+
+The sim is turn-based and has no clock. One turn:
+
+1. Player action: fire (or a rite that takes the turn).
+2. Attach, pop, fall. Damage to enemies. Deaths, then anything they were holding falls.
+3. Relics that fell are collected (motes, chests, your remnant).
+4. Gloam phase: each living enemy's intent counts down; at zero it acts.
+5. The Press. Check victory, then death.
+6. Refill the queue.
+
+Swapping and drinking a phial are free actions.
+
+### 3.5 Special cells
+
+| Cell | Behaviour |
+|---|---|
+| Stone | No humour. Never pops. Falls when cut loose |
+| Fogged orb | Humour hidden until an adjacent orb pops or you hit it |
+| Cursed orb | Pops normally, but each one popped adds curse build-up. Dropping it instead is safe |
+| Chained orb | Needs to be in two matches: the first breaks the chain |
+| Ember orb | When popped, bursts and frees its six neighbours |
+| Wild orb | Counts as any humour |
+| Relic | A chest, a key, a cache of motes or your remnant. Cannot be popped. Cut it loose to collect it |
+| Gloam | An enemy. See §4 |
+
+### 3.6 Goals
+
+Each chamber has one: **Free them all** (clear the clot), **Slay** (kill every Gloam), **Reach** (cut loose a specific relic), or **Boss**.
+
+## 4. Combat
+
+### 4.1 You
+
+- **Health.** Enemy strikes reduce it. At zero you die. The vigil line kills outright.
+- **Phials.** Tap to drink: restores a share of health. Free action. Three to start; more can be found.
+- **Curse** builds up from cursed orbs and some enemies. When the bar fills you are hollowed: max health halved until you rest or use a cure.
+
+### 4.2 Hurting the Gloam
+
+Enemies live in the clot, in one cell or several.
+
+- **Freeing damage.** Each orb popped next to an enemy hurts it for your Might-scaled power. Popping its weakness humour doubles it.
+- **Strike damage.** Landing a shot directly against an enemy does a small Finesse-scaled hit, with a chance to crit.
+- **The drop.** Cutting an enemy loose from the ceiling makes it fall. Ordinary Gloam die outright. This is the big play, and chambers are built to offer it.
+- **Rooted** enemies (bosses, some elites) hold themselves up and count as attached to the ceiling. They cannot be dropped; orbs hanging from them stay up.
+- **Falling orbs** that pass a rooted enemy on the way down do not hurt it. Keep it simple.
+
+### 4.3 Intents and the parry
+
+Every enemy shows what it will do next and in how many turns.
+
+- **Parry.** Hurt an enemy on the turn before it acts (countdown at 1) for at least its poise value in one turn and it **staggers**: the action is cancelled, the countdown resets, and it takes half again as much damage until it recovers next turn.
+- This is the timing skill of the game. The guide and the intent icon flash when a parry is on.
+
+### 4.4 What enemies do
+
+Actions are data, shared by every enemy: `strike` (damage you), `press` (sink the clot a row), `petrify` (turn nearby orbs to stone), `shroud` (fog nearby orbs), `taint` (curse nearby orbs), `grow` (add orbs around itself), `mend` (heal itself or another), `summon` (place a lesser Gloam), `snatch` (turn your loaded orb to stone), `recolour` (scramble nearby humours).
+
+### 4.5 Bosses
+
+Multi-cell, rooted, with phases at health thresholds. Each has a pattern of intents to learn, a weakness humour, and one mechanic that is its own. A boss chamber is won by killing it; the clot around it regrows through its `grow` action so there is always something to match.
+
+## 5. The character
+
+### 5.1 Stats
+
+Level = the sum of what you have bought. Each level costs more motes than the last.
+
+| Stat | Does |
+|---|---|
+| **Vigor** | Max health |
+| **Might** | Freeing damage |
+| **Finesse** | Strike damage, crit chance |
+| **Insight** | Aim guide length and bounces; queue depth at thresholds; shows enemy numbers |
+| **Attunement** | Rite slots at thresholds; rite charge rate |
+| **Fortune** | Motes gained, loot, chance of a wild orb in the queue |
+
+Soft caps: returns fall off after 20 and again after 40, so no stat is ever useless and none is the only answer.
+
+### 5.2 Origins
+
+Chosen at the start; only a starting spread and kit. All can become anything.
+
+- **Lampwright**: even stats, the plain sling, one extra phial.
+- **Bellfounder**: Vigor and Might, a heavy sling.
+- **Glasscutter**: Finesse and Insight, a light sling, long guide.
+- **Votary**: Attunement, a rite from the start, low health.
+- **Gleaner**: Fortune, few stats, starts with a charm.
+- **Wretch**: all stats at the floor, nothing but the sling. For those who want it.
+
+### 5.3 Slings (weapons)
+
+A sling changes how a shot behaves, not just a number. Each scales with one or two stats (grades E to S) and can be reinforced +1 to +10 with glass shards.
+
+Examples: **Censer-sling** (plain, balanced). **Bell-hammer** (the shot shatters the first orb it touches and lodges behind it; the Press counts double). **Needle** (weak, fast; a crit pierces). **Votive Staff** (rites charge faster; weak strike). **Twin Thurible** (fires the current and next orb together in a narrow V).
+
+### 5.4 Rites (spells)
+
+Charged by freeing orbs; each has a cost in charge. Equipped at a Lantern, as many as your Attunement gives slots.
+
+Examples: **Kindle** (load an ember orb). **Accord** (load a wild orb). **Unbind** (free every orb of the humour you tap). **Stillness** (the Gloam skip their next phase). **Lamplight** (clear fog, show the whole queue for the chamber). **Reprieve** (push the Press back two rows).
+
+### 5.5 Charms
+
+Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead.
+
+### 5.6 Consumables
+
+Phials (refilled at Lanterns), pitch flasks (burst on impact), homeward wick (return to the last Lantern with your motes), cure-all.
+
+## 6. The world
+
+### 6.1 Structure
+
+The Underkeep is a chain of **areas**. Each is a small map of nodes: Lanterns, chambers, an elite, a treasure chamber, sometimes a merchant or a wanderer, and a boss behind a sealed door.
+
+- From a Lantern you travel node to node. Health, phials and curse carry between chambers.
+- **Resting at a Lantern** refills health and phials, cures curse, and **resets every chamber** in the area (bosses and opened shortcuts stay done).
+- A chamber's layout is fixed for the cycle: the same clot every time you return. The queue is not.
+- **Shortcuts**: some chambers hold a lever relic. Drop it and a short path from the Lantern to the boss opens for good.
+
+### 6.2 Death
+
+- **THE LIGHT FAILS.** You wake at the last Lantern you rested at. Everything resets as if you had rested.
+- Your carried motes stay behind as a **remnant**, a relic lodged in the clot of the chamber where you died. Cut it loose to take them back.
+- Die again first and they are gone.
+
+### 6.3 Areas (cycle 1)
+
+1. **The Sunken Chapel**. Tutorial in all but name. Boss: **the Chandler**, a mass of candle wax that grows its own clot.
+2. **Tallow Catacombs**. Stone and chains. Boss: **the Ossuary Twins**.
+3. **The Drowned Archive**. Fog and recolouring. Boss: **the Reader Beneath**.
+4. **Moth Gardens**. Summoners, curse. Boss: **Mother of Moths**.
+5. **The Foundry of Bells**. Pressers, armour. Boss: **the Bell That Eats**.
+6. **The Lightless Throne**. Everything. Boss: **the First Lampwright**.
+
+### 6.4 No end
+
+- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb.
+- **The Deepwell.** Opens after the first boss. An endless descent of generated chambers with a Lantern every five floors. Depth is recorded. Motes found there are real. Dying loses the run's depth, not your character.
+- **Lifetime motes freed** is the game's score. The counter has nine digits and stops at 999,999,999.
+
+### 6.5 Others
+
+- **Wanderers**: a handful of characters met at fixed nodes whose short stories advance when you find them again. Some sell, one reinforces slings, one teaches rites.
+- **Scratched messages**: short lines found in chambers, built from a fixed vocabulary ("bank shot ahead", "be wary of left"). Some lie.
+- **Oaths** (later): pick one of several orders for a standing bonus and a task list.
+
+## 7. Presentation
+
+- **Portrait canvas**, drawn procedurally. Orbs are dark glass with a glow in their humour and a **sigil** per humour, so colour is never the only cue.
+- Palette: near-black stone, tarnished gold, bone white, one saturated colour per humour. Serif type, wide letter-spacing for titles.
+- Menus are DOM over the canvas: large touch targets, readable at arm's length.
+- **Audio** is synthesized in the browser: a low drone per area, bell and choir tones, glass sounds for the orbs, a theme per boss. Silent until the first touch.
+- Feedback you can feel: a short vibration on pops, drops and hits where the phone supports it.
+- Options: sound and music levels, vibration, reduced motion, colour-blind sigils larger, left-handed layout.
+
+## 8. Technology
+
+- TypeScript, Vite, Canvas 2D. No runtime dependencies. No downloaded art or audio.
+- **The simulation is pure and deterministic**: no DOM, no clock, seeded randomness. A turn goes in as a command and comes out as a list of events. The renderer plays the events back; bots play thousands of chambers in Node for balance.
+- **Saves** in `localStorage`, versioned and migrated, written after every turn so a closed tab loses nothing.
+- **Installable**: web app manifest and a service worker, playable offline.
+- Deployed to GitHub Pages from `main`.
+- Budgets: under 400 kB of JavaScript, 60 fps on a mid-range phone, first paint under a second on a warm cache.
