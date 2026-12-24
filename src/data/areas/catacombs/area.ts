@@ -72,7 +72,7 @@ export const CATACOMBS: AreaDef = {
         density: 1,
         clump: 2,
         stone: 0,
-        missLimit: 4,
+        missLimit: 3,
         enemies: [{ def: 'shelfmate', depth: 0.4, place: 'pair' }],
         relics: [
           { relic: 'chest', depth: 0.12, place: 'centre' },
@@ -96,7 +96,7 @@ export const CATACOMBS: AreaDef = {
         density: 0.96,
         clump: 3,
         stone: 0,
-        missLimit: 5,
+        missLimit: 6,
         enemies: [
           { def: 'leadlined', depth: 0.25, place: 'pair' },
           { def: 'fat-jar', depth: 0.6, place: 'centre' },
@@ -121,7 +121,7 @@ export const CATACOMBS: AreaDef = {
         density: 1,
         clump: 3,
         stone: 0,
-        missLimit: 6,
+        missLimit: 7,
         enemies: [{ def: 'leadlined', depth: 0.4, place: 'pair' }],
         relics: [{ relic: 'motes', value: 50, depth: 0.3, place: 'centre' }],
       },
@@ -136,13 +136,13 @@ export const CATACOMBS: AreaDef = {
       chamber: {
         goal: { kind: 'reach', relic: 'chest' },
         features: [{ kind: 'veins', share: 0.1 }],
-        rows: 19,
+        rows: 24,
         humours: ['tide', 'ember', 'gilt', 'bone', 'moss'],
         shapes: [],
         density: 1,
         clump: 3,
         stone: 0,
-        missLimit: 4,
+        missLimit: 6,
         enemies: [{ def: 'waller', depth: 0.5, place: 'pair' }],
         relics: [
           { relic: 'chest', depth: 0.12, place: 'centre' },

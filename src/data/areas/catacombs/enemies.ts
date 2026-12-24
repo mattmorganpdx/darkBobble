@@ -29,7 +29,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     rooted: false,
     shape: [],
     hides: 1,
-    pattern: [{ kind: 'strike', amount: 17, windup: 3 }],
+    pattern: [{ kind: 'strike', amount: 15, windup: 3 }],
     motes: 35,
   },
   // Teaches the weakness and the drop: three orbs of anything but Ember hardly mark it.
@@ -43,8 +43,8 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     shape: [],
     armour: 12,
     pattern: [
-      { kind: 'strike', amount: 18, windup: 3 },
-      { kind: 'strike', amount: 18, windup: 3 },
+      { kind: 'strike', amount: 15, windup: 3 },
+      { kind: 'strike', amount: 15, windup: 3 },
       { kind: 'press', amount: 1, windup: 4 },
     ],
     motes: 60,
@@ -60,7 +60,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     shape: [],
     pattern: [
       { kind: 'petrify', amount: 2, windup: 2 },
-      { kind: 'strike', amount: 12, windup: 3 },
+      { kind: 'strike', amount: 10, windup: 3 },
     ],
     motes: 50,
   },
@@ -74,7 +74,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     rooted: false,
     shape: [],
     aura: { reach: 2.6, armour: 6 },
-    pattern: [{ kind: 'mend', amount: 20, windup: 3 }],
+    pattern: [{ kind: 'mend', amount: 28, windup: 3 }],
     motes: 60,
   },
   // Teaches that a Gloam can be of use: broken where it hangs, it takes its neighbours, chains and lead and all.
