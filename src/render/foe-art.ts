@@ -175,13 +175,15 @@ function drawGuard(s: FoeStage, f: Foe, p: Point): void {
       }
     }
   }
-  if (!f.shielded || !shield) return;
-  const glass = GLASS[shield];
+  if (!f.shielded) return;
+  // One that a trait puts up has no humour that breaks it.
+  const humour = shield ?? 'bone';
+  const glass = GLASS[humour];
   const beat = 0.5 + 0.5 * Math.sin(idle * 2.2 + offsetOf(f.id));
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   ctx.globalAlpha = 0.34 + 0.12 * beat + 0.5 * rang;
-  stamp(ctx, s.sprites.glows[shield], p.x, p.y, Math.max(rx, ry) * 3.1);
+  stamp(ctx, s.sprites.glows[humour], p.x, p.y, Math.max(rx, ry) * 3.1);
   ctx.globalCompositeOperation = 'source-over';
   for (const [grown, width, a] of [[1.12, 0.075, 0.95], [1.02, 0.025, 0.5]]) {
     ctx.globalAlpha = Math.min(1, a * (0.75 + 0.25 * beat) + rang);
@@ -192,7 +194,7 @@ function drawGuard(s: FoeStage, f: Foe, p: Point): void {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  drawThing(ctx, s.sprites, { kind: 'orb', humour: shield }, p.x + rx * 0.8, p.y - ry * 0.8, u * 0.42, idle);
+  if (shield) drawThing(ctx, s.sprites, { kind: 'orb', humour: shield }, p.x + rx * 0.8, p.y - ry * 0.8, u * 0.42, idle);
   ctx.restore();
 }
 

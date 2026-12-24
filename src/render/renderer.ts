@@ -833,8 +833,9 @@ export class Renderer {
   private shield(event: Extract<BattleEvent, { kind: 'shield' }>): void {
     this.foes.shield(event);
     const f = this.foes.get(event.enemy);
-    const humour = f && ENEMIES[f.def]?.shield;
-    if (!f || !humour) return;
+    if (!f) return;
+    // One that a trait puts up has no humour of its own.
+    const humour = ENEMIES[f.def]?.shield ?? 'bone';
     const u = this.layout.unit;
     const p = foeAt(this.foeStage(), f);
     const reach = Math.max(f.reach.x, f.reach.y) * u;
@@ -1328,7 +1329,8 @@ export class Renderer {
         const cell = this.rows[row][col];
         if (!cell) continue;
         const p = this.onScreen({ row, col });
-        cells.push({ cell, x: p.x, y: p.y, row, col });
+        const guise = cell.kind === 'enemy' ? this.foes.guise(this.foes.get(cell.id)) : null;
+        cells.push({ cell: guise ?? cell, x: p.x, y: p.y, row, col });
       }
     }
     // One dark mass behind, then its light, then the glass.
@@ -1499,7 +1501,8 @@ export class Renderer {
   private drawFoes(): void {
     const stage = this.foeStage();
     const seen: Foe[] = [];
-    for (const f of this.foes.list()) {
+    const foes = this.foes.list().filter((f) => !this.foes.guise(f));
+    for (const f of foes) {
       const p = foeAt(stage, f);
       if (p.y > -f.reach.y * stage.unit * 1.5) seen.push(f);
     }
@@ -1508,7 +1511,7 @@ export class Renderer {
     this.drawShade();
     if (!playing) return;
     for (const f of seen) if (f !== this.foes.boss) drawFoeHealth(stage, f, this.hudFoot);
-    for (const f of this.foes.list()) {
+    for (const f of foes) {
       drawTag(stage, f, this.foes.parryable(f.id), this.hudFoot);
     }
   }
@@ -1529,14 +1532,16 @@ export class Renderer {
     const { points, lands, through, drives } = trace;
     const path = this.pathOf(trace);
     const colour = hueOf(shot)?.sigil ?? INK.bone;
-    const legs = Math.min(points.length - 1, this.guideBounces + 1);
-    const seen = Math.min(path.marks[legs], this.guideLength);
+    const { sight } = this.foes;
+    const guideLength = Math.min(this.guideLength, sight);
+    const legs = Math.min(points.length - 1, sight < Infinity ? 1 : this.guideBounces + 1);
+    const seen = Math.min(path.marks[legs], guideLength);
     const gap = 0.42;
     // The first dots would sit under the sling.
     for (let d = gap - ((this.clock * 1.6) % gap); d < seen; d += gap) {
       if (d < 1.1) continue;
       const at = along(path, d);
-      const fade = 1 - (d / this.guideLength) ** 3;
+      const fade = 1 - (d / guideLength) ** 3;
       const p = this.toScreen(at);
       if (path.arced) {
         // Its shadow keeps to the wall.

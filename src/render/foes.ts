@@ -3,7 +3,7 @@
 import { ENEMIES } from '../data/enemies';
 import { healthOf, isHidden } from '../sim/enemies';
 import { NO_SCALE } from '../sim/tuning';
-import { cellCentre, type BattleEvent, type BattleState, type CellRef, type Enemy, type EnemyAction, type Humour, type Point, type Scale } from '../sim/types';
+import { cellCentre, type BattleEvent, type BattleState, type Cell, type CellRef, type Enemy, type EnemyAction, type Humour, type Point, type Scale } from '../sim/types';
 
 type EventOf<K extends BattleEvent['kind']> = Extract<BattleEvent, { kind: K }>;
 
@@ -111,7 +111,18 @@ export class Foes {
   /** Whether hurting it now can stagger it. */
   parryable(id: number): boolean {
     const f = this.all.get(id);
-    return !!f && f.countdown === 1 && !f.staggered && !f.fall;
+    return !!f && f.countdown === 1 && !f.staggered && !f.fall && !this.guise(f);
+  }
+
+  /** What it passes for, while it `poses`. */
+  guise(f: Foe | undefined): Cell | null {
+    const relic = f && f.phase === 0 && !f.fall && ENEMIES[f.def]?.poses;
+    return relic ? { kind: 'relic', relic, value: 0 } : null;
+  }
+
+  /** How far the aim guide may go, in orb diameters, with one that `shears` it about. */
+  get sight(): number {
+    return Math.min(Infinity, ...this.list().map((f) => ENEMIES[f.def]?.shears ?? Infinity));
   }
 
   hurt(event: EventOf<'hurt'>, now: number): void {

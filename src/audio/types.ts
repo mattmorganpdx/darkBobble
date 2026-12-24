@@ -160,6 +160,19 @@ export interface ExploreScore {
   hall?: number;
   /** Noises of the place, each with a `chance` in every bar, somewhere in it. */
   noises?: Array<{ note: Omit<Note, 'at'>; chance: number }>;
+  tune?: Tune;
+}
+
+/** A melody, sung through line by line, with a `rest` of so many bars after each. While it is sung, the chords are its own. */
+export interface Tune {
+  voice: VoiceName;
+  gain: number;
+  /** Seconds to a step, and what each note rings on for after its time. */
+  step: number;
+  ring: number;
+  rest: number;
+  /** Lines of bars: a chord, and notes as `[step, steps long, midi]`. */
+  lines: ReadonlyArray<ReadonlyArray<{ chord: Chord; notes: ReadonlyArray<readonly [at: number, long: number, midi: number]> }>>;
 }
 
 /** A boss's music: a pulse, strings over it, voices, a bell. The layers come and go over sixteen bars of four beats. */

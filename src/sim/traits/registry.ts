@@ -7,5 +7,8 @@ export { twinned } from './twinned';
 export { refile } from './refile';
 export { rewrite } from './rewrite';
 // 4. The Moth Gardens
+export { brood } from './brood';
+export { dust } from './dust';
+export { sap } from './sap';
 // 5. The Foundry of Bells
 // 6. The Lightless Throne
