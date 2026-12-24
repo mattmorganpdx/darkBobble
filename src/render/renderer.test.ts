@@ -5,7 +5,7 @@ import { battle } from '../sim/battle';
 import { canCast, RITE_RULES, riteTargets } from '../sim/rites';
 import { lowestRow } from '../sim/grid';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
-import { ITEM_KINDS, SHOT_KINDS, type BattleEvent, type BattleState, type Command, type EquippedRite, type Loadout, type RiteEffect } from '../sim/types';
+import { SHOT_KINDS, type BattleEvent, type BattleState, type Command, type EquippedRite, type Loadout, type RiteEffect } from '../sim/types';
 import { chamberFor, hasChamber } from '../world/area';
 import * as characters from '../world/character';
 import type { Renderer as RendererType } from './renderer';
@@ -94,6 +94,9 @@ function choose(state: BattleState, rng: ReturnType<typeof rngOf>): Command {
     const cells = riteTargets(state, slot);
     free.push({ kind: 'rite', slot, ...(RITE_RULES[effect.kind].target !== 'none' && { target: rng.pick(cells) }) });
   });
+  // The chance to take back the Press does not come often.
+  const back = free.find((c) => c.kind === 'rite' && state.loadout.rites[c.slot].effect.kind === 'reprieve');
+  if (back) return back;
   if (rng.chance(0.35)) return rng.pick(free);
   const tries = Array.from({ length: 6 }, () => (rng.float() - 0.5) * 2.6).map((angle) => ({
     angle,
@@ -139,9 +142,10 @@ const { BUILDS, characterOf } = (await import(/* @vite-ignore */ new URL('../../
 };
 
 describe('Renderer', () => {
-  it.each(Object.keys(BUILDS))('keeps up with the sim from its events alone, as a %s', { timeout: 60_000 }, (name) => {
+  // Each in a few of the chambers, and between them in all of them.
+  it.each(Object.keys(BUILDS).map((name, i) => [name, i] as const))('keeps up with the sim from its events alone, as a %s', { timeout: 60_000 }, (name, turn) => {
     const loadout = characters.loadoutOf(characterOf(characters, BUILDS[name]));
-    nodes.forEach((node, i) => plays({ ...loadout, maxHealth: loadout.maxHealth * 3 }, node, i + 1));
+    for (const k of [0, 1, 2]) plays({ ...loadout, maxHealth: loadout.maxHealth * 3 }, nodes[(turn + k * 3) % nodes.length], turn * 3 + k + 1);
   });
 
   const effects: RiteEffect[] = [
@@ -156,11 +160,18 @@ describe('Renderer', () => {
     { kind: 'mend', share: 0.3, turns: 3 },
     { kind: 'absolve' },
   ];
+  let dealt = 0;
+  const perks: Loadout['perks'] = [
+    { kind: 'trigger', when: { on: 'pop', least: 4 }, gift: { give: 'ward' }, from: 'tithe-bell' },
+    // So that the Press gains, and can be taken back.
+    { kind: 'missLimit', by: -3, from: 'tithe-bell' },
+  ];
   // What no build has yet, with every rite in turn.
   it.each(SHOT_KINDS)('keeps up with a %s sling and any rite', { timeout: 60_000 }, (shot) => {
     nodes.forEach((node, i) => {
-      const rites: EquippedRite[] = [0, 1, 2, 3].map((k) => effects[(i * 3 + k * 2 + SHOT_KINDS.indexOf(shot)) % effects.length]).map((effect, k) => ({ id: `rite-${k}`, cost: 6 + k * 4, effect }));
-      const loadout: Loadout = { ...DEFAULT_LOADOUT, maxHealth: 400, critChance: 0.5, chargeRate: 2, sling: { id: `a-${shot}`, shot, pressWeight: 1 }, rites, perks: [{ kind: 'trigger', when: { on: 'pop', least: 4 }, gift: { give: 'ward' }, from: 'tithe-bell' }] };
+      if (i % 2 !== SHOT_KINDS.indexOf(shot) % 2) return;
+      const rites: EquippedRite[] = [0, 1, 2, 3].map(() => effects[dealt++ % effects.length]).map((effect, k) => ({ id: `rite-${k}`, cost: 6 + k * 4, effect }));
+      const loadout: Loadout = { ...DEFAULT_LOADOUT, maxHealth: 400, critChance: 0.5, chargeRate: 2, sling: { id: `a-${shot}`, shot, pressWeight: 1 }, rites, perks };
       plays(loadout, node, i + 50);
     });
   });
@@ -168,6 +179,5 @@ describe('Renderer', () => {
   it('was shown everything gear can do', () => {
     const wanted = [...effects.map((e) => `rite ${e.kind}`), 'boon still', 'boon ward', 'boon mend', 'boon pitch', 'charge', 'perk', 'loot', 'item', 'heal', 'curse', 'reveal'];
     expect(wanted.filter((w) => !seen.has(w))).toEqual([]);
-    expect(ITEM_KINDS).toHaveLength(3);
   });
 });

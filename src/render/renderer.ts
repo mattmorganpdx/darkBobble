@@ -125,10 +125,11 @@ const vignette = (colour: string): HTMLCanvasElement =>
     ]);
     ctx.fillRect(-half, -half, half * 2, half * 2);
   });
+const VIGNETTES = { blood: vignette('#a8120a'), curse: vignette('#5a1a96') };
+
 const sameShot = (a: Shot | null | undefined, b: Shot | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** Whether each rite would come to anything, if there were charge for it. */
 const worthOf = (state: BattleState): boolean[] => state.loadout.rites.map((rite, slot) => canCast({ ...state, charge: rite.cost }, slot));
-const VIGNETTES = { blood: vignette('#a8120a'), curse: vignette('#5a1a96') };
 
 export class Renderer {
   layout!: Layout;
@@ -484,12 +485,11 @@ export class Renderer {
           then(() => this.reveal(event));
           at += PACE.reveal;
           break;
-        case 'charge':
-          {
-            const from = focus;
-            then(() => this.takeCharge(event, from && this.onScreen(from)));
-          }
+        case 'charge': {
+          const from = focus;
+          then(() => this.takeCharge(event, from && this.onScreen(from)));
           break;
+        }
         case 'rite': {
           spoken = event.effect;
           then(() => {
