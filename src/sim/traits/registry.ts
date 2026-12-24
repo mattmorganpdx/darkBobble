@@ -4,6 +4,8 @@ export { shed } from './shed';
 // 2. The Tallow Catacombs
 export { twinned } from './twinned';
 // 3. The Drowned Archive
+export { refile } from './refile';
+export { rewrite } from './rewrite';
 // 4. The Moth Gardens
 // 5. The Foundry of Bells
 // 6. The Lightless Throne

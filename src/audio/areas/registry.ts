@@ -4,6 +4,7 @@ export { chapel } from './chapel';
 // 2. The Tallow Catacombs
 export { catacombs } from './catacombs';
 // 3. The Drowned Archive
+export { archive } from './archive';
 // 4. The Moth Gardens
 // 5. The Foundry of Bells
 // 6. The Lightless Throne

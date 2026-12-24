@@ -1,7 +1,7 @@
-// What the Drowned Archive gives up, and what is for sale there: fog, and seeing through it. It waits here for the area (docs/AREAS.md §1).
-import type { AreaLoot, Item, Ware } from '../../world/types';
+// What the Drowned Archive gives up, and what is for sale there: fog, and seeing through it.
+import type { AreaLoot, Item, Ware } from '../../../world/types';
 
-/** One for the elite and one for the boss, to be a sure thing each under `ARCHIVE_LOOT.named` once they have ids. */
+/** What the Indexer and the Reader leave, a sure thing each. */
 export const ARCHIVE_PRIZES: { elite: Item; boss: Item } = {
   elite: { kind: 'charm', id: 'readers-lens' },
   boss: { kind: 'charm', id: 'hollow-candle' },
@@ -19,6 +19,10 @@ export const ARCHIVE_LOOT: AreaLoot = {
     { weight: 3, item: { kind: 'cure', count: 1 } },
     { weight: 1, item: { kind: 'wick', count: 1 } },
   ],
+  named: {
+    indexer: [{ weight: 1, item: ARCHIVE_PRIZES.elite }],
+    reader: [{ weight: 1, item: ARCHIVE_PRIZES.boss }],
+  },
 };
 
 export const ARCHIVE_STOCK: Ware[] = [
