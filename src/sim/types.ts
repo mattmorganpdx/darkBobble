@@ -398,6 +398,8 @@ export interface BattleState {
   /** Indices into `loadout.perks` of once-a-chamber perks that have gone off. */
   spent: number[];
   scale: Scale;
+  /** The aim guide has been put out, until the next turn is taken. */
+  snuffed?: true;
   /** Seeded generator state (`src/core/rng.ts`). */
   rng: number;
 }

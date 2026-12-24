@@ -149,6 +149,9 @@ const vignette = (colour: string): HTMLCanvasElement =>
 const VIGNETTES = { blood: vignette('#a8120a'), curse: vignette('#5a1a96') };
 
 const sameShot = (a: Shot | null | undefined, b: Shot | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** How much of the aim guide is left once it has been put out, in orb diameters: enough to see which way the sling points. */
+const SNUFFED_GUIDE = 1.9;
+const guideOf = ({ snuffed, loadout }: BattleState): number => (snuffed ? Math.min(SNUFFED_GUIDE, loadout.guideLength) : loadout.guideLength);
 /** Whether each rite would come to anything, if there were charge for it. */
 const worthOf = (state: BattleState): boolean[] => state.loadout.rites.map((rite, slot) => canCast({ ...state, charge: rite.cost }, slot));
 
@@ -314,7 +317,7 @@ export class Renderer {
       missLimit: state.missLimit,
       time: 0,
     };
-    this.guideLength = state.loadout.guideLength;
+    this.guideLength = guideOf(state);
     this.guideBounces = state.loadout.guideBounces;
     this.sling = state.loadout.sling;
     this.hand = emptyHand();
@@ -614,8 +617,10 @@ export class Renderer {
     const player = { ...state.player };
     const { charge, boons, items, loaded, queue, phase } = state;
     const castable = worthOf(state);
+    const guideLength = guideOf(state);
     this.time.at(at, () => {
       this.rows = rows;
+      this.guideLength = guideLength;
       // Once it is over nothing is loaded again.
       if (phase === 'playing') [this.loaded, this.queue] = [loaded, [...queue]];
       this.boons = { ...boons };

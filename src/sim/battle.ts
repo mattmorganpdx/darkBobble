@@ -116,6 +116,7 @@ function tidy(turn: Turn): void {
 /** Everything after what the player did: perks, relics, the Gloam's answer, the Press, and the next shot. */
 function endTurn(turn: Turn, by: 'shot' | 'rite'): BattleEvent[] {
   const { state, events } = turn;
+  delete state.snuffed;
   dropLoose(turn);
   payOut(turn);
   turn.due.push({ on: 'pop' }, { on: 'drop' });

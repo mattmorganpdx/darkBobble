@@ -1,6 +1,6 @@
 import type { Hit } from '../combat';
 import type { Freed, Turn } from '../turn';
-import type { Enemy, EnemyAction } from '../types';
+import type { Enemy, EnemyAction, RiteEffect } from '../types';
 
 /**
  * A rule that belongs to one enemy, named in `EnemyDef.traits`. Each hook is called with the turn under way and the enemy,
@@ -22,4 +22,6 @@ export interface Trait {
   turnStart?(turn: Turn, enemy: Enemy): void;
   /** These went free beside it, and any harm they did is done. */
   popped?(turn: Turn, enemy: Enemy, freed: Freed[]): void;
+  /** A rite has been cast, and has done what it does. If it takes the turn, the Gloam have yet to answer it. */
+  cast?(turn: Turn, enemy: Enemy, effect: RiteEffect): void;
 }

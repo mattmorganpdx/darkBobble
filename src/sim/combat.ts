@@ -6,7 +6,7 @@ import { harmFactor, humourFactor, modified } from './modifiers';
 import { traitsOf } from './traits';
 import { CRIT_FACTOR, DRIVE_FACTOR, PITCH_POWER, STAGGER_FACTOR, WEAK_FACTOR } from './tuning';
 import { free, slay, type Freed, type Turn } from './turn';
-import type { BattleEvent, CellRef, Enemy } from './types';
+import type { BattleEvent, BattleState, CellRef, Enemy } from './types';
 
 type Hurt = Extract<BattleEvent, { kind: 'hurt' }>;
 /** One blow, before any stagger. */
@@ -86,6 +86,9 @@ function explode(turn: Turn, { id, cells }: Pick<Enemy, 'id' | 'cells'>, amount:
   for (const enemy of touched) if (enemy.health > 0) harm(turn, enemy, [{ source: 'burst', amount: amount * state.scale.health, crit: false, weak: false }], false);
 }
 
+/** The harm in one turn that staggers it, here and against this player. */
+export const poiseOf = (state: BattleState, enemy: Enemy): number => defOf(enemy).poise * state.scale.guard * modified(state, 'easyParry');
+
 /** Hurts one enemy. Damage worth its poise, on the turn before it acts, staggers it, if this is harm that `parries`. */
 export function harm(turn: Turn, enemy: Enemy, blow: Hit[], parries: boolean): void {
   if (blow.length === 0) return;
@@ -94,8 +97,8 @@ export function harm(turn: Turn, enemy: Enemy, blow: Hit[], parries: boolean): v
   const traits = traitsOf(enemy);
   const hits = traits.reduce((left, trait) => trait.hurt?.(turn, enemy, left) ?? left, blow);
   if (hits.length === 0) return;
-  const { poise, explodes, phases = [] } = defOf(enemy);
-  const parried = parries && enemy.countdown === 1 && hits.reduce((sum, h) => sum + h.amount, 0) >= poise * state.scale.guard * modified(state, 'easyParry');
+  const { explodes, phases = [] } = defOf(enemy);
+  const parried = parries && enemy.countdown === 1 && hits.reduce((sum, h) => sum + h.amount, 0) >= poiseOf(state, enemy);
   const factor = parried ? STAGGER_FACTOR * modified(state, 'riposte') : 1;
   for (const hit of hits) {
     const amount = Math.max(1, Math.round(hit.amount * factor));

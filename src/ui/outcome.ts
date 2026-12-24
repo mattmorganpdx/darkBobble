@@ -69,14 +69,25 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
   };
 }
 
+/** What it is to begin the next cycle. */
+export const LIGHT_AGAIN = 'Light them again';
+
 export interface ClosingActions {
   descend(): void;
+  /** Ends the cycle. */
+  turn(): void;
   stay(): void;
 }
 
-/** After a boss: what became of it, how the Vigil has gone so far, and the way down, to `below` if there is anything there. The area stays open. */
-export function closingScreen({ area, character, tally }: GameState, below: AreaDef | null, on: ClosingActions): Screen {
-  const { epitaph, descent } = WORDS[area];
+/**
+ * After a boss: what became of it, how the Vigil has gone so far, and the way down, to `below` if there is anything there. The
+ * area stays open. After the last boss it is the ending, and the way back to the top.
+ */
+export function closingScreen({ area, character, tally, cycle }: GameState, below: AreaDef | null, on: ClosingActions): Screen {
+  const { epitaph, descent, ending } = WORDS[area];
+  const end = below ? undefined : ending;
+  const onward = (label: string, note: string, go: () => void, id: string): HTMLElement =>
+    el('div', { class: 'buttons' }, button([el('span', {}, label), el('small', {}, note)], go, { look: 'main', cue: 'none', id }), button('Not yet', on.stay, { cue: 'back', id: 'onward' }));
   const { title, lines } = epitaph;
   return {
     name: below ? 'descent' : 'closing',
@@ -84,7 +95,7 @@ export function closingScreen({ area, character, tally }: GameState, below: Area
     el: el(
       'div',
       { class: 'screen closing', style: '--after:900ms' },
-      el('div', { class: 'tale' }, el('h1', {}, title), ...lines.map((line) => el('p', {}, line)), el('p', {}, below ? descent.down : descent.shut)),
+      el('div', { class: 'tale' }, el('h1', {}, title), ...[...lines, ...(end?.lines ?? [below ? descent.down : descent.shut])].map((line) => el('p', {}, line))),
       el(
         'section',
         { class: 'tally' },
@@ -95,11 +106,14 @@ export function closingScreen({ area, character, tally }: GameState, below: Area
           row('Deaths', count(tally.deaths)),
           row('Turns', count(tally.turns)),
           row('Level', count(character.level)),
+          !!end && row('Cycle', count(cycle)),
         ),
-        el('p', { class: 'dim' }, descent.after),
+        el('p', { class: 'dim' }, end?.turn ?? descent.after),
         below
-          ? el('div', { class: 'buttons' }, button([el('span', {}, 'Descend'), el('small', {}, below.name)], on.descend, { look: 'main', cue: 'none', id: 'descend' }), button('Not yet', on.stay, { cue: 'back', id: 'onward' }))
-          : button('Go back up', on.stay, { look: 'main', cue: 'confirm', id: 'onward' }),
+          ? onward('Descend', below.name, on.descend, 'descend')
+          : end
+            ? onward(LIGHT_AGAIN, `Cycle ${count(cycle + 1)} begins`, on.turn, 'turn')
+            : button('Go back up', on.stay, { look: 'main', cue: 'confirm', id: 'onward' }),
       ),
     ),
   };

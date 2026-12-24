@@ -247,6 +247,8 @@ export interface AreaDef {
   style?: ChamberStyle;
   /** The Lantern a new arrival wakes at. */
   start: string;
+  /** Nothing is below it: once its boss is dead the Vigil can turn, and the next cycle begin (`src/world/cycle.ts`). It needs `AreaWords.ending`. */
+  last?: true;
   nodes: AreaNode[];
   edges: Edge[];
   shortcuts: Shortcut[];
@@ -302,6 +304,8 @@ export interface AreaWords {
   descent: { down: string; shut: string; after: string };
   /** Said at the first Lantern, to someone who has just come down to it. */
   arrival?: string[];
+  /** For the `last` area, in place of the way down: the end of the tale, what the turn will do, and what is said at the first Lantern of the next cycle. */
+  ending?: { lines: string[]; turn: string; again: string[] };
 }
 
 /** One area, as `src/data/areas/registry.ts` lists it. */

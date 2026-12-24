@@ -2,9 +2,10 @@
 // Every track keeps to `MODE`, and long notes overlap the next bar, so that chords melt into each other.
 
 import { rngOf } from '../core/rng';
+import { MOTIF } from './motif';
 import { voicing } from './pitch';
 import { moodOf, soundOf } from './tracks';
-import { COMMON_TRACKS, type Bar, type BossScore, type Chord, type CommonTrack, type Drone, type ExploreScore, type Note, type Track, type Tune, type VoiceName } from './types';
+import { COMMON_TRACKS, type Bar, type BossScore, type Chord, type CommonTrack, type Drone, type ExploreScore, type Note, type Melody, type Track, type Tune, type VoiceName } from './types';
 
 type Rng = ReturnType<typeof rngOf>;
 
@@ -45,8 +46,11 @@ const drone = (midi: number, seconds: number, gain: number): Note => ({ voice: '
 
 const dronesOf = (drones: Drone[], seconds: number): Note[] => drones.map(({ midi, gain }) => drone(midi, seconds, gain));
 
+/** What a melody has in one of its bars, as the seconds into it and the pitch. */
+const heardIn = (melody: Melody, place: number, seconds: number): Array<{ at: number; midi: number }> => melody.flatMap(([bar, at, midi]) => (bar === place ? [{ at: at * seconds, midi }] : []));
+
 /** The descent, as an area has it. */
-function explore({ seconds, drones, first, wander, pad, rings, toll, noises = [], tune }: ExploreScore): Writer {
+function explore({ seconds, drones, first, wander, pad, rings, toll, noises = [], tune, scraps }: ExploreScore): Writer {
   const ways = { ...WANDER, ...wander };
   let chord = first;
   let last = 0;
@@ -75,6 +79,10 @@ function explore({ seconds, drones, first, wander, pad, rings, toll, noises = []
       tollAt += toll.least + rng.int(toll.spare + 1);
     }
     for (const { note, chance } of noises) if (rng.chance(chance)) notes.push({ ...note, at: rng.float() * seconds * 0.8 });
+    if (scraps && rng.chance(scraps.chance)) {
+      const { melody, voice, length, gain } = scraps;
+      for (const { at, midi } of heardIn(melody, rng.int(4), seconds)) notes.push({ voice, at: at + 0.2, length, gain, midi, wet: 0.7 });
+    }
     return { seconds, notes };
   };
 }
@@ -148,7 +156,7 @@ function smith(): Writer {
 }
 
 /** The same place with something awake in it. */
-function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell }: BossScore): Writer {
+function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell, tunes }: BossScore): Writer {
   const seconds = BEAT * 4;
   let [phrase] = phrases;
   let [figure] = strings.figures;
@@ -156,7 +164,7 @@ function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell }: BossSc
     const place = bar % 4;
     const section = Math.floor(bar / 4) % 4;
     if (place === 0 && bar > 0) {
-      phrase = rng.pick(phrases);
+      phrase = tunes ? phrases[(bar / 4) % phrases.length] : rng.pick(phrases);
       figure = rng.pick(strings.figures);
     }
     const tones = CHORDS[phrase[place]];
@@ -176,6 +184,10 @@ function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell }: BossSc
     if (section > 0 && place % 2 === 0) {
       notes.push(...choir(voicing(tones, section === 3 ? pad.high : pad.low), 0, 0.06, seconds * 2 + 0.4, pad.gain, pad.voice));
     }
+    if (tunes && section !== 2) {
+      const { voice, length, gain, of } = tunes;
+      for (const { at, midi } of heardIn(of[phrases.indexOf(phrase)], place, seconds)) notes.push({ voice, at, length, gain, midi, wet: 0.5 });
+    }
     if (place === 0) notes.push({ voice: bell.voice, at: 0, length: 4, gain: bell.gain, midi: bell.midi, wet: 0.6 });
     else if (rng.chance(bell.chance)) notes.push({ voice: bell.voice, at: rng.int(4) * BEAT, length: 2.5, gain: bell.soft, midi: rng.pick(voicing(tones, bell.low)), pan: rng.float() * 0.6 - 0.3, wet: 0.6 });
     return { seconds, notes };
@@ -185,17 +197,6 @@ function boss({ beat: BEAT, drones, phrases, pulse, strings, pad, bell }: BossSc
 /** One motif, over and over in different light. */
 function title(): Writer {
   const seconds = 7;
-  /** Bar, seconds into it, pitch. */
-  const MOTIF: readonly (readonly [number, number, number])[] = [
-    [0, 0, 74],
-    [0, 2.6, 69],
-    [1, 0, 70],
-    [1, 1.3, 69],
-    [1, 2.6, 65],
-    [2, 0, 67],
-    [2, 2.6, 64],
-    [3, 0, 62],
-  ];
   const HARMONY: readonly Chord[] = ['Dm', 'Bb', 'C', 'Dm'];
   let voice: 'bell' | 'choir' = 'bell';
   let octave = 0;
@@ -206,7 +207,7 @@ function title(): Writer {
       octave = voice === 'bell' && rng.chance(0.4) ? 12 : 0;
     }
     const notes: Note[] = [drone(38, seconds, 0.1)];
-    for (const [, at, midi] of MOTIF.filter(([b]) => b === place)) {
+    for (const { at, midi } of heardIn(MOTIF, place, seconds)) {
       notes.push(
         voice === 'bell'
           ? { voice, at: at + 0.2, length: 5, gain: octave ? 0.07 : 0.1, midi: midi + octave, wet: 0.65 }

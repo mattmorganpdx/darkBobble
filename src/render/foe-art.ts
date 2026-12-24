@@ -1,7 +1,7 @@
 // Puts the Gloam on screen: the portrait and how it moves, then the tag with its intent and its health.
 import { ENEMIES } from '../data/enemies';
 import { isHidden } from '../sim/enemies';
-import type { Point } from '../sim/types';
+import { cellCentre, type Point } from '../sim/types';
 import { clamp01, easeInOut, easeOut, flame, flicker, font, linear, spaced, stamp, TAU, type Ctx } from './canvas';
 import type { Foe } from './foes';
 import type { IntentIcons } from './intents';
@@ -223,6 +223,13 @@ function pill(ctx: Ctx, x: number, y: number, w: number, h: number): void {
 /** Tags hang from the foot of an enemy, in the notch between the orbs below, so its head is never covered. */
 const tagHeight = (s: FoeStage, f: Foe): number => Math.max(18, Math.min(28, s.unit * 0.43)) * (f.cells.length > 1 ? 1.25 : 1);
 
+/** How far below its middle a tag hangs, in orb diameters. Lower for one with a gap at its foot, which may hold something worth seeing. */
+const footOf = ({ cells, middle, reach }: Foe): number => {
+  const low = Math.max(...cells.map((c) => c.row));
+  const isOpen = cells.length > 1 && !cells.some((c) => c.row === low && Math.abs(cellCentre(c.row, c.col).x - middle.x) < 0.75);
+  return reach.y + (isOpen ? 0.3 : 0);
+};
+
 /** What it does next and in how many turns. `parry` is whether hurting it now can stagger it. `above` is the lowest the HUD reaches: nothing is drawn under it. */
 export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): void {
   if (!f.intent || f.countdown <= 0 || f.fall || f.health <= 0) return;
@@ -232,8 +239,9 @@ export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): voi
   const w = h * 1.86;
   const top = above + h * 0.95;
   // Still up out of sight: its tag waits at the top, so what it does never comes without warning.
-  const hidden = p.y + f.reach.y * u < top;
-  const y = hidden ? top : p.y + f.reach.y * u;
+  const foot = p.y + footOf(f) * u;
+  const hidden = foot < top;
+  const y = hidden ? top : foot;
   const shown = clamp01((clock - f.since.born) * 4 - 0.6);
   if (shown <= 0) return;
   const hot = parry && !hidden && !s.stilled;
@@ -299,7 +307,7 @@ export function drawFoeHealth(s: FoeStage, f: Foe, above: number): void {
   const w = Math.max(0.78, f.reach.x * 1.15) * u;
   const h = f.cells.length > 1 ? 7 : 5;
   const x = p.x - w / 2;
-  const y = p.y + f.reach.y * u + tagHeight(s, f) / 2 + 2;
+  const y = p.y + footOf(f) * u + tagHeight(s, f) / 2 + 2;
   if (y < above) return;
   ctx.fillStyle = '#060407';
   ctx.fillRect(x - 2, y - 2, w + 4, h + 4);

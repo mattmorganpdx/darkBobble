@@ -10,3 +10,4 @@ export { gardens } from './gardens';
 // 5. The Foundry of Bells
 export { foundry } from './foundry';
 // 6. The Lightless Throne
+export { throne } from './throne';

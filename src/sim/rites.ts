@@ -6,6 +6,7 @@ import { cellAt, neighbours } from './grid';
 import { harmFactor } from './modifiers';
 import { pushBack } from './press';
 import { choices, refresh } from './queue';
+import { traitsOf } from './traits';
 import { addCharge, bare, dropLoose, free, payOut, setBoon, type Turn } from './turn';
 import type { BattleState, Cell, CellRef, Command, Humour, RiteEffect } from './types';
 
@@ -140,4 +141,5 @@ export function cast(turn: Turn, slot: number, target: Target): void {
       break;
     }
   }
+  for (const enemy of living(state)) for (const trait of traitsOf(enemy)) if (enemy.health > 0) trait.cast?.(turn, enemy, effect);
 }

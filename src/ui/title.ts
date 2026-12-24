@@ -34,7 +34,7 @@ export function titleScreen(saved: GameState | null, on: TitleActions): Screen {
         { class: 'buttons' },
         saved &&
           button(
-            [el('span', {}, 'Continue'), el('small', {}, `${where!.name} · Level ${saved.character.level}${saved.battle ? ' · Mid-chamber' : ''}`)],
+            [el('span', {}, 'Continue'), el('small', {}, `${where!.name} · Level ${saved.character.level}${saved.cycle > 1 ? ` · Cycle ${saved.cycle}` : ''}${saved.battle ? ' · Mid-chamber' : ''}`)],
             on.resume,
             { look: 'main', cue: 'confirm', id: 'continue' },
           ),

@@ -142,6 +142,9 @@ export interface Drone {
   gain: number;
 }
 
+/** A melody of four bars: which bar, how far into it from 0 to 1, and the pitch. */
+export type Melody = ReadonlyArray<readonly [bar: number, at: number, midi: number]>;
+
 /** An area's music for walking and for ordinary chambers: a drone, a chord that comes and goes, and notes far off. */
 export interface ExploreScore {
   /** Of one bar. */
@@ -160,6 +163,8 @@ export interface ExploreScore {
   hall?: number;
   /** Noises of the place, each with a `chance` in every bar, somewhere in it. */
   noises?: Array<{ note: Omit<Note, 'at'>; chance: number }>;
+  /** Some of a tune, half remembered: in a bar, with this `chance`, all that one of its bars has. */
+  scraps?: { melody: Melody; voice: VoiceName; chance: number; length: number; gain: number };
   tune?: Tune;
 }
 
@@ -192,6 +197,8 @@ export interface BossScore {
   pad: { voice: VoiceName; low: number; high: number; gain: number };
   /** On the first of every four bars. Then now and then one of the chord, from `low` up. */
   bell: { voice: VoiceName; midi: number; gain: number; low: number; chance: number; soft: number };
+  /** A melody for each of `phrases`, which then come round in order. It rests while the strings do. */
+  tunes?: { voice: VoiceName; length: number; gain: number; of: readonly Melody[] };
 }
 
 /** Sounds one enemy makes in place of the usual ones. Gains and lengths as in ./battle-cues.ts, and pitches in `MODE`. */
