@@ -1,5 +1,5 @@
 // Numbers for the chamber sim. Change feel and balance here, not in the logic.
-import type { Loadout } from './types';
+import type { BattleSling, Loadout } from './types';
 
 /** Centre-to-centre distance at which a flying orb stops. Under 1, so it can squeeze through a one-orb gap. */
 export const TOUCH_DISTANCE = 0.86;
@@ -26,6 +26,20 @@ export const GROW_REACH = 3;
 /** Living enemies of one kind at which nothing summons more of them. */
 export const SUMMON_LIMIT = 3;
 
+/** Radians either side of the aim that a `twin` sling throws its two orbs. */
+export const TWIN_SPREAD = 0.09;
+/** Furthest, in orb diameters, that a `lob` looks along the row behind for an empty cell. */
+export const LOB_REACH = 1;
+
+/** The most charge that can be held. No rite may cost more. */
+export const CHARGE_MAX = 60;
+/** What is left of a warded strike. */
+export const WARD_FACTOR = 0.5;
+/** Harm of a pitch flask to each enemy beside it, as a multiple of `Loadout.power`. */
+export const PITCH_POWER = 3;
+
+export const PLAIN_SLING: BattleSling = { id: 'censer-sling', shot: 'plain', pressWeight: 1 };
+
 /** A level-one Lampwright with nothing equipped. */
 export const DEFAULT_LOADOUT: Loadout = {
   maxHealth: 100,
@@ -38,5 +52,9 @@ export const DEFAULT_LOADOUT: Loadout = {
   moteGain: 1,
   wildChance: 0,
   phialHeal: 40,
+  sling: PLAIN_SLING,
+  rites: [],
+  chargeRate: 1,
+  perks: [],
 };
 export const DEFAULT_PHIALS = 3;

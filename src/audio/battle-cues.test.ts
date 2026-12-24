@@ -18,7 +18,7 @@ const ACTIONS: ActionKind[] = ['strike', 'press', 'petrify', 'shroud', 'taint', 
 const RELICS: RelicKind[] = ['motes', 'chest', 'key', 'lever', 'remnant'];
 
 /** One of every kind that is heard. The type makes this fail to compile when a kind is added and not decided on. */
-const HEARD: Record<Exclude<BattleEvent['kind'], 'queue'>, BattleEvent[]> = {
+const HEARD: Record<Exclude<BattleEvent['kind'], 'queue' | 'charge' | 'rite' | 'perk' | 'boon' | 'item' | 'loot'>, BattleEvent[]> = {
   shot: [{ kind: 'shot', shot: orb, trace: straight }, { kind: 'shot', shot: { kind: 'stone' }, trace: straight }],
   attach: [{ kind: 'attach', at, cell: orb }, { kind: 'attach', at, cell: { kind: 'stone' } }, { kind: 'attach', at, cell: { kind: 'wild' } }],
   reveal: [{ kind: 'reveal', at, cell: orb }],
@@ -33,7 +33,7 @@ const HEARD: Record<Exclude<BattleEvent['kind'], 'queue'>, BattleEvent[]> = {
   act: ACTIONS.map(act),
   wound: [{ kind: 'wound', amount: 0, health: 0, from: null }, { kind: 'wound', amount: 900, health: 1, from: 0 }],
   curse: [{ kind: 'curse', amount: 5, curse: 40, hollowed: false }, { kind: 'curse', amount: 5, curse: 100, hollowed: true }],
-  heal: [{ kind: 'heal', amount: 30, health: 80, phials: 2 }],
+  heal: [{ kind: 'heal', amount: 30, health: 80, phials: 2, source: 'phial' }],
   motes: [{ kind: 'motes', amount: 5, total: 5 }, { kind: 'motes', amount: 999_999_999, total: 999_999_999 }],
   miss: [{ kind: 'miss', misses: 1, limit: 5 }, { kind: 'miss', misses: 5, limit: 5 }],
   scroll: [{ kind: 'scroll', by: 1, scroll: 3, reason: 'press' }, { kind: 'scroll', by: -1, scroll: 3, reason: 'pushback' }],

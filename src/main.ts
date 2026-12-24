@@ -16,7 +16,7 @@ import { loadOptions, openStorage, saveOptions } from './ui/storage';
 import { titleScreen } from './ui/title';
 import { goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, nodeOf } from './world/area';
-import { die, enterChamber, finishChamber, newGame, raise, rest } from './world/run';
+import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from './world/run';
 import { load, save } from './world/save';
 import type { AreaNode, GameState, Stat, Travelled } from './world/types';
 import './ui/ui.css';
@@ -171,6 +171,7 @@ function toChamber(state: GameState, fight: BattleState): void {
 function acted(fight: BattleState): void {
   if (fight.phase === 'playing') commit({ ...game!, battle: fight });
   else if (fight.phase === 'won') win(game!, fight);
+  else if (fight.phase === 'retreated') goBack(game!, fight);
   else fall(game!, fight);
 }
 
@@ -186,6 +187,13 @@ function win(state: GameState, fight: BattleState): void {
     shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.`);
     shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(toMap)));
   };
+}
+
+function goBack(state: GameState, fight: BattleState): void {
+  const back = retreat(state, fight);
+  if (!back) return;
+  commit(back.state);
+  outcome = () => leaveField(() => toLantern(['The wick burns down, and you are where the light was last kept.']));
 }
 
 function fall(state: GameState, fight: BattleState): void {

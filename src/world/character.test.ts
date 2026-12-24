@@ -73,6 +73,7 @@ describe('loadout', () => {
     expect(changed('might')).toEqual(['power']);
     expect(changed('finesse')).toEqual(['critChance', 'strike']);
     expect(changed('insight')).toEqual(['guideBounces', 'guideLength', 'queueDepth']);
+    expect(changed('attunement')).toEqual(['chargeRate']);
     expect(changed('fortune')).toEqual(['moteGain', 'wildChance']);
   });
 

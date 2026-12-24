@@ -1,12 +1,15 @@
 // One save in anything shaped like `localStorage`. A save that cannot be read is set aside, never thrown away.
 
 import { AREAS } from '../data/areas';
-import { ORIGINS } from '../data/tuning-character';
-import { STATS, type GameState } from './types';
+import { CHARMS } from '../data/charms';
+import { ORIGINS } from '../data/origins';
+import { RITES } from '../data/rites';
+import { SLINGS } from '../data/slings';
+import { GOODS, STATS, type GameState } from './types';
 
 export const SAVE_KEY = 'ashen-vigil:save';
 export const BACKUP_KEY = 'ashen-vigil:save:unreadable';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -19,6 +22,39 @@ type Raw = Record<string, unknown>;
 const MIGRATIONS: Record<number, (old: Raw) => Raw> = {
   // Version 0 is the shape in the design issue: no battle seed, no way back, no record of Lanterns lit.
   0: (old) => ({ ...old, seed: 0, attempts: 0, from: null, kindled: [old.lastLantern] }),
+  // Version 1 had no gear: everyone was a Lampwright with a Censer-sling and empty pockets.
+  1: (old) => ({
+    ...old,
+    character: isRecord(old.character) && {
+      ...old.character,
+      sling: { id: 'censer-sling', plus: 0 },
+      slings: [],
+      rites: [],
+      equippedRites: [],
+      charms: [],
+      equippedCharms: [],
+      charmSlots: 2,
+      inventory: { shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0 },
+    },
+    opened: [],
+    lockedChests: [],
+    sold: {},
+    battle: isRecord(old.battle)
+      ? {
+          ...old.battle,
+          ...(isRecord(old.battle.loadout) && {
+            loadout: { ...old.battle.loadout, sling: { id: 'censer-sling', shot: 'plain', pressWeight: 1 }, rites: [], chargeRate: 1, perks: [] },
+          }),
+          charge: 0,
+          chargeMax: 0,
+          boons: { still: 0, ward: 0, mend: 0, pitch: 0 },
+          mendAmount: 0,
+          items: { pitch: 0, cure: 0, wick: 0 },
+          loot: [],
+          spent: [],
+        }
+      : old.battle,
+  }),
 };
 
 /** Brings a parsed save up to the current version, or returns `null` if that cannot be done. */
@@ -70,6 +106,24 @@ const isRecord = (v: unknown): v is Raw => typeof v === 'object' && v !== null &
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
+const isIdOf = (table: object) => (v: unknown): boolean => typeof v === 'string' && Object.hasOwn(table, v);
+const isSling = (v: unknown): boolean => isRecord(v) && isIdOf(SLINGS)(v.id) && isCount(v.plus);
+
+/** What the character owns and wears. */
+function isGear(c: Raw): boolean {
+  const { sling, slings, rites, equippedRites, charms, equippedCharms, inventory } = c;
+  return (
+    isSling(sling) &&
+    Array.isArray(slings) &&
+    slings.every(isSling) &&
+    [rites, equippedRites].every((ids) => Array.isArray(ids) && ids.every(isIdOf(RITES))) &&
+    [charms, equippedCharms].every((ids) => Array.isArray(ids) && ids.every(isIdOf(CHARMS))) &&
+    isCount(c.charmSlots) &&
+    isRecord(inventory) &&
+    GOODS.every((kind) => isCount(inventory[kind]))
+  );
+}
+
 /** Enough to know the world code will not trip over it. A battle is only checked for being there or not. */
 function isGameState(v: Raw): v is Raw & GameState {
   const { character, carried, remnant, battle } = v;
@@ -95,6 +149,12 @@ function isGameState(v: Raw): v is Raw & GameState {
     [character.level, character.motes, character.lifetimeMotes, character.phialsMax].every(isCount) &&
     isRecord(character.stats) &&
     STATS.every((stat) => isCount((character.stats as Raw)[stat])) &&
+    isGear(character) &&
+    isStrings(v.opened) &&
+    Array.isArray(v.lockedChests) &&
+    v.lockedChests.every((chest) => isRecord(chest) && isIdOf(AREAS)(chest.area) && typeof chest.node === 'string' && isCount(chest.roll)) &&
+    isRecord(v.sold) &&
+    Object.values(v.sold).every(isCount) &&
     isRecord(carried) &&
     [carried.health, carried.phials, carried.curse].every(isCount) &&
     (remnant === null ||

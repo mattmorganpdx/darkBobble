@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CHAPEL } from '../data/areas/chapel';
 import { HUMOURS, type Cell, type ChamberDef } from '../sim/types';
-import { chamberFor, nodeOf, openEdges } from './area';
+import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { chamberProblems, generateChamber } from './chamber';
 import { heldUp, mirror, neighbours, shapeCells } from './grid';
 import type { ChamberParams } from './types';
 
 const SEEDS = 500;
-const chambers = CHAPEL.nodes.flatMap((n) => (n.kind === 'lantern' ? [] : [n]));
+const chambers = CHAPEL.nodes.filter(hasChamber);
 
 describe('grid', () => {
   it('has neighbours that agree with each other and with the distance between cells', () => {
@@ -27,7 +27,7 @@ describe('grid', () => {
 describe('the Sunken Chapel', () => {
   it('has the parts the design asks for', () => {
     const count = (kind: string): number => CHAPEL.nodes.filter((n) => n.kind === kind).length;
-    expect([count('lantern'), count('chamber'), count('elite'), count('treasure'), count('boss')]).toEqual([2, 5, 1, 1, 1]);
+    expect(['lantern', 'chamber', 'elite', 'treasure', 'boss', 'merchant', 'smith'].map(count)).toEqual([2, 5, 1, 1, 1, 1, 1]);
     expect(new Set(CHAPEL.nodes.map((n) => n.id)).size).toBe(CHAPEL.nodes.length);
   });
   it('joins every node to the start, and only names nodes that exist', () => {
@@ -141,7 +141,7 @@ function same(a: Cell | null, b: Cell | null): boolean {
 
 function paramsOf(id: string): ChamberParams {
   const node = nodeOf(CHAPEL, id);
-  if (node.kind === 'lantern') throw new Error(id);
+  if (!hasChamber(node)) throw new Error(id);
   return node.chamber;
 }
 

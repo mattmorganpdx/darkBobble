@@ -1,20 +1,40 @@
+import { CHARMS } from '../data/charms';
+import { ORIGINS } from '../data/origins';
+import { RITES } from '../data/rites';
+import { SLINGS } from '../data/slings';
 import {
   GUIDE_BOUNCES_AT,
   LEVEL_COST,
   LIFETIME_CAP,
-  ORIGINS,
   PHIAL_SHARE,
   QUEUE_DEPTH_AT,
   SCALING,
   SOFT_CAPS,
   STAT_CAP,
 } from '../data/tuning-character';
+import { CHARGE_RATE, CHARM_SLOTS, GRADE_WORTH, LUCK, PLUS_WORTH, RITE_SLOTS_AT } from '../data/tuning-gear';
 import type { Loadout } from '../sim/types';
-import type { Character, OriginId, Stat } from './types';
+import { STATS, type Character, type GearPerk, type LoadoutStat, type OriginId, type Stat } from './types';
 
 export function newCharacter(origin: OriginId): Character {
-  const { stats, phials } = ORIGINS[origin];
-  return { origin, stats: { ...stats }, level: 1, motes: 0, lifetimeMotes: 0, phialsMax: phials };
+  const { stats, phials, kit } = ORIGINS[origin];
+  const { sling, rites = [], charms = [], goods } = kit;
+  return {
+    origin,
+    stats: { ...stats },
+    level: 1,
+    motes: 0,
+    lifetimeMotes: 0,
+    phialsMax: phials,
+    sling: { id: sling, plus: 0 },
+    slings: [],
+    rites: [...rites],
+    equippedRites: [...rites],
+    charms: [...charms],
+    equippedCharms: [...charms],
+    charmSlots: CHARM_SLOTS,
+    inventory: { shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0, ...goods },
+  };
 }
 
 /** Motes to go from `level` to the next. */
@@ -55,22 +75,53 @@ export function effective(stat: number): number {
   return total;
 }
 
+/** How many rites can be equipped. */
+export const riteSlots = ({ stats }: Character): number => RITE_SLOTS_AT.filter((needed) => stats.attunement >= needed).length;
+
+/** How much rarer Fortune makes finding nothing. */
+export const luckOf = ({ stats }: Character): number => Math.max(LUCK.least, LUCK.at10 + LUCK.perPoint * (effective(stats.fortune) - 10));
+
+/** One kind of a sling's harm: its own, what the stats add, and what the smith has. */
+function harmOf({ stats, sling }: Character, kind: 'power' | 'strike'): number {
+  const def = SLINGS[sling.id];
+  const { at10, perPoint } = SCALING[kind];
+  let harm = at10 * def[kind];
+  for (const stat of STATS) {
+    const grade = def.scaling[kind][stat];
+    if (grade) harm += perPoint * GRADE_WORTH[grade] * (effective(stats[stat]) - 10);
+  }
+  return Math.max(0, harm) * (1 + PLUS_WORTH * sling.plus);
+}
+
+/** Everything the character is and carries, as a battle sees it. */
 export function loadoutOf(character: Character): Loadout {
-  const { vigor, might, finesse, insight, fortune } = character.stats;
-  const scaled = (field: keyof typeof SCALING, stat: number): number =>
-    Math.max(0, SCALING[field].at10 + SCALING[field].perPoint * (effective(stat) - 10));
+  const { vigor, finesse, insight, attunement, fortune } = character.stats;
+  const { id, shot, pressWeight, perks } = SLINGS[character.sling.id];
+  const worn = [{ id, perks }, ...character.equippedCharms.map((charm) => CHARMS[charm])];
+
+  /** A number once the gear has had its say. */
+  const tuned = (stat: LoadoutStat, value: number): number => {
+    const changes = worn.flatMap((gear) => gear.perks).filter((p) => p.kind === 'stat' && p.stat === stat) as Array<Extract<GearPerk, { kind: 'stat' }>>;
+    const times = changes.reduce((all, { times = 1 }) => all * times, value);
+    return Math.max(0, changes.reduce((sum, { add = 0 }) => sum + add, times));
+  };
+  const scaled = (field: keyof typeof SCALING, stat: number): number => tuned(field, Math.max(0, SCALING[field].at10 + SCALING[field].perPoint * (effective(stat) - 10)));
   const stepsPassed = (thresholds: number[]): number => thresholds.filter((t) => insight >= t).length;
-  const maxHealth = Math.round(scaled('maxHealth', vigor));
+  const maxHealth = Math.max(1, Math.round(scaled('maxHealth', vigor)));
   return {
     maxHealth,
-    power: Math.round(scaled('power', might)),
-    strike: Math.round(scaled('strike', finesse)),
-    critChance: scaled('critChance', finesse),
+    power: Math.round(tuned('power', harmOf(character, 'power'))),
+    strike: Math.round(tuned('strike', harmOf(character, 'strike'))),
+    critChance: Math.min(1, scaled('critChance', finesse)),
     guideLength: scaled('guideLength', insight),
-    guideBounces: stepsPassed(GUIDE_BOUNCES_AT),
-    queueDepth: 1 + stepsPassed(QUEUE_DEPTH_AT),
+    guideBounces: tuned('guideBounces', stepsPassed(GUIDE_BOUNCES_AT)),
+    queueDepth: Math.max(1, tuned('queueDepth', 1 + stepsPassed(QUEUE_DEPTH_AT))),
     moteGain: scaled('moteGain', fortune),
-    wildChance: scaled('wildChance', fortune),
-    phialHeal: Math.round(maxHealth * PHIAL_SHARE),
+    wildChance: Math.min(1, scaled('wildChance', fortune)),
+    phialHeal: Math.round(tuned('phialHeal', maxHealth * PHIAL_SHARE)),
+    sling: { id, shot, pressWeight },
+    rites: character.equippedRites.map((rite) => ({ id: rite, cost: RITES[rite].cost, effect: RITES[rite].effect })),
+    chargeRate: tuned('chargeRate', Math.max(0, CHARGE_RATE.at10 + CHARGE_RATE.perPoint * (effective(attunement) - 10))),
+    perks: worn.flatMap((gear) => gear.perks.flatMap((p) => (p.kind === 'stat' ? [] : [{ ...p, from: gear.id }]))),
   };
 }

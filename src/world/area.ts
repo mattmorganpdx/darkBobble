@@ -1,7 +1,10 @@
 import { seedFrom } from '../core/rng';
 import type { ChamberDef } from '../sim/types';
 import { generateChamber } from './chamber';
-import type { AreaDef, AreaNode, Edge } from './types';
+import type { AreaDef, AreaNode, ChamberNode, Edge } from './types';
+
+/** Whether a node has a battle in it. Lanterns, merchants and smiths do not, and can always be walked through. */
+export const hasChamber = (node: AreaNode): node is ChamberNode => 'chamber' in node;
 
 export function nodeOf(area: AreaDef, id: string): AreaNode {
   const node = area.nodes.find((n) => n.id === id);
@@ -17,7 +20,7 @@ export function openEdges(area: AreaDef, shortcuts: string[]): Edge[] {
 /** The chamber at a node: the same one every visit within a cycle. `remnant` is the motes in a remnant lying there. */
 export function chamberFor(area: AreaDef, nodeId: string, cycle: number, options: { remnant?: number } = {}): ChamberDef {
   const node = nodeOf(area, nodeId);
-  if (node.kind === 'lantern') throw new Error(`${nodeId} is a Lantern, not a chamber`);
+  if (!hasChamber(node)) throw new Error(`${nodeId} is a ${node.kind}, not a chamber`);
   const id = `${area.id}/${node.id}/${cycle}`;
   return generateChamber(id, node.name, node.chamber, seedFrom(id), options.remnant);
 }
