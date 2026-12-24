@@ -523,6 +523,7 @@ export class Renderer {
         case 'trait': {
           const stage = this.actStage(event.enemy, then);
           const own = this.theme.traits?.[event.trait];
+          then(() => this.foes.reseat(event, this.clock));
           at += own ? own(event, stage) : this.showTrait(event, stage);
           break;
         }

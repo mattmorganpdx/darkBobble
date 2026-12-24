@@ -109,6 +109,7 @@ export function harm(turn: Turn, enemy: Enemy, blow: Hit[], parries: boolean): v
   }
   if (enemy.health === 0) {
     const { id, cells } = enemy;
+    for (const trait of traits) trait.harmed?.(turn, enemy);
     slay(turn, enemy);
     if (explodes !== undefined) explode(turn, { id, cells }, explodes);
     return;
@@ -126,4 +127,5 @@ export function harm(turn: Turn, enemy: Enemy, blow: Hit[], parries: boolean): v
   }
   if (turned) for (const trait of traits) trait.phase?.(turn, enemy);
   if (parried) for (const trait of traits) trait.stagger?.(turn, enemy);
+  for (const trait of traits) trait.harmed?.(turn, enemy);
 }

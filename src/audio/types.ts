@@ -155,7 +155,9 @@ export interface ExploreScore {
   /** Single notes of the chord, from each of `lows` up: `slots` places in the bar, `every` seconds apart, each with this `chance` of one. */
   rings: { voice: VoiceName; lows: number[]; slots: number; every: number; chance: number; length: number; gain: number; more: number };
   /** One low note every few bars: first in bar `first`, then after `least` more, or up to `spare` later. */
-  toll?: { voice: VoiceName; midi: number; gain: number; length: number; first: number; least: number; spare: number };
+  toll?: { voice: VoiceName; midi: number; gain: number; length: number; first: number; least: number; spare: number; /** The rest of it, if it is more than one note: seconds after the first. */ then?: Array<{ at: number; midi: number }> };
+  /** Of what is usually sent to the hall, how much is. 1 if left out, and near 0 for somewhere close and dry. */
+  hall?: number;
   /** Noises of the place, each with a `chance` in every bar, somewhere in it. */
   noises?: Array<{ note: Omit<Note, 'at'>; chance: number }>;
 }
@@ -164,6 +166,8 @@ export interface ExploreScore {
 export interface BossScore {
   /** Seconds. */
   beat: number;
+  /** As for `ExploreScore`. */
+  hall?: number;
   drones: Drone[];
   /** Four chords each, one to a bar. */
   phrases: readonly (readonly Chord[])[];

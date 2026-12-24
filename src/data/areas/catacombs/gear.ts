@@ -1,7 +1,7 @@
-// What the Tallow Catacombs give up, and what is for sale there: stone, chains and the pockets of the dead. It waits here for the area (docs/AREAS.md §1).
-import type { AreaLoot, Item, Ware } from '../../world/types';
+// What the Tallow Catacombs give up, and what is for sale there: stone, chains and the pockets of the dead.
+import type { AreaLoot, Item, Ware } from '../../../world/types';
 
-/** One for the elite and one for the boss, to be a sure thing each under `CATACOMBS_LOOT.named` once they have ids. */
+/** One for the elite and one for the boss, a sure thing each. */
 export const CATACOMBS_PRIZES: { elite: Item; boss: Item } = {
   elite: { kind: 'charm', id: 'knotted-cord' },
   boss: { kind: 'charm', id: 'ossuary-tooth' },
@@ -20,6 +20,12 @@ export const CATACOMBS_LOOT: AreaLoot = {
     { weight: 3, item: { kind: 'cure', count: 1 } },
     { weight: 1, item: { kind: 'wick', count: 1 } },
   ],
+  named: {
+    'pall-bearer': [{ weight: 1, item: CATACOMBS_PRIZES.elite }],
+    // They had it between them, so it is only found on one.
+    'ossuary-elder': [{ weight: 1, item: CATACOMBS_PRIZES.boss }],
+    'ossuary-younger': [{ weight: 1, item: { kind: 'shards', count: 2 } }],
+  },
 };
 
 export const CATACOMBS_STOCK: Ware[] = [

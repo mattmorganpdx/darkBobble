@@ -16,6 +16,8 @@ export interface Trait {
   act?(turn: Turn, enemy: Enemy, action: EnemyAction): void;
   /** It is about to be hurt. Gives back the hits as they will count: before a parry is judged, and none for no harm. The drop does not ask. */
   hurt?(turn: Turn, enemy: Enemy, hits: Hit[]): Hit[];
+  /** It has just been hurt, and its health is what is left. At 0 it is about to be slain. The drop does not tell. */
+  harmed?(turn: Turn, enemy: Enemy): void;
   /** The Gloam have acted and the Press has moved: the player is about to aim. Not called before the first turn. */
   turnStart?(turn: Turn, enemy: Enemy): void;
   /** These went free beside it, and any harm they did is done. */

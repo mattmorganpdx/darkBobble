@@ -2,6 +2,7 @@
 // 1. The Sunken Chapel
 export { shed } from './shed';
 // 2. The Tallow Catacombs
+export { twinned } from './twinned';
 // 3. The Drowned Archive
 // 4. The Moth Gardens
 // 5. The Foundry of Bells

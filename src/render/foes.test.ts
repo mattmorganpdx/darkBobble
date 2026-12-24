@@ -96,6 +96,7 @@ function show(foes: Foes, events: BattleEvent[], now: number): void {
     else if (e.kind === 'slain') foes.remove(e.enemy);
     else if (e.kind === 'shield') foes.shield(e);
     else if (e.kind === 'move') foes.move(e, now);
+    else if (e.kind === 'trait') foes.reseat(e, now);
     else if (e.kind === 'act') {
       foes.act(e.enemy, now);
       foes.summon(e, now);

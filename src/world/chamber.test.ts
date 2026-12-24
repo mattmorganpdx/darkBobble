@@ -63,6 +63,17 @@ describe('the chamber generator', { timeout: 120_000 }, () => {
     }
   });
 
+  it.each(OUTLINES)('stands two of many cells against either wall of a %s, facing each other', (outline) => {
+    for (let seed = 0; seed < 100; seed++) {
+      const enemies = (['left', 'right'] as const).map((place) => ({ def: 'sexton', depth: 0.5, place }));
+      const def = generateChamber('test', 'Test', { goal: { kind: 'slay' }, outline, rows: 12, humours: ['ember', 'tide', 'moss'], shapes: ['bulb', 'curtain'], density: 1, clump: 3, stone: 0, missLimit: 5, enemies, relics: [] }, seed);
+      expect(chamberProblems(def), `seed ${seed}`).toEqual([]);
+      const [left, right] = def.enemies.map(({ at }) => shapeCells(at, ENEMIES.sexton.shape));
+      expect(left.map(mirror)).toEqual(expect.arrayContaining(right));
+      expect(Math.min(...left.map((c) => c.col))).toBe(0);
+    }
+  });
+
   describe('in other styles', () => {
     const paramsFor = (over: Partial<ChamberParams>): ChamberParams => ({ ...paramsOf('nave'), goal: { kind: 'clear' }, enemies: [], relics: [], density: 1, ...over });
     const withMod = (def: ChamberDef, mod: OrbMod): number => def.rows.flat().filter((c) => c?.kind === 'orb' && c.mod === mod).length;
