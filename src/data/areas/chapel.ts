@@ -88,8 +88,8 @@ export const CHAPEL: AreaDef = {
       },
     },
     { id: 'choir-lantern', kind: 'lantern', name: 'Lantern Under the Choir', x: 0.42, y: 0.51 },
-    { id: 'poor-box', kind: 'merchant', name: 'The Poor-Box', who: 'Osk the Pew-Opener', x: 0.62, y: 0.5, stock: CHAPEL_STOCK },
-    { id: 'cold-forge', kind: 'smith', name: 'The Cold Forge', who: 'Marl, Who Mends', x: 0.4, y: 0.61 },
+    { id: 'poor-box', kind: 'merchant', name: 'The Poor-Box', who: 'Osk the Pew-Opener', x: 0.86, y: 0.47, stock: CHAPEL_STOCK },
+    { id: 'cold-forge', kind: 'smith', name: 'The Cold Forge', who: 'Marl, Who Mends', x: 0.1, y: 0.58 },
     {
       id: 'font',
       kind: 'chamber',

@@ -10,14 +10,20 @@ const TRIES = 4;
 
 const pass = (message) => console.log(`  ok  ${message}`);
 
-/** Every control that can be pressed is on the screen and large enough for a thumb. */
+/** Every control that can be pressed is on the screen, if need be by scrolling its list, and large enough for a thumb. */
 async function checkTargets(player, where) {
   const { width, height } = player.screen;
-  const buttons = await player.page.evaluate(() =>
-    [...document.querySelectorAll('#ui button')]
-      .filter((b) => b.checkVisibility({ visibilityProperty: true }) && !b.closest('[inert]'))
-      .map((b) => ({ id: b.dataset.id, ...b.getBoundingClientRect().toJSON() })),
-  );
+  const buttons = await player.page.evaluate(() => {
+    const scrolls = document.querySelector('#ui .scrolls');
+    const top = scrolls?.scrollTop;
+    const all = [...document.querySelectorAll('#ui button')].filter((b) => b.checkVisibility({ visibilityProperty: true }) && !b.closest('[inert]'));
+    const measured = all.map((b) => {
+      if (scrolls?.contains(b)) b.scrollIntoView({ block: 'nearest' });
+      return { id: b.dataset.id, ...b.getBoundingClientRect().toJSON() };
+    });
+    if (scrolls) scrolls.scrollTop = top;
+    return measured;
+  });
   assert.ok(buttons.length > 0, `${where} has no buttons`);
   for (const b of buttons) {
     assert.ok(b.width >= 44 && b.height >= 44, `${where}: ${b.id} is only ${b.width} x ${b.height}`);
@@ -42,6 +48,196 @@ async function playToEndOfPlayback(player) {
   return (await player.page.getAttribute('#ui', 'data-screen')) === 'victory' ? 'won' : 'lost';
 }
 
+/** At the second Lantern with something to put on, something to spend and a locked chest behind. */
+const laden = (saves) =>
+  saves.kitted(
+    saves.withMotes(
+      saves.at('choir-lantern', 'choir-stair', { cleared: ['narthex', 'nave', 'almonry', 'choir-stair'], kindled: ['door-lantern', 'choir-lantern'], lockedChests: [{ area: 'chapel', node: 'almonry', roll: 3 }] }),
+      1000,
+    ),
+    { charms: ['mourners-hood', 'tithe-bell'], rites: ['kindle'], inventory: { shards: 2, keys: 1, pitch: 1 } },
+  );
+
+/** A rite, an item and the way out, each by touching it in the chamber. */
+async function useGear(player, game, saves) {
+  const { page } = player;
+  const held = ['pitch', 'wick'];
+  const votary = saves.kitted({ ...saves.at('narthex', 'door-lantern'), character: game.newCharacter('votary') }, { inventory: { pitch: 1, wick: 1 } });
+  const start = saves.begin(votary);
+  await player.replaceSave(start);
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.press(0, held);
+  await player.ready();
+  assert.deepEqual((await player.save()).battle, start.battle, 'Kindle was cast with no charge');
+
+  const { cost } = start.battle.loadout.rites[0];
+  await player.replaceSave({ ...start, battle: { ...start.battle, charge: cost + 1 } });
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.press(0, held);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.loaded.kind === 'ember');
+  await player.ready();
+  assert.equal((await player.save()).battle.charge, 1);
+  await player.press('pitch', held);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.boons.pitch === 1);
+  await player.ready();
+  const { battle } = await player.save();
+  assert.deepEqual([battle.items.pitch, battle.turn], [0, 0], 'a rite or a flask took the turn');
+  await player.shoot();
+  await player.ready();
+  assert.equal((await player.save()).battle.boons.pitch, 0, 'the flask did not go with the shot');
+  pass('Kindle cast and a pitch flask thrown by touch');
+
+  await player.press('wick', held);
+  await page.waitForTimeout(500);
+  assert.ok((await player.save()).battle, 'the wick burned without being asked twice');
+  await player.press('wick', held);
+  await player.on('lantern');
+  const back = await player.save();
+  assert.deepEqual([back.at, back.battle, back.character.inventory.wick, back.character.inventory.pitch], ['door-lantern', null, 0, 0]);
+  pass('left by the homeward wick');
+}
+
+/** Origins, equipment, the merchant, the smith and chests. */
+async function gear(player, game, saves) {
+  const { page } = player;
+  const text = (where) => page.locator(where).innerText();
+
+  for (const id of game.ORIGIN_IDS) {
+    await page.reload();
+    await player.on('title');
+    await player.tap('new');
+    await player.tap('yes');
+    await player.on('origins');
+    await player.tap(id);
+    // The card chosen is the one on the screen once the deck has stopped.
+    await page.waitForFunction((name) => {
+      const card = [...document.querySelectorAll('.origin')].find((c) => c.querySelector('h2').textContent === name).getBoundingClientRect();
+      return card.left >= 0 && card.right <= innerWidth;
+    }, game.ORIGINS[id].name);
+    await player.tap('begin');
+    await player.on('map');
+    assert.deepEqual((await player.save()).character, game.newCharacter(id), `${id} did not begin as an origin should`);
+  }
+  // By swiping, too.
+  await page.reload();
+  await player.on('title');
+  await player.tap('new');
+  await player.tap('yes');
+  await player.on('origins');
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 320, y: 300 }] });
+  for (let x = 310; x >= 60; x -= 10) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 300 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.locator(`[data-id="${game.ORIGIN_IDS[1]}"][aria-pressed="true"]`).waitFor();
+  pass('began as each origin, and swiped between them');
+
+  await player.replaceSave(laden(saves));
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('pack');
+  await checkTargets(player, 'pack');
+  await player.tap('change');
+  await player.on('equipment');
+  await checkTargets(player, 'equipment');
+  await player.tap('charm-0');
+  await player.on('pick');
+  await player.tap('mourners-hood');
+  await checkTargets(player, 'pick');
+  assert.match(await text('.changes'), /Health 100 → 125/);
+  await player.tap('confirm');
+  await player.on('equipment');
+  await player.tap('rite-0');
+  await player.on('pick');
+  await player.tap('confirm');
+  await player.on('equipment');
+  const worn = (await player.save()).character;
+  assert.deepEqual([worn.equippedCharms, worn.equippedRites], [['mourners-hood'], ['kindle']]);
+  // And off again.
+  await player.tap('charm-0');
+  await player.on('pick');
+  await player.tap('confirm');
+  await player.on('equipment');
+  assert.deepEqual((await player.save()).character.equippedCharms, []);
+  await player.tap('back');
+  await player.on('lantern');
+  await player.tap('leave');
+  await player.on('map');
+  pass('a charm and a rite equipped at a Lantern');
+
+  const osk = game.WANDERERS['Osk the Pew-Opener'];
+  await player.tap('poor-box');
+  await player.tap('go');
+  await player.on('merchant');
+  await checkTargets(player, 'merchant');
+  assert.ok((await text('.says')).includes(osk.first[0]), 'a stranger is not greeted as one');
+  await player.tap('ware-pitch');
+  await player.tap('confirm');
+  assert.equal((await player.save()).character.inventory.pitch, 2);
+  await player.tap('ware-drowned-bead');
+  await player.tap('confirm');
+  assert.equal((await player.save()).character.charms.includes('drowned-bead'), false, 'something dear was sold without a yes');
+  await player.tap('yes');
+  await player.tap('tab-sell');
+  await player.tap('mine-pitch');
+  await player.tap('confirm');
+  const bought = (await player.save()).character;
+  assert.ok(bought.charms.includes('drowned-bead'));
+  assert.equal(bought.inventory.pitch, 1);
+  assert.equal(bought.motes, 1000 - 90 - 700 + game.sellPrice({ kind: 'pitch', count: 1 }));
+  await player.tap('leave');
+  await player.on('map');
+  await player.tap('go');
+  await player.on('merchant');
+  assert.ok((await text('.says')).includes(osk.again[0][0]), 'the second visit is greeted as the first');
+  await player.tap('leave');
+  await player.on('map');
+  pass('bought from the merchant, sold to them, and remembered');
+
+  await player.tap('cold-forge');
+  await player.tap('go');
+  await player.on('smith');
+  await checkTargets(player, 'smith');
+  assert.match(await text('.changes'), /Freeing harm 10 → 11/);
+  await player.tap('confirm');
+  const mended = (await player.save()).character;
+  assert.deepEqual([mended.sling, mended.inventory.shards], [{ id: 'censer-sling', plus: 1 }, 1]);
+  await player.tap('leave');
+  await player.on('map');
+  pass('reinforced at the smith');
+
+  await player.tap('almonry');
+  await checkTargets(player, 'map with a locked chest');
+  await player.tap('unlock');
+  await page.locator('.panel .found .name').waitFor();
+  const unlocked = await player.save();
+  assert.deepEqual([unlocked.at, unlocked.lockedChests, unlocked.character.inventory.keys], ['almonry', [], 0]);
+  await player.tap('close');
+  pass('a locked chest opened with a key');
+
+  await player.replaceSave(saves.chestLoose(saves.at('almonry', 'nave', { cleared: ['narthex', 'nave'] })));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.tap('pause');
+  await player.tap('pack');
+  await checkTargets(player, 'pack in a chamber');
+  await player.tap('close');
+  await player.tap('resume');
+  const after = await player.shoot();
+  const { found } = game.finishChamber(saves.at('almonry', 'nave', { cleared: ['narthex', 'nave'] }), after);
+  assert.equal(found.length, 1, 'the chest was not cut loose');
+  await player.on('victory');
+  await page.locator('[data-id=onward]').waitFor();
+  assert.ok((await text('.found')).includes(game.nameOf(found[0].item)), 'the loot is not named');
+  await player.tap('onward');
+  await player.on('map');
+  pass(`a chest opened: ${game.nameOf(found[0].item)}`);
+}
+
 async function run({ open, game }) {
   const saves = makeSaves(game);
   const player = await open({ query: '?seed=11', scale: 1 });
@@ -51,6 +247,14 @@ async function run({ open, game }) {
   assert.equal(await page.locator('[data-id=continue]').count(), 0, 'Continue is offered with no save');
   await checkTargets(player, 'title');
   await player.tap('new');
+  await player.on('origins');
+  await checkTargets(player, 'origins');
+  await player.tap('back');
+  await player.on('title');
+  assert.equal(await player.save(), null, 'a Vigil began without an origin');
+  await player.tap('new');
+  await player.on('origins');
+  await player.tap('begin');
   await player.on('map');
   await checkTargets(player, 'map');
   await player.tap('go');
@@ -210,7 +414,7 @@ async function run({ open, game }) {
   pass(`the nave won against the Gloam${tries > 1 ? `, at try ${tries}` : ''}`);
 
   // The boss door, by the last path, and the Chandler with one blow left in it.
-  const all = game.AREAS.chapel.nodes.filter((n) => n.kind !== 'lantern' && n.kind !== 'boss').map((n) => n.id);
+  const all = game.AREAS.chapel.nodes.filter((n) => game.hasChamber(n) && n.kind !== 'boss').map((n) => n.id);
   await player.replaceSave(saves.at('sextons-walk', 'font', { cleared: all, kindled: ['door-lantern', 'choir-lantern'] }));
   await player.tap('continue');
   await player.on('map');
@@ -273,9 +477,14 @@ async function run({ open, game }) {
   assert.ok((await player.save()).battle, 'the save was overwritten without a yes');
   await player.tap('new');
   await player.tap('yes');
+  await player.on('origins');
+  assert.ok((await player.save()).battle, 'the save was overwritten before an origin was chosen');
+  await player.tap('begin');
   await player.on('map');
   assert.deepEqual((await player.save()).kindled, []);
   pass('a new Vigil asks before it overwrites');
+  await gear(player, game, saves);
+  await useGear(player, game, saves);
   assert.deepEqual(player.errors, [], 'the page had errors');
   await page.context().close();
 
@@ -292,6 +501,20 @@ async function run({ open, game }) {
   await small.tap('levelup');
   await small.on('levelup');
   await checkTargets(small, 'levelup at 360x640');
+  await small.tap('back');
+  await small.on('lantern');
+  await small.tap('equipment');
+  await small.on('equipment');
+  await checkTargets(small, 'equipment at 360x640');
+  await small.replaceSave(laden(saves));
+  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith']]) {
+    await small.tap(node === 'poor-box' ? 'continue' : 'leave');
+    await small.on('map');
+    await small.tap(node);
+    await small.tap('go');
+    await small.on(screen);
+    await checkTargets(small, `${screen} at 360x640`);
+  }
   assert.deepEqual(small.errors, [], 'the page had errors at 360x640');
   pass('every control fits at 360x640');
 }

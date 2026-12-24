@@ -45,7 +45,8 @@ describe('words', () => {
     const character = newCharacter('lampwright');
     expect(nextPoint(character, 'vigor')).toContainEqual({ label: 'Health', from: '100', to: '106' });
     expect(nextPoint({ ...character, stats: { ...character.stats, insight: 14 } }, 'insight')).toContainEqual({ label: 'Bounces shown', from: '0', to: '1' });
-    expect(nextPoint(character, 'attunement')).toEqual([]);
+    expect(nextPoint(character, 'attunement')).toEqual([{ label: 'Charge per orb', from: '1', to: '1.04' }]);
+    expect(nextPoint({ ...character, stats: { ...character.stats, attunement: 15 } }, 'attunement')).toContainEqual({ label: 'Rite slots', from: '1', to: '2' });
   });
 
   it('counts relics cut loose, without the remnant', () => {

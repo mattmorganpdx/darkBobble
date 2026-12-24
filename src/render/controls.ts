@@ -1,10 +1,12 @@
 // What there is to press around the sling: rites with their charge, items, and what comes up when one is held, aimed or
 // asked about. It draws what the renderer and the input tell it, and decides nothing.
+import { GOODS_WORDS } from '../data/goods';
+import { riteLine } from '../data/rites';
 import type { CellRef, EquippedRite, Humour, ItemKind } from '../sim/types';
 import { RITE_RULES } from '../sim/rites';
 import { clamp01, diamond, easeOut, font, linear, spaced, stamp, TAU, type Ctx } from './canvas';
 import { riteColour, type GearIcons } from './gear-icons';
-import { AIM_WORDS, ITEM_WORDS, riteLine, riteName } from './gear-words';
+import { AIM_WORDS, riteName } from './gear-words';
 import { chipsFor, type Controls, type Layout, type Rect } from './layout';
 import { alpha, GLASS, INK } from './palette';
 import type { Sprites } from './sprites';
@@ -320,8 +322,8 @@ function drawNote(s: Stage, about: Rect, { title, aside, body, foot }: Note): vo
 
 function noteOn(s: Stage, { of, why }: NonNullable<Hand['tip']>): Note {
   if (of.kind === 'item') {
-    const { name, line } = ITEM_WORDS[of.item];
-    return { title: name, body: why ?? line, ...(!why && { aside: `${s.gear.items[of.item]} left` }) };
+    const { one, does } = GOODS_WORDS[of.item];
+    return { title: one, body: why ?? does, ...(!why && { aside: `${s.gear.items[of.item]} left` }) };
   }
   const rite = s.gear.rites[of.slot];
   const { takesTurn } = RITE_RULES[rite.effect.kind];

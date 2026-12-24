@@ -6,11 +6,12 @@ import { lanternArt } from './art';
 import { art, button, el } from './dom';
 import type { Screen } from './shell';
 import { vitals } from './vitals';
-import { ASLEEP, count, nextPoint, STAT_WORDS } from './words';
+import { count, nextPoint, nextRiteSlot, STAT_WORDS } from './words';
 
 export interface LanternActions {
   rest(): void;
   levelUp(): void;
+  equip(): void;
   leave(): void;
 }
 
@@ -43,8 +44,9 @@ export function lanternScreen(game: GameState, news: string[], kindling: boolean
             'div',
             { class: 'pair' },
             button('Level up', on.levelUp, { off: !lit, id: 'levelup' }),
-            button('Leave', on.leave, { cue: 'back', id: 'leave' }),
+            button('Equipment', on.equip, { off: !lit, id: 'equipment' }),
           ),
+          button('Leave', on.leave, { cue: 'back', id: 'leave' }),
         ),
       ),
     ),
@@ -62,24 +64,23 @@ export function levelScreen({ character }: GameState, chosen: Stat, raised: Stat
   const short = cost - character.motes;
   const rows = STATS.map((stat) => {
     const { name, does } = STAT_WORDS[stat];
-    const asleep = ASLEEP.includes(stat);
-    const changes = asleep ? [] : nextPoint(character, stat);
-    const effect = asleep
-      ? el('small', {}, `${does}.`)
-      : el(
-          'small',
-          {},
-          ...changes.flatMap(({ label, from, to }, i) => [i > 0 && el('i', {}, ' · '), `${label} ${from} → `, el('b', {}, to)]),
-          changes.length === 0 && 'Too fine a change to show',
-        );
-    const row = button(
-      [el('span', { class: 'name' }, name), el('span', { class: 'value' }, asleep ? 'Not yet' : String(character.stats[stat])), el('em', {}, does), effect],
-      () => on.choose(stat),
-      { off: asleep, id: stat },
+    const changes = nextPoint(character, stat);
+    const slotAt = stat === 'attunement' ? nextRiteSlot(character) : null;
+    const effect = el(
+      'small',
+      {},
+      ...changes.flatMap(({ label, from, to }, i) => [i > 0 && el('i', {}, ' · '), `${label} ${from} → `, el('b', {}, to)]),
+      changes.length === 0 && 'Too fine a change to show',
+      // Said until it is the very next point, when the change itself is shown.
+      slotAt !== null && slotAt > character.stats[stat] + 1 && ` · Next rite slot at ${slotAt}`,
     );
-    row.className = `stat ${asleep ? 'asleep' : ''} ${stat === raised ? 'raised' : ''}`;
-    if (asleep) row.querySelector('em')!.remove();
-    else row.setAttribute('aria-pressed', String(stat === chosen));
+    const row = button(
+      [el('span', { class: 'name' }, name), el('span', { class: 'value' }, String(character.stats[stat])), el('em', {}, does), effect],
+      () => on.choose(stat),
+      { id: stat },
+    );
+    row.className = `stat ${stat === raised ? 'raised' : ''}`;
+    row.setAttribute('aria-pressed', String(stat === chosen));
     return row;
   });
   return {

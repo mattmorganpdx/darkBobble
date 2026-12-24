@@ -2,7 +2,7 @@
 import { button, el, wait } from './dom';
 import { Cloth } from './cloth';
 
-export type ScreenName = 'title' | 'map' | 'lantern' | 'levelup' | 'chamber' | 'death' | 'victory';
+export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'chamber' | 'death' | 'victory';
 
 export interface Screen {
   name: ScreenName;
@@ -16,6 +16,8 @@ export interface Question {
   body: string[];
   yes: string;
   no: string;
+  /** A `yes` that costs something, but is no disaster. What it does makes its own sound. */
+  mild?: boolean;
 }
 
 /** Milliseconds each way. The curtain's transition in ui.css matches. */
@@ -134,7 +136,7 @@ export class Shell {
     return close;
   }
 
-  ask({ title, body, yes, no }: Question): Promise<boolean> {
+  ask({ title, body, yes, no, mild }: Question): Promise<boolean> {
     return new Promise((answer) => {
       let agreed = false;
       const close = this.sheet(
@@ -146,7 +148,7 @@ export class Shell {
             'div',
             { class: 'buttons' },
             button(no, () => close(), { cue: 'back', id: 'no' }),
-            button(yes, () => ((agreed = true), close()), { cue: 'confirm', look: 'grave', id: 'yes' }),
+            button(yes, () => ((agreed = true), close()), { cue: mild ? 'none' : 'confirm', look: mild ? 'main' : 'grave', id: 'yes' }),
           ),
         ],
         () => answer(agreed),
