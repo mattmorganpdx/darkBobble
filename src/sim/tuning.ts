@@ -10,6 +10,22 @@ export const PUSHBACK_FREED = 7;
 export const MOTES_PER_POP = 2;
 export const MOTES_PER_DROP = 5;
 
+/** A weakness humour multiplies freeing damage, a crit multiplies a strike, a stagger multiplies the whole turn. */
+export const WEAK_FACTOR = 2;
+export const CRIT_FACTOR = 2;
+export const STAGGER_FACTOR = 1.5;
+
+export const CURSE_PER_ORB = 12;
+/** Curse at which the player is hollowed. */
+export const FULL_CURSE = 100;
+
+/** The Gloam grow and summon no lower than this many rows above the vigil line, or the clot's lowest row if that is lower. */
+export const GROW_MARGIN = 3;
+/** Furthest from itself, in orb diameters, that an enemy can grow or summon through the orbs around it. */
+export const GROW_REACH = 3;
+/** Living enemies of one kind at which nothing summons more of them. */
+export const SUMMON_LIMIT = 3;
+
 /** A level-one Lampwright with nothing equipped. */
 export const DEFAULT_LOADOUT: Loadout = {
   maxHealth: 100,
