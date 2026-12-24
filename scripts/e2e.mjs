@@ -333,6 +333,56 @@ async function oldSave(player, game) {
   pass('a save from before there were many areas plays on');
 }
 
+/** The last boss dead, the ending, and the next cycle from the first Lantern, on the smallest phone. */
+async function turned({ open, game }) {
+  const saves = makeSaves(game);
+  const last = Object.values(game.AREAS).find((a) => a.last);
+  const boss = last.nodes.find((n) => n.kind === 'boss');
+  const others = last.nodes.filter((n) => game.hasChamber(n) && n !== boss).map((n) => n.id);
+  const { ending } = game.WORDS[last.id];
+  const player = await open({ screen: { width: 360, height: 640 }, scale: 1, save: saves.nearlySlain(saves.withMotes(saves.inArea(last.id, boss.id, { cleared: others }), 700)) });
+  const { page } = player;
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await playToEnd(player), 'won');
+  await page.locator('[data-id=onward]').waitFor();
+  await player.tap('onward');
+  await player.on('closing');
+  await page.getByText(ending.lines[0]).waitFor();
+  await page.waitForTimeout(1000);
+  await checkTargets(player, 'ending at 360x640');
+  // Not yet: it waits at the boss's door, over a reload.
+  await player.tap('onward');
+  await player.on('map');
+  await page.reload();
+  await player.on('title');
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap(boss.id);
+  await player.tap('go');
+  await player.on('closing');
+  const before = await player.save();
+  assert.deepEqual([before.cycle, before.progress[last.id].slain], [1, [boss.boss]]);
+  await page.waitForTimeout(1000);
+  await player.tap('turn');
+  await player.on('lantern');
+  await page.getByText(ending.again[0]).waitFor();
+  const after = await player.save();
+  assert.deepEqual([after.cycle, after.area, after.at], [2, 'chapel', 'door-lantern']);
+  assert.deepEqual([Object.keys(after.progress), after.progress.chapel.slain, after.met, after.lockedChests], [['chapel'], [], {}, []]);
+  assert.deepEqual(after.character, before.character);
+  await player.tap('leave');
+  await player.on('map');
+  await player.tap('narthex');
+  await player.tap('go');
+  await player.on('chamber');
+  await player.ready();
+  const { battle } = await player.save();
+  assert.ok(battle.scale.health > 3, 'the second cycle is no harder than the first');
+  assert.deepEqual(player.errors, [], 'the page had errors at the end');
+  pass('the last boss slain, the ending read, and the second cycle begun');
+}
+
 /** With a second area under the first: down to it, and back up by the light. */
 async function below({ open, game }) {
   const saves = makeSaves(game);
@@ -709,6 +759,7 @@ async function run({ open, game }) {
 const started = Date.now();
 try {
   await withGame(run);
+  await withGame(turned);
   await withGame(below, { proving: true });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (error) {

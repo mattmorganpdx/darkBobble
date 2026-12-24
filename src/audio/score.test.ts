@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MOTIF } from './motif';
 import { inMode } from './pitch';
 import { createScore } from './score';
 import { MUSIC_VOICES } from './tuning';
@@ -15,6 +16,18 @@ it('names a track for each area and mood, and the Chapel’s for one without', (
   expect([trackOf('chapel', 'explore'), trackOf('chapel', 'boss'), trackOf('nowhere', 'boss'), trackOf('toString', 'explore')]).toEqual(['chapel', 'chapel-boss', 'chapel-boss', 'chapel']);
   expect(moodOf('chapel-boss')).toBe('boss');
   expect(soundOf('gone-boss')).toBe(soundOf('chapel'));
+});
+
+it('has the title’s tune in pieces on the way to the last boss, and all of it there', () => {
+  const pitches = (track: Track, voice: string, gain: number, count: number) => bars(track, 5, count).map(({ notes }) => notes.filter((n) => n.voice === voice && n.gain === gain).map((n) => n.midi));
+  const inBars = [0, 1, 2, 3].map((place) => MOTIF.flatMap(([bar, , midi]) => (bar === place ? [midi] : [])));
+  const { scraps } = soundOf('throne').explore;
+  const heard = pitches('throne', scraps!.voice, scraps!.gain, 40).filter((bar) => bar.length > 0);
+  expect(heard.length).toBeGreaterThan(5);
+  expect(heard.length).toBeLessThan(30);
+  for (const bar of heard) expect(inBars).toContainEqual(bar);
+  const { tunes } = soundOf('throne-boss').boss;
+  expect(pitches('throne-boss', tunes!.voice, tunes!.gain, 4)).toEqual(inBars);
 });
 
 describe.each(TRACKS)('the %s score', (track) => {

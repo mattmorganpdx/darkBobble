@@ -388,6 +388,11 @@
   .victory .tally { gap: 11px; }
   .victory .tally dl div { padding: 6px 0; }
   .victory { padding-bottom: calc(var(--safe-bottom) + 18px); }
+  .closing { padding-top: calc(var(--safe-top) + 12px); padding-bottom: calc(var(--safe-bottom) + 14px); }
+  .closing h1 { margin-bottom: 10px; font-size: 24px; }
+  .closing .tale { font-size: 16px; }
+  .closing .tally { gap: 10px; }
+  .closing .tally dl div { padding: 5px 0; }
   .levelup .buttons > *, .lantern .buttons > * { min-height: 46px; }
   .list { gap: 6px; padding-top: 10px; }
   .tabs { top: -10px; }

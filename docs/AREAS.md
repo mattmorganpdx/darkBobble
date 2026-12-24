@@ -93,6 +93,7 @@ A rule only one boss has goes in `src/sim/traits/<name>.ts`, and its name in `En
 | `harmed(turn, enemy)` | It has just been hurt, and any parry or phase that came of it is settled. At 0 health it is about to be slain. The drop does not tell |
 | `turnStart(turn, enemy)` | The Gloam have acted and the Press has moved: the player is about to aim. Not before the first turn |
 | `popped(turn, enemy, freed)` | These went free beside it, and any harm they did is done |
+| `cast(turn, enemy, effect)` | The player has cast a rite, and it has done what it does |
 
 Rules for writing one:
 
@@ -103,6 +104,8 @@ Rules for writing one:
 5. **Test it** in `<name>.test.ts` beside it, with `begin`, `foe` and `shoot` from `src/sim/test-kit.ts`: what it does, and that it does not when it should not. `shed.test.ts` is a short example, and `traits.test.ts` uses every hook.
 
 It is shown as a violet light to each cell it changes. For something of its own, give the theme `traits: { <id>: (event, stage) => seconds }`, in the manner of `src/render/acts.ts`.
+
+To have an enemy change its mind, use `intend(turn, enemy, action)` in `traits/intend.ts`: the new intent is shown at once, and can be parried like any other.
 
 Several bosses in one chamber are allowed: all must die. The wide bar is for the first that lives.
 
@@ -152,7 +155,7 @@ Ibbot's words are written. The node's name and its place on the map are yours. I
 - `portraits`: units are orb diameters, the origin is the middle of its cells, `reach` is half its width and height. The kit is `src/render/portrait-kit.ts`. Dark body on `body`, what glows on `lit`. Told apart by outline at 40 pixels, before colour.
 - `scene` and `ground`: the kit is `src/render/backdrop-kit.ts`. Keep the middle of the wall dark and quiet, since the glass hangs in front of it. Ids inside `ground` must begin with the area's id.
 - `accents`: the vigil line, the map's paths and places, the boss's door. Leave text and buttons as they are.
-- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). `hall` near 0 is a small dry room, and `toll.then` makes a phrase of the toll. Change the tempo, the voices, the chords and the noises, not only the notes. An `ExploreScore` may have a `tune`, sung line by line over chords of its own.
+- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). `hall` near 0 is a small dry room, and `toll.then` makes a phrase of the toll. Change the tempo, the voices, the chords and the noises, not only the notes. An `ExploreScore` may have a `tune`, sung line by line over chords of its own. `scraps` has pieces of a melody drift by, and `tunes` puts one over a boss's phrases. The title's is in `src/audio/motif.ts`.
 
 ## 9. Tone
 
@@ -164,6 +167,10 @@ Quiet, mournful, dry. GDD §2 has the vocabulary.
 - **The epitaph** says what is left, not what was won.
 - **Messages** are what someone would have had time to scratch: `The neck first. Then stand back.` A lie should be one that a tired person could believe.
 - Everything is original. If a name or a line reminds you of a game, change it.
+
+### The last area
+
+The `throne` is marked `last` in its `AreaDef`, and has `ending` in its words. When its boss is dead, the card that follows ends the tale and offers the next cycle, and so does the boss's door on the map from then on. `turnVigil` in `src/world/cycle.ts` begins it: back to the first Lantern, `cycle` one higher, and `progress`, `met` and `lockedChests` empty. Whatever else a new cycle should change goes there. No other area may be `last`.
 
 ## 10. Before a PR
 

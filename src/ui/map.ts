@@ -3,6 +3,7 @@ import { rngOf, seedFrom } from '../core/rng';
 import { AREAS, WORDS } from '../data/areas';
 import { themeOf, type AreaTheme } from '../render/areas';
 import { hasChamber, nodeOf, openEdges } from '../world/area';
+import { canTurn } from '../world/cycle';
 import { isCleared, isKindled, progressIn } from '../world/progress';
 import { wayDown } from '../world/travel';
 import type { AreaDef, AreaNode, Edge, GameState, Travelled } from '../world/types';
@@ -13,6 +14,7 @@ import { routeTo } from './route';
 import type { Screen } from './shell';
 import { vitals } from './vitals';
 import { PACK } from './gear-art';
+import { LIGHT_AGAIN } from './outcome';
 import { count, goalOf, KINDS, plural } from './words';
 
 export interface MapActions {
@@ -26,6 +28,8 @@ export interface MapActions {
   speak(steps: Travelled[]): void;
   /** Walk to a dead boss's door and go down the stair behind it. */
   descend(steps: Travelled[]): void;
+  /** Walk to the last boss's door, to end the cycle from it. */
+  turn(steps: Travelled[]): void;
   /** Walk to a chamber where a locked chest lies, and use a key on it. */
   unlock(steps: Travelled[]): void;
   /** What is carried. */
@@ -182,6 +186,7 @@ export class MapScreen implements Screen {
     if (!steps) action = button('No way there yet', () => {}, { off: true, id: 'go' });
     else if (here && node.kind === 'lantern') action = act('Sit by the Lantern', on.sit, 'confirm');
     else if (node.kind === 'boss' && wayDown(game, node)) action = act('Descend', () => on.descend(steps), 'none');
+    else if (canTurn(game, node)) action = act(LIGHT_AGAIN, () => on.turn(steps), 'none');
     else if (host) action = act(`Speak with ${host.short}`, () => on.speak(steps), here ? 'confirm' : 'none');
     else if (!here && (done || !hasChamber(node))) action = act('Travel', () => on.travel(steps), 'none');
     else if (here && (done || !hasChamber(node))) action = button('You are here', () => {}, { off: true, id: 'go' });

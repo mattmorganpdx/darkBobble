@@ -25,6 +25,7 @@ import { count, goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, nodeOf } from './world/area';
 import { loadoutOf } from './world/character';
 import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
+import { canTurn, turnVigil } from './world/cycle';
 import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from './world/run';
 import { marksIn, read } from './world/messages';
 import { isKindled, progressIn } from './world/progress';
@@ -132,7 +133,7 @@ let map: MapScreen | null = null;
 
 function mapOf(state: GameState): Screen {
   map?.dispose();
-  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), descend: (steps) => void goDown(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
+  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), descend: (steps) => void goDown(steps), turn: (steps) => void toEnding(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
   return map;
 }
 
@@ -190,10 +191,29 @@ async function goDown(steps: Travelled[]): Promise<void> {
   arrive(down);
 }
 
-function arrive({ state, area, isNew }: Arrived): void {
+/** To the card that ends the cycle, from the map: it says what turning the Vigil will do. */
+async function toEnding(steps: Travelled[]): Promise<void> {
+  if (steps.length > 0) {
+    audio.ui('travel');
+    commit(steps[steps.length - 1].state);
+    await map!.walk(steps);
+  }
+  toClosing();
+}
+
+/** The next cycle, from the first Lantern. */
+function goUp(): void {
+  const { ending } = WORDS[game!.area];
+  const turned = turnVigil(game!);
+  if (!turned) return;
+  audio.ui('travel');
+  arrive(turned, ending?.again);
+}
+
+function arrive({ state, area, isNew }: Arrived, said = WORDS[area.id].arrival): void {
   commit(state);
   shell.say(`${area.name}. ${nodeOf(area, state.at).name}.`);
-  toLantern(isNew ? (WORDS[area.id].arrival ?? ['It takes. You will wake here if the dark has you.']) : ['The flame leans, and you are where it leans to.'], isNew);
+  toLantern(isNew ? (said ?? ['It takes. You will wake here if the dark has you.']) : ['The flame leans, and you are where it leans to.'], isNew);
   if (isNew) void shell.settled().then(() => audio.ui('lantern'));
 }
 
@@ -281,8 +301,8 @@ function win(state: GameState, fight: BattleState): void {
 }
 
 function toClosing(): void {
-  audio.music('lantern');
-  void shell.fadeTo(() => closingScreen(game!, wayDown(game!, here(game!)), { descend: () => void goDown([]), stay: toMap }));
+  audio.music(canTurn(game!, here(game!)) ? 'title' : 'lantern');
+  void shell.fadeTo(() => closingScreen(game!, wayDown(game!, here(game!)), { descend: () => void goDown([]), turn: goUp, stay: toMap }));
 }
 
 function goBack(state: GameState, fight: BattleState): void {

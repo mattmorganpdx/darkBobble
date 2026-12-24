@@ -23,7 +23,7 @@ function patternOf(enemy: Enemy): EnemyAction[] {
 }
 
 /** Only what hurts and what heals counts for more further down. A row is a row. */
-function scaled(action: EnemyAction, { harm, health }: Scale): EnemyAction {
+export function scaled(action: EnemyAction, { harm, health }: Scale): EnemyAction {
   const factor = action.kind === 'strike' ? harm : action.kind === 'mend' ? health : 1;
   return { ...action, amount: Math.round(action.amount * factor) };
 }

@@ -15,3 +15,8 @@ export { pour } from './pour';
 export { stoke } from './stoke';
 export { toll } from './toll';
 // 6. The Lightless Throne
+export { courtesy } from './courtesy';
+export { fanfare } from './fanfare';
+export { guarded } from './guarded';
+export { rival } from './rival';
+export { snuff } from './snuff';
