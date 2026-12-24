@@ -88,13 +88,14 @@ A rule only one boss has goes in `src/sim/traits/<name>.ts`, and its name in `En
 | `phase(turn, enemy)` | It has just entered `enemy.phase` |
 | `act(turn, enemy, action)` | It has just acted. For an action all its own, give the pattern one with an `amount` of 0, and do the rest here |
 | `hurt(turn, enemy, hits)` | It is about to be hurt. Return the hits that count, `[]` for none. A parry is judged on what is returned. The drop does not ask |
+| `harmed(turn, enemy)` | It has just been hurt, and any parry or phase that came of it is settled. At 0 health it is about to be slain. The drop does not tell |
 | `turnStart(turn, enemy)` | The Gloam have acted and the Press has moved: the player is about to aim. Not before the first turn |
 | `popped(turn, enemy, freed)` | These went free beside it, and any harm they did is done |
 
 Rules for writing one:
 
 1. **Tell the screen.** The renderer sees only events. `work(turn, enemy, id, cells)` in `traits/kit.ts` changes cells and says so. `free`, `harm`, `wound`, `pressDown`, `addCurse` and `raiseShield` send their own. Never write to `state.rows` directly.
-2. **Leave enemies' cells alone** in `work`. What it leaves hanging from nothing falls by itself before the next shot.
+2. **Leave enemies' cells alone** in `work`, unless it is to move one of many cells: change `enemy.cells`, and list all of them, as `twinned` does. What it leaves hanging from nothing falls by itself before the next shot.
 3. **Remember in `enemy.memory`**, through `recall` and `remember`: numbers only, so that a battle can be saved.
 4. **Take chance from `rngOf(state)`**, so that a battle can be played again.
 5. **Test it** in `<name>.test.ts` beside it, with `begin`, `foe` and `shoot` from `src/sim/test-kit.ts`: what it does, and that it does not when it should not. `shed.test.ts` is a short example, and `traits.test.ts` uses every hook.
@@ -123,6 +124,8 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 | `curse` | Pockets of cursed orbs |
 | `embers` | Slanting lines of ember orbs |
 
+An enemy of many cells hangs in the middle, or against a wall with `place: 'left'` or `'right'`.
+
 `stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
 
 ## 7. People and messages
@@ -147,7 +150,7 @@ Ibbot's words are written. The node's name and its place on the map are yours. I
 - `portraits`: units are orb diameters, the origin is the middle of its cells, `reach` is half its width and height. The kit is `src/render/portrait-kit.ts`. Dark body on `body`, what glows on `lit`. Told apart by outline at 40 pixels, before colour.
 - `scene` and `ground`: the kit is `src/render/backdrop-kit.ts`. Keep the middle of the wall dark and quiet, since the glass hangs in front of it. Ids inside `ground` must begin with the area's id.
 - `accents`: the vigil line, the map's paths and places, the boss's door. Leave text and buttons as they are.
-- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). Change the tempo, the voices, the chords and the noises, not only the notes.
+- Music is data for two players, `ExploreScore` and `BossScore` in `src/audio/types.ts`. Pitches must be in `MODE` (`src/audio/pitch.ts`). `hall` near 0 is a small dry room, and `toll.then` makes a phrase of the toll. Change the tempo, the voices, the chords and the noises, not only the notes.
 
 ## 9. Tone
 

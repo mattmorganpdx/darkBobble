@@ -64,7 +64,7 @@ function explore({ seconds, drones, first, wander, pad, rings, toll, noises = []
       notes.push({ voice: rings.voice, at: slot * rings.every + rng.float() * 0.3, length: rings.length, gain: rings.gain + rng.float() * rings.more, midi: last, pan: rng.float() * 0.8 - 0.4, wet: 0.7 });
     }
     if (toll && bar === tollAt) {
-      notes.push({ voice: toll.voice, at: 0.1, length: toll.length, gain: toll.gain, midi: toll.midi, wet: 0.7 });
+      for (const { at, midi } of [{ at: 0, midi: toll.midi }, ...(toll.then ?? [])]) notes.push({ voice: toll.voice, at: 0.1 + at, length: toll.length, gain: toll.gain, midi, wet: 0.7 });
       tollAt += toll.least + rng.int(toll.spare + 1);
     }
     for (const { note, chance } of noises) if (rng.chance(chance)) notes.push({ ...note, at: rng.float() * seconds * 0.8 });
@@ -247,7 +247,14 @@ const isCommon = (track: Track): track is CommonTrack => (COMMON_TRACKS as reado
 function writerOf(track: Track): Writer {
   if (isCommon(track)) return COMMON[track]();
   const sound = soundOf(track);
-  return moodOf(track) === 'boss' ? boss(sound.boss) : explore(sound.explore);
+  const isBoss = moodOf(track) === 'boss';
+  const write = isBoss ? boss(sound.boss) : explore(sound.explore);
+  const { hall = 1 } = isBoss ? sound.boss : sound.explore;
+  if (hall === 1) return write;
+  return (bar, rng) => {
+    const { seconds, notes } = write(bar, rng);
+    return { seconds, notes: notes.map((n) => ({ ...n, wet: (n.wet ?? 0) * hall })) };
+  };
 }
 
 /** The track as an endless run of bars: call it for the next one. The same seed gives the same music. */

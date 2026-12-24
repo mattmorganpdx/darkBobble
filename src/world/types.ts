@@ -146,8 +146,8 @@ export type ShapeKind = 'bulb' | 'pendant' | 'censer' | 'twins' | 'curtain';
 export interface Placement {
   /** 0 is the ceiling, 1 the bottom of the clot. */
   depth: number;
-  /** `pair` places two, mirrored. Enemies of more than one cell are always centred. */
-  place: 'centre' | 'pair';
+  /** `pair` places two, mirrored. Enemies of more than one cell are centred, unless they are to stand against one wall. */
+  place: 'centre' | 'pair' | 'left' | 'right';
 }
 
 /**

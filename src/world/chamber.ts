@@ -4,7 +4,7 @@ import { rngOf } from '../core/rng';
 import { ENEMIES } from '../data/enemies';
 import type { Cell, CellRef, ChamberDef, Humour } from '../sim/types';
 import { cellKey } from '../sim/grid';
-import { rowLength } from '../sim/types';
+import { cellCentre, rowLength } from '../sim/types';
 import { FEATURE_RULES } from './features';
 import { allCells, floating, fromCentre, makeGrid, mirror, neighbours, shapeCells, type Grid } from './grid';
 import { drawSilhouette, type Silhouette } from './silhouette';
@@ -44,20 +44,23 @@ function placeEnemies(board: Board, outline: Silhouette, params: ChamberParams, 
   };
   for (const spec of params.enemies) {
     const { shape } = ENEMIES[spec.def];
-    if (shape.length > 0) add(spec.def, stamp(board, outline, shape, spec.depth));
+    if (shape.length > 0) add(spec.def, stamp(board, outline, shape, spec));
     else for (const at of findSites(board, outline, spec, rng)) add(spec.def, [at]);
   }
   return enemies;
 }
 
-/** Sets a many-celled enemy on the centre line, where the outline already fits it best, and joins it to what is above. */
-function stamp(board: Board, { filled, necks }: Silhouette, shape: Array<{ dq: number; dr: number }>, depth: number): CellRef[] {
+/** Sets a many-celled enemy on the centre line, or against a wall, where the outline already fits it best, and joins it to what is above. */
+function stamp(board: Board, { filled, necks }: Silhouette, shape: Array<{ dq: number; dr: number }>, { depth, place }: Placement): CellRef[] {
   const target = depth * (board.length - 1);
   let best: CellRef[] = [];
   let bestScore = Infinity;
+  const fits = (col: number): boolean => shapeCells({ row: 1, col }, shape).every((c) => c.col >= 0 && c.col < rowLength(c.row));
+  const cols = [0, 1, 2, 3, 4, 5, 6].filter(fits);
+  const col = place === 'left' ? cols[0] : place === 'right' ? cols[cols.length - 1] : 3;
   // Only odd rows have a cell on the centre line.
   for (let row = 1; row < board.length; row += 2) {
-    const cells = shapeCells({ row, col: 3 }, shape);
+    const cells = shapeCells({ row, col }, shape);
     if (cells.some((c) => c.row < 1 || c.row >= board.length || board[c.row][c.col])) continue;
     const misfits = cells.filter((c) => necks[c.row][c.col] || !filled[c.row][c.col]).length;
     const score = Math.abs(row - target) + misfits;
@@ -68,7 +71,7 @@ function stamp(board: Board, { filled, necks }: Silhouette, shape: Array<{ dq: n
     necks[c.row][c.col] = false;
   }
   for (let row = Math.min(...best.map((c) => c.row)) - 1; row > 0; row--) {
-    const middle = filled[row].flatMap((_, col) => (fromCentre({ row, col }) <= 0.5 ? [col] : []));
+    const middle = filled[row].flatMap((_, at) => (Math.abs(cellCentre(row, at).x - cellCentre(1, col).x) <= 0.5 ? [at] : []));
     if (middle.some((col) => filled[row][col])) break;
     for (const col of middle) filled[row][col] = true;
   }

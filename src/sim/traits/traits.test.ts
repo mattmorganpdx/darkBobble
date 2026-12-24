@@ -63,6 +63,15 @@ describe('a trait', () => {
     expect(counts).toEqual([2]);
   });
 
+  it('is told of harm once it is done, the blow that kills it and all', () => {
+    const left: number[] = [];
+    const state = tried({ harmed: (_, enemy) => void left.push(enemy.health) }, { health: 30 });
+    shoot(state, orb('ember'), at(1, 2));
+    expect(left).toEqual([5]);
+    shoot(state, orb('gilt'), at(1, 1));
+    expect(left).toEqual([5, 0]);
+  });
+
   it('begins each turn after the first, and remembers from one to the next', () => {
     const state = tried({
       turnStart(turn, enemy) {

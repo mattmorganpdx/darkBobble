@@ -146,6 +146,20 @@ export class Foes {
     f.since.move = now;
   }
 
+  /** A trait may move one of many cells. All of them, where they are now, are then among those it changed. */
+  reseat({ cells }: EventOf<'trait'>, now: number): void {
+    const to = new Map<number, CellRef[]>();
+    for (const { at, cell } of cells) if (cell?.kind === 'enemy') to.set(cell.id, [...(to.get(cell.id) ?? []), { ...at }]);
+    for (const [id, at] of to) {
+      const f = this.all.get(id);
+      if (!f) continue;
+      const was = f.middle;
+      Object.assign(f, { cells: at, ...spanOf(at) });
+      f.came = { x: was.x - f.middle.x, y: was.y - f.middle.y };
+      f.since.move = now;
+    }
+  }
+
   /** It does what it was about to. Until its next intent it threatens nothing. */
   act(id: number, now: number): void {
     const f = this.all.get(id);
