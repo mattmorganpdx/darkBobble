@@ -1,10 +1,13 @@
-// A dev-only stage for the art of the Gloam: hand-made chambers and scripted events, no sim behind them.
+// A dev-only stage for the art of the Gloam and of gear: hand-made chambers, with scripted events or the sim's own.
 // `?demo=combat` plays every scene in turn; tap for the next. `&scene=strike` keeps to one, and `&at=0.4` freezes it
 // that many seconds in, which is how scripts/shot-combat.mjs takes its pictures.
 import { ENEMIES } from '../../data/enemies';
+import { battle } from '../../sim/battle';
+import { riteTargets } from '../../sim/rites';
 import { trace } from '../../sim/trace';
 import { DEFAULT_LOADOUT } from '../../sim/tuning';
-import { rowLength, type ActionKind, type BattleEvent, type BattleState, type Cell, type CellRef, type Enemy, type EnemyAction, type Humour } from '../../sim/types';
+import { rowLength, type ActionKind, type BattleEvent, type BattleState, type Cell, type CellRef, type Command, type Enemy, type EnemyAction, type EquippedRite, type Humour, type Loadout, type RiteEffect, type ShotKind } from '../../sim/types';
+import { emptyHand, type Hand } from '../controls';
 import { Renderer } from '../renderer';
 
 const HUMOUR: Record<string, Humour> = { e: 'ember', t: 'tide', m: 'moss', g: 'gilt', d: 'dusk', b: 'bone' };
@@ -89,8 +92,70 @@ const hurt = (enemy: number, amount: number, health: number, over: Partial<Extra
 const act = (enemy: number, action: EnemyAction, cells: Array<[CellRef, Cell]> = []): BattleEvent => ({ kind: 'act', enemy, action, cells: cells.map(([ref, cell]) => ({ at: ref, cell })) });
 const next = (enemy: number, kind: ActionKind, countdown: number): BattleEvent => ({ kind: 'intent', enemy, intent: intent(kind), countdown });
 
+// Gear. No data has a `twin` or a `lob` yet, nor most of the rites, so the loadouts are made by hand.
+const RITES: Record<string, EquippedRite> = Object.fromEntries(
+  (
+    [
+      ['kindle', 16, { kind: 'load', shot: 'ember' }],
+      ['accord', 22, { kind: 'load', shot: 'wild' }],
+      ['unbind', 48, { kind: 'unbind' }],
+      ['stillness', 24, { kind: 'still', phases: 2 }],
+      ['lamplight', 12, { kind: 'lamplight', depth: 3 }],
+      ['reprieve', 30, { kind: 'reprieve', rows: 2 }],
+      ['lance', 34, { kind: 'bolt', power: 4 }],
+      ['ward', 20, { kind: 'ward' }],
+      ['mending', 28, { kind: 'mend', share: 0.3, turns: 3 }],
+      ['absolve', 18, { kind: 'absolve' }],
+    ] as Array<[string, number, RiteEffect]>
+  ).map(([id, cost, effect]) => [id, { id, cost, effect }]),
+);
+const SLING_IDS: Record<ShotKind, string> = { plain: 'censer-sling', shatter: 'bell-hammer', needle: 'shroud-needle', twin: 'twin-thurible', lob: 'long-ladle' };
+
+function geared(state: BattleState, rites: string[], over: Partial<Pick<BattleState, 'charge' | 'boons' | 'items' | 'pressed' | 'scroll' | 'loaded' | 'queue'>> & { shot?: ShotKind; loadout?: Partial<Loadout> } = {}): BattleState {
+  const { shot = 'plain', loadout, ...rest } = over;
+  return {
+    ...state,
+    chargeMax: rites.length > 0 ? 60 : 0,
+    charge: 60,
+    ...rest,
+    loadout: { ...state.loadout, rites: rites.map((r) => RITES[r]), sling: { id: SLING_IDS[shot], shot, pressWeight: 1 }, ...loadout },
+  };
+}
+const FULL = ['kindle', 'unbind', 'stillness', 'lance'];
+const HELD = { pitch: 2, cure: 1, wick: 1 };
+/** Low and open in the middle, for shots to be thrown at. */
+const targets = (): BattleState =>
+  stage(
+    ['etgmbdet', 'tgemgde', 'mmt0gbtg', 'ebFdFtb', 'gttmebtd', '.tegte.', '...m....'],
+    [{ def: 'pew-mourner', intent: intent('strike', 14), countdown: 2 }],
+  );
+
+/** What the sim makes of a command. */
+function played(state: BattleState, ...commands: Command[]): Scene {
+  const after = structuredClone(state);
+  return { state, events: commands.flatMap((c) => battle.act(after, c)), after };
+}
+const spoken = (rite: string, state: BattleState, target?: CellRef | Humour): Scene => played(geared(state, [rite, ...FULL.filter((r) => r !== rite)].slice(0, 4)), { kind: 'rite', slot: 0, ...(target && { target }) });
+/** With a hand on the controls. */
+const handled = (state: BattleState, hand: Partial<Hand>): Scene => ({ state, hand: { ...emptyHand(), ...hand } });
+const choosing = (rite: string, state: BattleState, humours: Humour[], focus: CellRef | Humour | null): Scene => {
+  const ready = geared(state, [rite, 'kindle', 'stillness', 'ward'], { items: HELD });
+  return handled(ready, { choice: { slot: 0, cells: riteTargets(ready, 0), humours, focus } });
+};
+/** The angle nearest to this at which the sling does what only it does. */
+function telling(state: BattleState, near: number): number {
+  for (let off = 0; off < 1; off += 0.01) for (const angle of [near + off, near - off]) if (trace(state, angle).through) return angle;
+  return near;
+}
+const OPEN = ['etgmbdet', 'tgemgde', 'mm.tg.tg', 'eb..g.b', 'gt.te.td', '.t..te.'];
+const thrown = (shot: ShotKind, angle: number): Scene => played(geared(targets(), ['kindle', 'stillness'], { shot, charge: 20 }), { kind: 'fire', angle });
+const aimed = (shot: ShotKind, aim: number, state = targets()): Scene => ({ state: geared(state, ['kindle', 'stillness'], { shot, charge: 20, loadout: { guideBounces: 1 } }), aim });
+
 interface Scene {
   state: BattleState;
+  /** What the events led to. */
+  after?: BattleState;
+  hand?: Hand;
   events?: BattleEvent[];
   /** Where the sling points, with the guide shown. */
   aim?: number;
@@ -162,6 +227,52 @@ const SCENES: Record<string, () => Scene> = {
   remnant: () => ({ state: clot(), events: [{ kind: 'fall', cells: [{ at: at(4, 1), cell: { kind: 'relic', relic: 'remnant', value: 640 } }] }, { kind: 'collect', relic: 'remnant', value: 640, from: at(4, 1) }, { kind: 'motes', amount: 640, total: 1880 }] }),
 };
 
+Object.assign(SCENES, {
+  gear: () => ({ state: geared(clot(), FULL, { charge: 30, items: HELD }), aim: 0.1 }),
+  'gear-full': () => ({ state: geared(clot(), ['accord', 'lamplight', 'reprieve', 'absolve'], { items: HELD, boons: { still: 1, ward: 1, mend: 3, pitch: 1 } }) }),
+  'gear-more': () => ({ state: geared(clot(), ['ward', 'mending', 'kindle'], { charge: 23, items: { pitch: 1, cure: 0, wick: 1 } }) }),
+  'gear-one': () => ({ state: geared(clot(), ['kindle'], { charge: 9 }) }),
+  tip: () => handled(geared(clot(), FULL, { charge: 50, items: HELD }), { pressed: { kind: 'rite', slot: 1 }, tip: { of: { kind: 'rite', slot: 1 } } }),
+  refused: () => handled(geared(clot(), FULL, { charge: 13, items: HELD }), { tip: { of: { kind: 'rite', slot: 2 }, why: '13 of 24 charge. Free more souls.' } }),
+  leaving: () => handled(geared(clot(), FULL, { charge: 50, items: HELD }), { leaving: true }),
+  'choose-humour': () => choosing('unbind', clot(), ['ember', 'tide', 'moss', 'gilt', 'dusk', 'bone'], null),
+  'choose-tide': () => choosing('unbind', clot(), ['ember', 'tide', 'moss', 'gilt', 'dusk', 'bone'], 'tide'),
+  'choose-foe': () => choosing('lance', clot(), [], at(5, 0)),
+  'choose-blight': () => choosing('absolve', clot(), [], null),
+  kindle: () => spoken('kindle', clot()),
+  accord: () => spoken('accord', clot()),
+  unbind: () => spoken('unbind', clot(), 'tide'),
+  stillness: () => spoken('stillness', clot()),
+  lamplight: () => spoken('lamplight', stage(['etgmbdet', 'tFFmFde', 'mmFFgFtg', 'eFFdFtb', 'gFtmFbtd', '.tFFte.'], [])),
+  reprieve: () => played(geared(clot(), ['reprieve'], { pressed: 2, scroll: -2 }), { kind: 'rite', slot: 0 }),
+  lance: () => spoken('lance', clot(), at(5, 2)),
+  ward: () => spoken('ward', clot()),
+  mending: () => spoken('mending', clot([], { health: 40 })),
+  absolve: () => spoken('absolve', stage(['etgmbdet', 'tgemgde', 'mm##gbtg', 'eb#CCtb', 'gttmebtd', '.tegte.'], []), at(3, 2)),
+  'ward-broken': () => played(geared(clot(), ['ward'], { charge: 4, boons: { still: 0, ward: 1, mend: 2, pitch: 0 } }), { kind: 'fire', angle: 0 }),
+  'aim-shatter': () => aimed('shatter', 0.32),
+  'aim-needle': () => aimed('needle', 0, stage(['etgmbdet', 'tgemgde', 'mm.tgbtg', 'eb..Ftb', 'gt...btd', '.t.F.e.'], [])),
+  'aim-twin': () => aimed('twin', 0.24),
+  'aim-lob': () => {
+    const scene = aimed('lob', 0, stage(OPEN, []));
+    return { ...scene, aim: telling(scene.state, 0.4) };
+  },
+  'aim-pitch': () => ({ state: geared(targets(), ['kindle'], { items: HELD, boons: { still: 0, ward: 0, mend: 0, pitch: 1 } }), aim: 0.2 }),
+  shatter: () => thrown('shatter', 0.32),
+  needle: () => played(geared(stage(['etgmbdet', 'tgemgde', 'mm.tgbtg', 'eb..Ftb', 'gt...btd', '.t.F.e.'], []), [], { shot: 'needle' }), { kind: 'fire', angle: 0 }),
+  twin: () => thrown('twin', 0.24),
+  lob: () => {
+    const state = geared(stage(OPEN, []), [], { shot: 'lob' });
+    return played(state, { kind: 'fire', angle: telling(state, 0.4) });
+  },
+  pitch: () => played(geared(targets(), ['kindle'], { items: HELD }), { kind: 'item', item: 'pitch' }),
+  burst: () => played(geared(targets(), ['kindle'], { charge: 6, boons: { still: 0, ward: 0, mend: 0, pitch: 1 } }), { kind: 'fire', angle: 0.2 }),
+  cure: () => played(geared(clot([], { curse: 100, hollowed: true, maxHealth: 50, health: 30 }), ['kindle'], { items: HELD }), { kind: 'item', item: 'cure' }),
+  wick: () => played(geared(clot(), ['kindle'], { items: HELD }), { kind: 'item', item: 'wick' }),
+  charm: () => ({ state: geared(clot(), FULL, { charge: 14 }), events: [{ kind: 'pop', cells: [at(6, 0), at(7, 0)], humour: 'gilt' }, { kind: 'perk', index: 0, from: 'oil-soaked-rag' }, { kind: 'heal', amount: 14, health: 100, phials: 3, source: 'perk' }, { kind: 'charge', amount: 12, charge: 26, max: 60 }] }),
+  loot: () => ({ state: clot(), events: [{ kind: 'fall', cells: [{ at: at(6, 1), cell: { kind: 'relic', relic: 'chest', value: 1 } }] }, { kind: 'collect', relic: 'chest', value: 1, from: at(6, 1) }, { kind: 'loot', loot: { source: 'chest', roll: 1 }, at: at(6, 1) }] }),
+} satisfies Record<string, () => Scene>);
+
 const STEP = 1 / 60;
 /** Long enough for the intro and the title to be over. */
 const SETTLE = 4;
@@ -178,11 +289,12 @@ export function run(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<never> 
   ui.append(note);
 
   const show = (name: string): void => {
-    const { state, events = [], aim } = SCENES[name]();
+    const { state, events = [], aim, after, hand } = SCENES[name]();
     renderer.load(state, 'The Gloam');
     renderer.frame(SETTLE);
     renderer.setAim(aim ?? null, aim === undefined ? null : trace(state, aim));
-    renderer.play(events);
+    if (hand) renderer.hand = hand;
+    renderer.play(events, after);
   };
 
   const only = query.get('scene');

@@ -1,5 +1,5 @@
 // Where everything sits, in CSS pixels, for a given screen.
-import { COLS, ROW_PITCH, SLING, VIGIL_ROW, type Point } from '../sim/types';
+import { COLS, ITEM_KINDS, ROW_PITCH, SLING, VIGIL_ROW, type ItemKind, type Point } from '../sim/types';
 
 export interface Insets {
   top: number;
@@ -29,6 +29,17 @@ export interface Layout {
   hud: Rect;
   /** The button for drinking a phial, all of it touchable. */
   phials: Rect;
+  /** What the strip around the sling may use, clear of notches. */
+  strip: Rect;
+}
+
+/** What is there to press besides the sling. It depends on what is carried, so it is worked out for each chamber. */
+export interface Controls {
+  /** In slot order. */
+  rites: Rect[];
+  items: Array<Rect & { item: ItemKind }>;
+  /** The charge bar, upright beside the rites. `null` with none equipped. */
+  charge: Rect | null;
 }
 
 export const HUD_HEIGHT = 84;
@@ -49,6 +60,10 @@ const NEXT_SLOTS = [
   { dx: -3.65, dy: 0.8, scale: 0.4 },
 ];
 
+/** Room left at the edges of the screen, and under the vigil line for the marks that hang from it. */
+const EDGE = 3;
+const VIGIL_CLEAR = 9;
+
 export function layoutFor(width: number, height: number, insets: Insets): Layout {
   const top = insets.top + HUD_HEIGHT;
   const tall = height - top - insets.bottom;
@@ -57,6 +72,8 @@ export function layoutFor(width: number, height: number, insets: Insets): Layout
   const spare = Math.max(0, tall - (SLING.y + BELOW_SLING) * unit);
   const field = { x: insets.left + WALL + (wide - COLS * unit) / 2, y: top + spare * SPARE_ABOVE };
   const sling = { x: field.x + SLING.x * unit, y: field.y + SLING.y * unit };
+  const vigilY = field.y + VIGIL_ROW * ROW_PITCH * unit + 0.07 * unit;
+  const strip = { left: Math.max(insets.left + EDGE, field.x - WALL), right: Math.min(width - insets.right - EDGE, field.x + COLS * unit + WALL), top: vigilY + VIGIL_CLEAR };
   const hudWidth = Math.min(wide - 14, Math.max(COLS * unit, 300));
   const hud = { x: insets.left + WALL + (wide - hudWidth) / 2, y: insets.top, w: hudWidth - MENU_WIDTH, h: HUD_HEIGHT };
   return {
@@ -66,8 +83,62 @@ export function layoutFor(width: number, height: number, insets: Insets): Layout
     field,
     sling,
     next: NEXT_SLOTS.map((s) => ({ x: sling.x + s.dx * unit, y: sling.y + s.dy * unit, scale: s.scale })),
-    vigilY: field.y + VIGIL_ROW * ROW_PITCH * unit + 0.07 * unit,
+    vigilY,
     hud,
     phials: { x: hud.x, y: hud.y + 40, w: 66, h: 44 },
+    strip: { x: strip.left, y: strip.top, w: strip.right - strip.left, h: height - insets.bottom - EDGE - strip.top },
   };
+}
+
+/** The least a finger can be asked to hit, and the most worth giving it. */
+const TOUCH = 44;
+const RITE_MOST = 60;
+const ITEM_MOST = 48;
+/** How far the sling reaches to either side, in orb diameters. */
+const SLING_SIDE = 1.05;
+const CHARGE_WIDTH = 10;
+
+const clamp = (n: number, least: number, most: number): number => Math.max(least, Math.min(most, n));
+
+/**
+ * Rites to the right of the sling, two to a row, with the charge bar between. Items to the left, above the orbs that
+ * wait: the wick outermost, where it is hardest to touch by mistake.
+ */
+export function controlsFor(l: Layout, rites: number, held: ItemKind[]): Controls {
+  const { strip, sling, unit } = l;
+  const foot = strip.y + strip.h;
+  const near = sling.x + SLING_SIDE * unit + 4;
+  const from = near + CHARGE_WIDTH + 9;
+  const wide = strip.x + strip.w - from;
+  const size = clamp(Math.min((wide - 6) / 2, (strip.h - 6) / 2), TOUCH, RITE_MOST);
+  const gap = clamp(Math.min(wide, strip.h) - 2 * size, 2, 8);
+  const oneRow = rites <= 2;
+  const tall = oneRow ? size + 18 : 2 * size + gap;
+  const top = clamp(sling.y + 0.3 * unit - tall / 2, strip.y, Math.max(strip.y, foot - tall));
+
+  const next = l.next[0];
+  const items = ITEM_KINDS.filter((k) => held.includes(k));
+  const below = next.y - (unit * next.scale) / 2 - 7;
+  const side = clamp(below - strip.y, TOUCH, ITEM_MOST);
+  const room = sling.x - unit * 0.95 - strip.x;
+  const apart = items.length > 1 ? clamp((room - items.length * side) / (items.length - 1), 1, 7) : 0;
+  const right = Math.max(strip.x + items.length * side + (items.length - 1) * apart, sling.x - SLING_SIDE * unit);
+  return {
+    rites: Array.from({ length: rites }, (_, i) => ({
+      x: from + (i % 2) * (size + gap),
+      y: oneRow ? top + (tall - size) / 2 : top + Math.floor(i / 2) * (size + gap),
+      w: size,
+      h: size,
+    })),
+    items: items.map((item, i) => ({ item, x: right - side - i * (side + apart), y: Math.max(strip.y, below - side), w: side, h: side })),
+    charge: rites > 0 ? { x: near, y: top, w: CHARGE_WIDTH, h: tall } : null,
+  };
+}
+
+/** A row of things to choose from, just above the vigil line. */
+export function chipsFor(l: Layout, count: number): Rect[] {
+  const gap = 5;
+  const size = Math.min(50, (l.strip.w - 24 - gap * (count - 1)) / count);
+  const left = l.sling.x - (count * size + (count - 1) * gap) / 2;
+  return Array.from({ length: count }, (_, i) => ({ x: left + i * (size + gap), y: l.vigilY - size - 22, w: size, h: size }));
 }

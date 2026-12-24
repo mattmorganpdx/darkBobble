@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { HUMOURS, ITEM_KINDS, type ItemKind } from '../sim/types';
+import { chipsFor, controlsFor, layoutFor, type Rect } from './layout';
+
+const none = { top: 0, right: 0, bottom: 0, left: 0 };
+const notch = { top: 47, right: 0, bottom: 34, left: 0 };
+const screens = [
+  ['390x844', 390, 844, none],
+  ['390x844 with a notch', 390, 844, notch],
+  ['360x640', 360, 640, none],
+  ['375x667', 375, 667, none],
+  ['412x915', 412, 915, none],
+  ['1280x800', 1280, 800, none],
+] as const;
+
+const apart = (a: Rect, b: Rect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+/** From a point to the nearest edge of a rectangle. */
+const away = (r: Rect, x: number, y: number): number => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+
+describe.each(screens)('controlsFor at %s', (_, width, height, insets) => {
+  const l = layoutFor(width, height, insets);
+
+  it.each([1, 2, 3, 4])('gives %i rites and every item a place of its own', (rites) => {
+    const controls = controlsFor(l, rites, [...ITEM_KINDS]);
+    const all: Rect[] = [...controls.rites, ...controls.items, controls.charge!];
+    expect(controls.rites).toHaveLength(rites);
+    for (const r of [...controls.rites, ...controls.items]) {
+      expect(Math.min(r.w, r.h)).toBeGreaterThanOrEqual(44);
+      // The sling's cup and the orb to swap with stay free to touch.
+      expect(away(r, l.sling.x, l.sling.y)).toBeGreaterThan(l.unit * 0.78);
+      expect(away(r, l.next[0].x, l.next[0].y)).toBeGreaterThan((l.unit * l.next[0].scale) / 2 + 2);
+    }
+    for (const r of all) {
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(width);
+      expect(r.y).toBeGreaterThan(l.vigilY + 8);
+      expect(r.y + r.h).toBeLessThanOrEqual(height - insets.bottom);
+    }
+    all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+  });
+
+  it('fits a chip a finger can hit for every humour', () => {
+    const chips = chipsFor(l, HUMOURS.length);
+    expect(chips[0].w).toBeGreaterThanOrEqual(44);
+    expect(chips[0].x).toBeGreaterThanOrEqual(0);
+    expect(chips[5].x + chips[5].w).toBeLessThanOrEqual(width);
+    expect(apart(chips[0], chips[1])).toBe(true);
+  });
+});
+
+it('shows only what is carried, the wick furthest from the sling', () => {
+  const l = layoutFor(390, 844, none);
+  expect(controlsFor(l, 0, [])).toEqual({ rites: [], items: [], charge: null });
+  const held: ItemKind[] = ['wick', 'pitch'];
+  const { items } = controlsFor(l, 0, held);
+  expect(items.map((i) => i.item)).toEqual(['pitch', 'wick']);
+  expect(items[1].x).toBeLessThan(items[0].x);
+});

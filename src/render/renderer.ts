@@ -10,25 +10,36 @@ import {
   type BattleEvent,
   type BattlePhase,
   type BattleState,
+  type Boons,
   type Cell,
   type CellRef,
+  type ItemKind,
   type Point,
+  type RiteEffect,
   type Shot,
   type Trace,
 } from '../sim/types';
 import { ENEMIES } from '../data/enemies';
-import { cellAt, lowestRow, neighbours, place, type Rows } from '../sim/grid';
+import { cellAt, cellKey, lowestRow, neighbours, place, type Rows } from '../sim/grid';
+import { canCast } from '../sim/rites';
+import { PLAIN_SLING, TWIN_SPREAD } from '../sim/tuning';
 import { paintBackdrop, type Backdrop } from './backdrop';
 import { showAct, type ActStage } from './acts';
 import { clamp01, diamond, easeInOut, easeOut, flame, flicker, font, lerp, linear, radial, spaced, sprite, stamp, TAU, type Ctx } from './canvas';
+import { drawChoice, drawControls, drawNotes, drawVeil, emptyHand, middleOf, rectOf, type Choice, type GearView, type Hand } from './controls';
 import { Effects } from './effects';
+import { along, lengthOf, nearestTo, pathOf, type Path } from './flight';
 import { BOSS_BAR_HEIGHT, drawBossBar, drawFoe, drawFoeHealth, drawTag, foeAt, type FoeStage } from './foe-art';
 import { Foes, type Foe } from './foes';
+import { drawPitch, makeGearIcons, riteColour, type GearIcons } from './gear-icons';
 import { drawHud, healthAt, motesAt, type HudView } from './hud';
 import { makeIntentIcons, type IntentIcons } from './intents';
-import { layoutFor, WALL, type Insets, type Layout } from './layout';
+import { controlsFor, layoutFor, WALL, type Controls, type Insets, type Layout } from './layout';
+import { drawBoons, drawPouch, drawRibbons, perkName, pouchAt, ribbonAt, type Ribbon } from './marks';
 import { alpha, GLASS, INK } from './palette';
 import { Gallery } from './portraits';
+import { showRite, type RiteStage } from './rite-acts';
+import { bronze, drawSlingArt } from './slings';
 import { hueOf, makeSprites, type Sprites } from './sprites';
 import { drawGlow, drawThing } from './things';
 import { Timeline } from './timeline';
@@ -58,6 +69,14 @@ export const PACE = {
   wound: 0.3,
   curse: 0.16,
   heal: 0.1,
+  /** From an item being used to what it does. */
+  item: 0.3,
+  /** A shatter breaks its orb, and the clock stops as it does. */
+  crush: 0.05,
+  crushFreeze: 0.07,
+  /** The line of an unbinding, and the light of a lamplight, from one end of the field to the other. */
+  sweep: 0.7,
+  wash: 0.6,
   beforeEnd: 0.35,
   /** From the banner appearing to a tap being taken. */
   end: 0.9,
@@ -67,10 +86,10 @@ export const PACE = {
 
 interface Flight {
   shot: Shot;
-  points: Point[];
-  /** Distance to the start of each leg, then the whole length. */
-  marks: number[];
+  path: Path;
   since: number;
+  /** Pitch was poured on it. */
+  pitched: boolean;
 }
 /** A cell knocked off its centre and springing back. */
 interface Nudge {
@@ -80,6 +99,9 @@ interface Nudge {
   squash: number;
   since: number;
 }
+
+/** The furthest from its cell an orb is seen to spring from, in orb diameters. */
+const NUDGE_MOST = 0.6;
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = (): boolean => motion.matches;
@@ -103,6 +125,9 @@ const vignette = (colour: string): HTMLCanvasElement =>
     ]);
     ctx.fillRect(-half, -half, half * 2, half * 2);
   });
+const sameShot = (a: Shot | null | undefined, b: Shot | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** Whether each rite would come to anything, if there were charge for it. */
+const worthOf = (state: BattleState): boolean[] => state.loadout.rites.map((rite, slot) => canCast({ ...state, charge: rite.cost }, slot));
 const VIGNETTES = { blood: vignette('#a8120a'), curse: vignette('#5a1a96') };
 
 export class Renderer {
@@ -128,10 +153,11 @@ export class Renderer {
   private sprouts = new Map<string, number>();
   private scroll = 0;
   private scrollMove: { from: number; to: number; since: number; time: number } | null = null;
-  private flight: Flight | null = null;
+  /** In the air, in the order they will land. A twin throws two. */
+  private flights: Flight[] = [];
   private loaded: Shot | null = null;
   private queue: Shot[] = [];
-  private reload: { since: number; swap: boolean } = { since: -1, swap: false };
+  private reload: { since: number; from: 'queue' | 'swap' | 'nowhere' } = { since: -1, from: 'queue' };
   private hud: HudView = { health: 1, maxHealth: 1, fullHealth: 1, ghost: 1, curse: 0, hollowed: false, cursePulse: 0, phials: 0, motes: 0, motePulse: 0, misses: 0, missLimit: 5, time: 0 };
   private health = 1;
   private curse = 0;
@@ -144,6 +170,25 @@ export class Renderer {
   private titleSince = -Infinity;
   private guideLength = 0;
   private guideBounces = 0;
+  private sling: BattleState['loadout']['sling'] = PLAIN_SLING;
+
+  // Gear.
+  /** Where the rites and items of this chamber are to be pressed. */
+  controls: Controls = { rites: [], items: [], charge: null };
+  /** Set by the input. */
+  hand: Hand = emptyHand();
+  private choosing = { slot: -1, since: 0 };
+  private gear: GearView = { rites: [], charge: 0, chargeMax: 0, bar: 0, ghost: 0, pulse: 0, castable: [], flare: [], items: { pitch: 0, cure: 0, wick: 0 }, time: 0 };
+  private gearIcons!: GearIcons;
+  private boons: Boons = { still: 0, ward: 0, mend: 0, pitch: 0 };
+  private boonFlare: Boons = { still: 0, ward: 0, mend: 0, pitch: 0 };
+  /** When the Gloam stopped, on the idle clock. */
+  private stilledAt = 0;
+  private wardSince = 0;
+  private ribbons: Ribbon[] = [];
+  private pouchSince = -Infinity;
+  /** Where the last shot came to rest. */
+  private landed: CellRef | null = null;
 
   // Feel.
   private aim = 0;
@@ -174,7 +219,14 @@ export class Renderer {
     this.sprites = makeSprites(this.layout.unit * this.dpr);
     this.gallery = new Gallery(this.layout.unit * this.dpr);
     this.icons = makeIntentIcons(32 * this.dpr);
+    this.gearIcons = makeGearIcons(40 * this.dpr);
+    this.placeControls();
     this.backdrop = paintBackdrop(this.layout, this.dpr);
+  }
+
+  private placeControls(): void {
+    const { rites, items } = this.gear;
+    this.controls = controlsFor(this.layout, rites.length, (Object.keys(items) as ItemKind[]).filter((k) => items[k] > 0));
   }
 
   /** Playing events back. Hold input until this is false. */
@@ -198,12 +250,13 @@ export class Renderer {
     for (const f of this.foes.list()) this.gallery.prepare(f);
     this.nudges.clear();
     this.sprouts.clear();
-    this.flight = null;
+    this.flights = [];
     this.guide = null;
+    this.landed = null;
     this.rows = state.rows.map((row) => [...row]);
     this.loaded = state.loaded;
     this.queue = [...state.queue];
-    this.reload = { since: this.clock, swap: false };
+    this.reload = { since: this.clock, from: 'queue' };
     this.health = state.player.health;
     this.curse = state.player.curse;
     this.motes = state.player.motes;
@@ -226,6 +279,27 @@ export class Renderer {
     };
     this.guideLength = state.loadout.guideLength;
     this.guideBounces = state.loadout.guideBounces;
+    this.sling = state.loadout.sling;
+    this.hand = emptyHand();
+    this.boons = { ...state.boons };
+    this.boonFlare = { still: 0, ward: 0, mend: 0, pitch: 0 };
+    this.stilledAt = this.idle;
+    this.wardSince = this.clock;
+    this.ribbons = [];
+    this.pouchSince = -Infinity;
+    this.gear = {
+      rites: state.loadout.rites,
+      charge: state.charge,
+      chargeMax: state.chargeMax,
+      bar: state.charge,
+      ghost: state.charge,
+      pulse: 0,
+      castable: worthOf(state),
+      flare: state.loadout.rites.map(() => 0),
+      items: { ...state.items },
+      time: 0,
+    };
+    this.placeControls();
     this.phase = state.phase;
     this.phaseSince = this.clock;
     this.title = title;
@@ -244,22 +318,30 @@ export class Renderer {
     /** Where the last orbs went free, for the motes number. */
     let focus: CellRef | null = null;
     const then = (run: () => void, wait = 0): void => this.time.at(at + wait, run);
-    for (const event of events) {
+    /** When each shot in the air gets to where it is going, and when they were thrown. */
+    let arrivals: number[] = [];
+    let thrown = at;
+    /** A rite that is still at work as what it does is shown. */
+    let spoken: RiteEffect['kind'] | null = null;
+    let until = at;
+    for (const [i, event] of events.entries()) {
       if (event.kind === 'end') at += PACE.beforeEnd;
+      if (event.kind === 'attach') at = Math.max(at, arrivals.shift() ?? at);
+      if (event.kind === 'queue') at = Math.max(at, until);
       then(() => this.onEvent?.(event));
       switch (event.kind) {
         case 'shot': {
-          const marks = [0];
-          const { points } = event.trace;
-          for (let i = 1; i < points.length; i++) marks.push(marks[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
-          then(() => {
-            this.flight = { shot: event.shot, points, marks, since: this.clock };
-            this.aim = Math.atan2(points[1].x - points[0].x, points[0].y - points[1].y);
-            this.loaded = null;
-            this.guide = null;
-            this.kick = 1;
-          });
-          at += marks[marks.length - 1] / PACE.shotSpeed;
+          const second = events[i - 1]?.kind === 'shot';
+          if (!second) {
+            thrown = at;
+            arrivals = [];
+          }
+          const path = this.pathOf(event.trace);
+          then(() => this.launch(event.shot, path, second));
+          const { through } = event.trace;
+          if (through && this.sling.shot === 'needle') then(() => this.pierce(through), nearestTo(path, this.inView(through)) / PACE.shotSpeed);
+          arrivals.push(Math.max(thrown + lengthOf(path) / PACE.shotSpeed, ...arrivals));
+          if (events[i + 1]?.kind !== 'shot') at = arrivals[0];
           break;
         }
         case 'attach':
@@ -267,6 +349,24 @@ export class Renderer {
           at += PACE.land;
           break;
         case 'pop': {
+          if (events[i - 1]?.kind === 'shot') {
+            // Broken by a shot that has yet to come to rest.
+            then(() => this.crush(event.cells[0]));
+            focus = event.cells[0];
+            at += PACE.crush;
+            break;
+          }
+          if (spoken === 'unbind') {
+            spoken = null;
+            const colour = event.humour ? GLASS[event.humour].core : '#ffffff';
+            const [top, foot] = [this.layout.field.y, this.layout.vigilY];
+            then(() => this.effects.band(top, foot, colour, PACE.sweep));
+            for (const ref of event.cells) then(() => this.shatter(ref), PACE.sweep * clamp01((this.onScreen(ref).y - top) / (foot - top)));
+            then(() => buzz([10, 30, 20, 30, 40]));
+            focus = event.cells[event.cells.length >> 1];
+            at += PACE.sweep;
+            break;
+          }
           const step = Math.min(PACE.popStep, PACE.popMost / event.cells.length);
           event.cells.forEach((ref, i) => then(() => this.shatter(ref), i * step));
           then(() => buzz(Math.min(40, 8 + event.cells.length * 3)));
@@ -328,21 +428,16 @@ export class Renderer {
         }
         case 'queue':
           then(() => {
-            this.reload = { since: this.clock, swap: this.loaded !== null };
+            const [loaded, next] = [sameShot(event.loaded, this.loaded), sameShot(event.queue[0], this.queue[0])];
+            // One given by a rite or a charm takes the place of what was there. If neither moved, only the queue has grown.
+            if (!loaded || !next) this.reload = { since: this.clock, from: !this.loaded ? 'queue' : next ? 'nowhere' : 'swap' };
             this.loaded = event.loaded;
             this.queue = event.queue;
           });
           at += PACE.reload;
           break;
         case 'heal':
-          then(() => {
-            this.health = event.health;
-            this.hud.phials = event.phials;
-            const from = { x: this.layout.phials.x + 21, y: this.layout.phials.y + 20 };
-            const to = healthAt(this.layout);
-            for (let i = 0; i < 6; i++) this.effects.spark(from, { x: this.layout.hud.x + 20 + i * 26, y: this.layout.hud.y + 18 }, i * 0.03, 'warm', 0.4, 34);
-            this.effects.label(`+${event.amount}`, to.x, to.y, 21, '#ffc27a');
-          });
+          then(() => this.heal(event));
           at += PACE.heal;
           break;
         case 'hurt':
@@ -378,20 +473,70 @@ export class Renderer {
           at += event.hollowed ? PACE.wound : PACE.curse;
           break;
         case 'reveal':
+          if (spoken === 'lamplight') {
+            // The light gets to the nearest first.
+            const p = this.onScreen(event.at);
+            const { sling } = this.layout;
+            const reached = (Math.hypot(p.x - sling.x, p.y - sling.y) / (sling.y - this.layout.field.y)) * PACE.wash;
+            then(() => this.reveal(event), Math.min(PACE.wash, reached));
+            break;
+          }
           then(() => this.reveal(event));
           at += PACE.reveal;
+          break;
+        case 'charge':
+          {
+            const from = focus;
+            then(() => this.takeCharge(event, from && this.onScreen(from)));
+          }
+          break;
+        case 'rite': {
+          spoken = event.effect;
+          then(() => {
+            this.gear.flare[event.slot] = 1;
+            buzz(18);
+          });
+          const start = at;
+          at += showRite(event, this.riteStage(event.slot, (after, run) => this.time.at(start + after, run)));
+          if (event.effect === 'lamplight') until = at + PACE.wash;
+          break;
+        }
+        case 'perk':
+          then(() => {
+            this.ribbons.push({ text: perkName(event.from), since: this.clock });
+            const p = ribbonAt(this.layout, this.hudFoot, this.ribbons.length - 1);
+            this.effects.splinters(p.x + 30, p.y, 8, 120, 3, [INK.goldBright, '#ffffff', INK.gold], 0.2);
+          });
+          break;
+        case 'boon':
+          then(() => this.setBoon(event));
+          if (event.boon === 'ward') at += event.left > 0 ? 0.12 : 0.08;
+          break;
+        case 'item':
+          then(() => this.useItem(event));
+          at += PACE.item;
+          break;
+        case 'loot':
+          then(() => {
+            const p = this.onScreen(event.at);
+            this.pouchSince = this.clock;
+            this.effects.spark(p, pouchAt(this.layout, this.hudFoot), 0, 'white', 0.85, 26, 90);
+            this.effects.spark(p, pouchAt(this.layout, this.hudFoot), 0.05, 'gold', 0.85, 38, 90);
+            this.effects.splinters(p.x, p.y, 7, this.layout.unit * 3, this.layout.unit * 0.07, ['#fff6d8', INK.goldBright], 0);
+          });
           break;
         case 'end':
           then(() => {
             this.phase = event.phase;
             this.phaseSince = this.clock;
             this.guide = null;
-            buzz(event.phase === 'won' ? [20, 60, 20, 60, 60] : 180);
+            buzz(event.phase === 'won' ? [20, 60, 20, 60, 60] : event.phase === 'lost' ? 180 : 30);
           });
           at += PACE.end;
           break;
       }
     }
+    at = Math.max(at, until);
     if (after) this.squareAt(at, after);
     this.time.busyUntil(at);
   }
@@ -401,8 +546,15 @@ export class Renderer {
     const rows = state.rows.map((row) => [...row]);
     const enemies = state.enemies.map((e) => ({ ...e }));
     const player = { ...state.player };
+    const { charge, boons, items, loaded, queue, phase } = state;
+    const castable = worthOf(state);
     this.time.at(at, () => {
       this.rows = rows;
+      // Once it is over nothing is loaded again.
+      if (phase === 'playing') [this.loaded, this.queue] = [loaded, [...queue]];
+      this.boons = { ...boons };
+      Object.assign(this.gear, { charge, castable, items: { ...items } });
+      this.hud.phials = player.phials;
       const living = new Set(enemies.filter((e) => e.health > 0).map((e) => e.id));
       for (const f of [...this.foes.list()]) if (!living.has(f.id)) this.foes.remove(f.id);
       enemies.forEach((e) => this.foes.square(e));
@@ -413,6 +565,161 @@ export class Renderer {
     });
   }
 
+  /** A `lob` that goes over something is seen to. */
+  private pathOf(trace: Trace): Path {
+    return pathOf(trace, this.sling.shot === 'lob' && trace.through !== undefined);
+  }
+
+  private launch(shot: Shot, path: Path, second: boolean): void {
+    const [from, to] = path.points;
+    const angle = Math.atan2(to.x - from.x, from.y - to.y);
+    if (second) this.queue = this.queue.slice(1);
+    else if (this.sling.shot === 'twin') this.aim = angle + TWIN_SPREAD;
+    else this.aim = angle;
+    // Only the first is pitched.
+    this.flights.push({ shot, path, since: this.clock, pitched: !second && this.boons.pitch > 0 });
+    this.loaded = null;
+    this.guide = null;
+    this.kick = 1;
+  }
+
+  /** A heavy shot breaks what it met. */
+  private crush(at: CellRef): void {
+    const u = this.layout.unit;
+    const p = this.onScreen(at);
+    this.shatter(at);
+    this.effects.ring(p.x, p.y, u * 0.4, u * 1.7, u * 0.2, '#fff0d0', 0.36, true);
+    this.effects.puff(p.x, p.y, u * 2.8, 'white', 1, 0, 0.25);
+    this.effects.splinters(p.x, p.y, 18, u * 11, u * 0.17, ['#ffffff', '#c9c4ba', '#3a3836'], 0.8);
+    this.shake = Math.max(this.shake, 0.75);
+    this.time.hold(PACE.crushFreeze);
+    buzz(35);
+  }
+
+  /** A needle goes through. */
+  private pierce(at: CellRef): void {
+    const u = this.layout.unit;
+    const p = this.onScreen(at);
+    const flight = this.flights[0];
+    const from = flight && this.toScreen(along(flight.path, (this.clock - flight.since) * PACE.shotSpeed - 0.6));
+    const angle = from ? Math.atan2(p.y - from.y, p.x - from.x) : -Math.PI / 2;
+    const [dx, dy] = [Math.cos(angle) * u * 1.3, Math.sin(angle) * u * 1.3];
+    this.effects.beam({ x: p.x - dx, y: p.y - dy }, { x: p.x + dx, y: p.y + dy }, u * 0.08, '#dfeaf6', 0.3, 0);
+    this.effects.ring(p.x, p.y, u * 0.2, u * 0.85, u * 0.07, '#ffffff', 0.3);
+    if (cellAt(this.rows, at)?.kind === 'enemy') this.effects.splinters(p.x, p.y, 10, u * 7, u * 0.09, ['#c4281a', '#ffffff', '#7a1410'], 0.3);
+  }
+
+  private riteStage(slot: number, then: RiteStage['then']): RiteStage {
+    const { layout: l } = this;
+    const rect = rectOf(this.controls, { kind: 'rite', slot });
+    return {
+      effects: this.effects,
+      unit: l.unit,
+      sling: l.sling,
+      button: rect ? middleOf(rect) : l.sling,
+      vigilY: l.vigilY,
+      top: l.field.y,
+      colour: this.gear.rites[slot] ? riteColour(this.gear.rites[slot]) : '#ffffff',
+      then,
+      cell: (at) => this.onScreen(at),
+      foe: (id) => {
+        const f = this.foes.get(id);
+        return f ? foeAt(this.foeStage(), f) : null;
+      },
+      heave: (by) => this.eachCell((at) => this.nudges.set(`${at.row},${at.col}`, { dx: 0, dy: by, squash: 0, since: this.clock + (this.rows.length - at.row) * 0.014 })),
+    };
+  }
+
+  private takeCharge(event: Extract<BattleEvent, { kind: 'charge' }>, from: Point | null): void {
+    const { gear, controls, effects } = this;
+    const before = gear.charge;
+    gear.charge = event.charge;
+    gear.chargeMax = event.max;
+    gear.rites.forEach(({ cost }, slot) => {
+      if (before < cost && event.charge >= cost) gear.flare[slot] = 1;
+    });
+    if (event.amount <= 0 || !controls.charge) return;
+    gear.pulse = 1;
+    const to = { x: controls.charge.x + controls.charge.w / 2, y: controls.charge.y + controls.charge.h * (1 - event.charge / event.max) };
+    if (from) for (let i = 0; i < Math.min(7, 1 + event.amount / 3); i++) effects.spark(from, to, i * 0.04, 'pale', 0.5, 17, 80);
+  }
+
+  private setBoon({ boon, left }: Extract<BattleEvent, { kind: 'boon' }>): void {
+    const had = this.boons[boon];
+    this.boons = { ...this.boons, [boon]: left };
+    this.boonFlare[boon] = 1;
+    const u = this.layout.unit;
+    const { sling } = this.layout;
+    switch (boon) {
+      case 'still': {
+        if (had === 0) this.stilledAt = this.idle;
+        if (left > 0) return;
+        const stage = this.foeStage();
+        for (const f of this.foes.list()) {
+          const p = foeAt(stage, f);
+          this.effects.splinters(p.x, p.y, 10, u * 4, u * 0.09, ['#ffffff', '#bfe2ff', '#7fb2dc']);
+        }
+        return;
+      }
+      case 'ward': {
+        if (left > had) this.wardSince = this.clock;
+        if (left >= had) return;
+        const y = sling.y - u * 1.45;
+        this.effects.ring(sling.x, sling.y, u * 1.55, u * 2.3, u * 0.14, '#ffe9b0', 0.5, true);
+        this.effects.splinters(sling.x, y, 26, u * 9, u * 0.15, ['#ffe9b0', '#f0d596', '#ffffff']);
+        this.effects.puff(sling.x, y, u * 3.2, 'gold', 1, 0, 0.35);
+        buzz([20, 20, 20]);
+        return;
+      }
+      case 'pitch': {
+        if (left > 0 || !this.landed) return;
+        const p = this.onScreen(this.landed);
+        this.effects.ring(p.x, p.y, u * 0.4, u * 2.1, u * 0.34, '#ff9a3c', 0.45);
+        this.effects.ring(p.x, p.y, u * 0.3, u * 1.4, u * 0.16, '#fff0c8', 0.35);
+        this.effects.puff(p.x, p.y, u * 5, 'warm', 1, 0, 0.55);
+        for (let i = 0; i < 5; i++) this.effects.puff(p.x, p.y, u * 1.5, 'ash', 0.5, u * 1.6, 0.9);
+        this.effects.splinters(p.x, p.y, 26, u * 12, u * 0.15, ['#1b1213', '#ff6a1c', '#ffb347']);
+        this.shake = Math.max(this.shake, 0.7);
+        buzz(45);
+      }
+    }
+  }
+
+  private useItem({ item, left }: Extract<BattleEvent, { kind: 'item' }>): void {
+    this.gear.items = { ...this.gear.items, [item]: left };
+    const rect = rectOf(this.controls, { kind: 'item', item });
+    const { effects } = this;
+    const { sling, unit: u } = this.layout;
+    const from = rect ? middleOf(rect) : sling;
+    effects.ring(from.x, from.y, u * 0.5, u * 1.1, u * 0.1, INK.goldBright, 0.3);
+    if (item === 'pitch') {
+      for (let i = 0; i < 6; i++) effects.spark(from, sling, i * 0.02, 'warm', PACE.item - 0.06, u * 0.6, u);
+      effects.splinters(from.x, from.y, 8, u * 4, u * 0.1, ['#1b1213', '#3a2a22']);
+    } else if (item === 'cure') {
+      const to = { x: this.layout.hud.x + 40, y: this.layout.hud.y + 34 };
+      for (let i = 0; i < 9; i++) effects.spark(from, { x: to.x + i * 14, y: to.y }, i * 0.02, i % 2 ? 'green' : 'white', PACE.item, 26, 80);
+    } else {
+      effects.puff(from.x, from.y - 8, u * 3, 'warm', 1, 0, 0.7);
+      for (let i = 0; i < 9; i++) effects.puff(from.x, from.y - 14, u * 1.1, 'ash', 0.6, u * 1.2, 1.1);
+    }
+    buzz(15);
+  }
+
+  private heal(event: Extract<BattleEvent, { kind: 'heal' }>): void {
+    this.health = event.health;
+    this.hud.phials = event.phials;
+    const { layout: l, effects } = this;
+    const to = healthAt(l);
+    // A phial warms, a mending rite comes up from the sling, and a charm gives from its name.
+    const [from, light, colour] = {
+      phial: [{ x: l.phials.x + 21, y: l.phials.y + 20 }, 'warm', '#ffc27a'],
+      rite: [l.sling, 'green', '#b9f09c'],
+      perk: [ribbonAt(l, this.hudFoot), 'gold', '#ffe39a'],
+    }[event.source] as [Point, 'warm' | 'green' | 'gold', string];
+    for (let i = 0; i < 6; i++) effects.spark(from, { x: l.hud.x + 20 + i * 26, y: l.hud.y + 18 }, i * 0.03, light, 0.4, 34);
+    effects.label(`+${event.amount}`, to.x, to.y, 21, colour);
+  }
+
   private hurt(event: Extract<BattleEvent, { kind: 'hurt' }>): void {
     this.foes.hurt(event, this.clock);
     const f = this.foes.get(event.enemy);
@@ -420,13 +727,15 @@ export class Renderer {
     if (event.source === 'drop') this.foes.drop(event.enemy);
     const u = this.layout.unit;
     // Knocked up, away from the sling, by a blow that landed on it.
-    f.push = event.source === 'strike' ? { x: 0, y: -0.16 } : { x: 0, y: -0.07 };
+    f.push = { x: 0, y: { strike: -0.16, burst: -0.2, rite: -0.2, free: -0.07, drop: -0.07, perk: -0.05 }[event.source] };
     const p = foeAt(this.foeStage(), f);
     const weak = event.weak && f.weakness ? GLASS[f.weakness] : null;
     const size = event.crit ? 34 : event.weak ? 27 : 21;
-    this.effects.label(event.crit ? `${event.amount}!` : String(event.amount), p.x, p.y - f.reach.y * u * 0.2, size, event.crit ? '#ffd35c' : (weak?.sigil ?? '#ffffff'));
+    this.effects.label(event.crit ? `${event.amount}!` : String(event.amount), p.x, p.y - f.reach.y * u * 0.2, size, event.crit ? '#ffd35c' : (weak?.sigil ?? { burst: '#ffb06a', rite: '#cfe4ff', perk: '#f0d596' }[event.source as string] ?? '#ffffff'));
     this.effects.splinters(p.x, p.y, event.crit ? 16 : 7, u * (event.crit ? 9 : 5), u * 0.09, event.crit ? ['#ffd35c', '#fff3cc', '#c9861a'] : ['#1a1218', '#6a5a5a', '#c4281a']);
     if (event.crit) this.effects.ring(p.x, p.y, u * 0.4, u * 1.5, u * 0.14, '#ffd35c', 0.32);
+    if (event.source === 'burst') this.effects.splinters(p.x, p.y, 14, u * 8, u * 0.12, ['#ffb347', '#ff6a1c', '#1b1213']);
+    if (event.source === 'perk') this.effects.ring(p.x, p.y, u * 0.9, u * 0.3, u * 0.08, INK.goldBright, 0.3);
     if (weak) {
       this.effects.splinters(p.x, p.y, 18, u * 8, u * 0.13, [weak.core, weak.glow, weak.sigil]);
       this.effects.ring(p.x, p.y, u * 0.5 * f.reach.x, u * (f.reach.x + 0.9), u * 0.2, weak.core, 0.4);
@@ -519,6 +828,14 @@ export class Renderer {
 
   private takeCurse(event: Extract<BattleEvent, { kind: 'curse' }>): void {
     this.curse = event.curse;
+    if (event.amount < 0 || (this.hud.hollowed && !event.hollowed)) {
+      // Lifted: it goes up off the bar, and gives back what it had taken.
+      const { hud } = this.layout;
+      for (let i = 0; i < 8; i++) this.effects.puff(hud.x + 30 + i * 18, hud.y + 36, 34, i % 2 ? 'violet' : 'white', 0.8, 26, 0.7);
+      this.hud.hollowed = event.hollowed;
+      if (!event.hollowed) this.hud.maxHealth = this.hud.fullHealth;
+      return;
+    }
     this.hud.cursePulse = 1;
     this.curseFlash = Math.max(this.curseFlash, event.hollowed ? 1 : 0.35);
     if (!event.hollowed || this.hud.hollowed) return;
@@ -539,6 +856,15 @@ export class Renderer {
       this.effects.splinters(p.x, p.y, 16, u * 7, u * 0.12, ['#c9c4ba', '#77736e', '#3a3836']);
       this.effects.ring(p.x, p.y, u * 0.45, u * 0.95, u * 0.1, '#e8e2d4', 0.35, true);
       this.nudges.set(`${event.at.row},${event.at.col}`, { dx: 0, dy: 0, squash: 0.2, since: this.clock });
+      if (this.flights.length > 0) this.shake = Math.max(this.shake, 0.4);
+      return;
+    }
+    if (was?.kind === 'stone' || (was?.kind === 'orb' && was.mod === 'cursed')) {
+      // The shell comes away, or the curse does.
+      const stone = was.kind === 'stone';
+      this.effects.splinters(p.x, p.y, 16, u * 6, u * 0.14, stone ? ['#bdb6aa', '#77716a', '#48443f'] : ['#c88cff', '#7a3fc0', '#ffffff']);
+      this.effects.puff(p.x, p.y, u * 1.9, 'white', 0.9, 0, 0.35);
+      this.nudges.set(`${event.at.row},${event.at.col}`, { dx: 0, dy: 0, squash: 0.26, since: this.clock });
       return;
     }
     for (let i = 0; i < 5; i++) this.effects.puff(p.x, p.y, u * 1.2, 'ash', 0.6, u * 1.3, 0.6);
@@ -628,6 +954,13 @@ export class Renderer {
     this.flash *= Math.exp(-3.4 * dt);
     this.curseFlash *= Math.exp(-2.6 * dt);
     this.gloom *= Math.exp(-1.9 * dt);
+    const { gear } = this;
+    gear.time += dt;
+    gear.bar = lerp(gear.bar, gear.charge, toward(gear.charge < gear.bar ? 22 : 9));
+    gear.ghost = gear.ghost < gear.bar ? gear.bar : lerp(gear.ghost, gear.bar, toward(4));
+    gear.pulse *= Math.exp(-3.5 * dt);
+    gear.flare = gear.flare.map((f) => f * Math.exp(-3 * dt));
+    for (const boon of Object.keys(this.boonFlare) as Array<keyof Boons>) this.boonFlare[boon] *= Math.exp(-3 * dt);
     this.light = lerp(this.light, this.phase === 'lost' ? 0.12 : this.phase === 'won' ? 1.5 : 1, toward(2.2));
     if (this.scrollMove) {
       const { from, to, since, time } = this.scrollMove;
@@ -668,9 +1001,11 @@ export class Renderer {
   private land(at: CellRef, cell: Cell): void {
     this.setCell(at, cell);
     const rest = this.inView(at);
-    const stop = this.flight?.points.at(-1) ?? rest;
-    this.flight = null;
-    this.nudges.set(`${at.row},${at.col}`, { dx: stop.x - rest.x, dy: stop.y - rest.y, squash: 0.24, since: this.clock });
+    const stop = this.flights.shift()?.path.points.at(-1) ?? rest;
+    this.landed = at;
+    // One that breaks its way in stops well short of where it sits.
+    const far = Math.min(1, NUDGE_MOST / (Math.hypot(stop.x - rest.x, stop.y - rest.y) || 1));
+    this.nudges.set(`${at.row},${at.col}`, { dx: (stop.x - rest.x) * far, dy: (stop.y - rest.y) * far, squash: 0.24, since: this.clock });
     for (const n of neighbours(at)) {
       if (!cellAt(this.rows, n)) continue;
       const p = this.inView(n);
@@ -709,12 +1044,15 @@ export class Renderer {
     this.drawClot();
     this.drawFoes();
     this.drawGuide();
-    this.drawFlight();
+    this.drawFlights();
     this.effects.draw(ctx, this.sprites, l.unit, l.vigilY - l.unit);
     ctx.restore();
 
     this.drawLights();
     this.drawSling();
+    this.drawWard();
+    const gearStage = { ctx, l, controls: this.controls, gear: this.gear, hand: this.hand, icons: this.gearIcons, sprites: this.sprites };
+    drawControls(gearStage);
     this.effects.drawAmbient(ctx, this.sprites, Math.min(1, this.light));
     for (const [image, strength] of [[VIGNETTES.blood, this.flash], [VIGNETTES.curse, this.curseFlash * 0.75]] as const) {
       if (strength < 0.02) continue;
@@ -725,9 +1063,24 @@ export class Renderer {
     const { boss } = this.foes;
     if (boss) drawBossBar(this.foeStage(), boss, l.field.x + 14, l.hud.y + l.hud.h + 4, COLS * l.unit - 28, clamp01((this.clock - this.bossSince - 0.4) / 0.7));
     drawHud(ctx, l, this.hud, this.sprites);
+    drawBoons(ctx, l, this.gearIcons, this.boons, this.boonFlare, this.sprites);
+    this.ribbons = drawRibbons(ctx, l, this.hudFoot, this.ribbons, this.clock);
+    drawPouch(ctx, l, this.hudFoot, this.pouchSince, this.clock, this.sprites);
     this.effects.drawAbove(ctx, this.sprites);
     this.drawTitle();
-    if (this.banner && this.phase !== 'playing') this.drawBanner();
+    const { choice } = this.hand;
+    if (choice && this.phase === 'playing') {
+      if (this.choosing.slot !== choice.slot) this.choosing = { slot: choice.slot, since: this.clock };
+      drawVeil(gearStage, choice, (this.clock - this.choosing.since) / 0.18);
+      this.drawTargets(choice);
+      drawChoice(gearStage, choice);
+    } else this.choosing.slot = -1;
+    if (this.phase === 'playing') drawNotes(gearStage);
+    if (this.phase === 'retreated') {
+      ctx.fillStyle = `rgba(4,3,5,${easeInOut((this.clock - this.phaseSince) / (PACE.end * 0.9))})`;
+      ctx.fillRect(0, 0, l.width, l.height);
+    }
+    if (this.banner && (this.phase === 'won' || this.phase === 'lost')) this.drawBanner();
   }
 
   private drawFog(strength: number): void {
@@ -887,8 +1240,78 @@ export class Renderer {
     for (const image of [art.body, art.lit]) this.ctx.drawImage(image, x - (art.width * u) / 2, y - (art.height * u) / 2, art.width * u, art.height * u);
   }
 
+  /** Where an aimed rite's target is to be touched. A Gloam above the view answers for its tag, which waits at the top. */
+  targetAt(at: CellRef): Point {
+    const p = this.onScreen(at);
+    const isFoe = cellAt(this.rows, at)?.kind === 'enemy';
+    return isFoe ? { x: p.x, y: Math.max(p.y, this.hudFoot + 24) } : p;
+  }
+
+  /** Lights what an aimed rite may be aimed at, over the dark, and brightest what the finger is on. */
+  private drawTargets(choice: Choice): void {
+    const { ctx, sprites, idle } = this;
+    const u = this.layout.unit;
+    const reached = this.reachOf(choice);
+    const beat = 0.5 + 0.5 * Math.sin(this.gear.time * 6);
+    const foes = new Set<number>();
+    for (const at of choice.cells) {
+      const cell = cellAt(this.rows, at);
+      if (!cell) continue;
+      if (cell.kind === 'enemy') {
+        foes.add(cell.id);
+        continue;
+      }
+      const p = this.onScreen(at);
+      if (p.y < this.layout.hud.y + this.layout.hud.h - u * 0.2) continue;
+      const on = reached.has(cellKey(at));
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, sprites, cell, p.x, p.y, u * (on ? 2.9 : 2), on ? 1 : 0.6 + 0.25 * beat, idle);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = choice.focus !== null && !on ? 0.55 : 1;
+      drawThing(ctx, sprites, cell, p.x, p.y, u * (on ? 1.05 : 1), idle);
+      ctx.globalAlpha = on ? 1 : 0.35 + 0.35 * beat;
+      ctx.lineWidth = on ? 3 : 1.6;
+      ctx.strokeStyle = on ? '#ffffff' : INK.goldBright;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, u * 0.5, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    const stage = this.foeStage();
+    for (const id of foes) {
+      const f = this.foes.get(id);
+      if (!f) continue;
+      const on = f.cells.some((c) => reached.has(cellKey(c)));
+      const p = foeAt(stage, f);
+      const reach = Math.max(f.reach.x, f.reach.y) * u;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = on ? 1 : 0.45 + 0.3 * beat;
+      stamp(ctx, sprites.light.white, p.x, p.y, reach * (on ? 4.6 : 3.8));
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      drawFoe(stage, f, true);
+      drawTag(stage, f, this.foes.parryable(id), this.hudFoot);
+    }
+  }
+
+  /** What a rite would act on where the finger is now, as far as the player can know it. */
+  private reachOf({ slot, focus, cells }: Choice): Set<number> {
+    if (focus === null) return new Set();
+    const seen = (at: CellRef): Cell | null => cellAt(this.rows, at);
+    const humourAt = (cell: Cell | null) => (cell?.kind === 'orb' && cell.mod !== 'fog' ? cell.humour : null);
+    if (typeof focus === 'string') return new Set(cells.filter((at) => humourAt(seen(at)) === focus).map(cellKey));
+    const on = seen(focus);
+    if (on?.kind === 'enemy') return new Set(cells.filter((at) => (seen(at) as typeof on | null)?.id === on.id).map(cellKey));
+    const near = new Set([focus, ...neighbours(focus)].map(cellKey));
+    if (this.gear.rites[slot].effect.kind === 'absolve') return new Set(cells.map(cellKey).filter((k) => near.has(k)));
+    const humour = humourAt(on);
+    return new Set([focus, ...cells.filter((at) => humour !== null && humourAt(seen(at)) === humour)].map(cellKey));
+  }
+
   private foeStage(): FoeStage {
-    const { ctx, clock, idle, sprites, gallery, icons } = this;
+    const { ctx, clock, sprites, gallery, icons } = this;
+    const stilled = this.boons.still > 0;
+    const idle = stilled ? this.stilledAt : this.idle;
     return {
       ctx,
       unit: this.layout.unit,
@@ -899,6 +1322,7 @@ export class Renderer {
       sprites,
       gallery,
       icons,
+      stilled,
       place: (p) => this.toScreen({ x: p.x, y: p.y - this.scroll * ROW_PITCH }),
     };
   }
@@ -928,86 +1352,226 @@ export class Renderer {
   }
 
   private drawGuide(): void {
-    if (!this.guide || !this.loaded || this.busy) return;
-    const { ctx, sprites } = this;
-    const u = this.layout.unit;
-    const { points, lands } = this.guide;
-    const glass = hueOf(this.loaded);
-    const colour = glass?.sigil ?? INK.bone;
-    const legs = Math.min(points.length - 1, this.guideBounces + 1);
-    const gap = 0.42;
-    let along = -((this.clock * 1.6) % gap);
-    let walked = 0;
-    for (let i = 0; i < legs; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      for (; along < walked + length; along += gap) {
-        // The first dots would sit under the sling.
-        if (along < 1.1 || along > this.guideLength) continue;
-        const t = (along - walked) / length;
-        const p = this.toScreen({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
-        const fade = 1 - (along / this.guideLength) ** 3;
-        ctx.globalAlpha = 0.25 + 0.7 * fade;
-        ctx.fillStyle = colour;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, u * (0.045 + 0.04 * fade), 0, TAU);
-        ctx.fill();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha *= 0.45;
-        drawGlow(ctx, sprites, this.loaded, p.x, p.y, u * 0.55, ctx.globalAlpha, this.idle);
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      walked += length;
-    }
-    // If the guide sees the whole flight, show where the orb will sit.
-    if (lands && legs === points.length - 1 && walked <= this.guideLength) {
-      const p = this.onScreen(lands);
-      const parry = neighbours(lands).some((n) => {
-        const cell = cellAt(this.rows, n);
-        return cell?.kind === 'enemy' && this.foes.parryable(cell.id);
-      });
-      if (parry) {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.8 + 0.2 * Math.sin(this.idle * 9);
-        stamp(ctx, sprites.light.warm, p.x, p.y, u * 2.5);
-        stamp(ctx, sprites.light.white, p.x, p.y, u * 1.5);
-        ctx.globalCompositeOperation = 'source-over';
-      }
-      ctx.globalAlpha = parry ? 0.75 : 0.28;
-      drawThing(ctx, sprites, this.loaded, p.x, p.y, u * 0.94, this.idle);
-      ctx.globalAlpha = parry ? 1 : 0.75 + 0.2 * Math.sin(this.clock * 6);
-      ctx.lineWidth = parry ? 3 : 1.5;
-      ctx.strokeStyle = parry ? '#fff0c4' : colour;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, u * 0.45, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    const { guide, loaded } = this;
+    if (!guide || !loaded || this.busy || this.hand.choice) return;
+    this.drawWay(guide, loaded, this.boons.pitch > 0);
+    const [next] = this.queue;
+    if (guide.second && next) this.drawWay(guide.second, next, false);
+    this.ctx.globalAlpha = 1;
   }
 
-  private drawFlight(): void {
-    const { flight, ctx, sprites } = this;
-    if (!flight) return;
+  /** The way one shot would go, as far as the guide sees, and what it would do at the end of it. */
+  private drawWay(trace: Trace, shot: Shot, pitched: boolean): void {
+    const { ctx, sprites } = this;
     const u = this.layout.unit;
-    const { points, marks } = flight;
-    const whereAt = (distance: number): Point => {
-      const d = Math.max(0, Math.min(marks[marks.length - 1], distance));
-      let i = 1;
-      while (i < marks.length - 1 && marks[i] < d) i++;
-      const t = (d - marks[i - 1]) / (marks[i] - marks[i - 1] || 1);
-      return this.toScreen({ x: lerp(points[i - 1].x, points[i].x, t), y: lerp(points[i - 1].y, points[i].y, t) });
-    };
-    const distance = (this.clock - flight.since) * PACE.shotSpeed;
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 9; i >= 0; i--) {
-      const p = whereAt(distance - i * 0.26);
-      drawGlow(ctx, sprites, flight.shot, p.x, p.y, u * (1.9 - i * 0.12), 0.6 * (1 - i / 10), this.idle);
+    const { points, lands, through } = trace;
+    const path = this.pathOf(trace);
+    const colour = hueOf(shot)?.sigil ?? INK.bone;
+    const legs = Math.min(points.length - 1, this.guideBounces + 1);
+    const seen = Math.min(path.marks[legs], this.guideLength);
+    const gap = 0.42;
+    // The first dots would sit under the sling.
+    for (let d = gap - ((this.clock * 1.6) % gap); d < seen; d += gap) {
+      if (d < 1.1) continue;
+      const at = along(path, d);
+      const fade = 1 - (d / this.guideLength) ** 3;
+      const p = this.toScreen(at);
+      if (path.arced) {
+        // Its shadow keeps to the wall.
+        const under = this.toScreen(along({ ...path, arced: false }, d));
+        ctx.globalAlpha = 0.5 * fade;
+        ctx.fillStyle = '#000000';
+        ctx.beginPath();
+        ctx.ellipse(under.x, under.y, u * 0.07, u * 0.045, 0, 0, TAU);
+        ctx.fill();
+      }
+      const near = 1 + at.lift * 0.9;
+      ctx.globalAlpha = 0.25 + 0.7 * fade;
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, u * (0.045 + 0.04 * fade) * near, 0, TAU);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(ctx, sprites, shot, p.x, p.y, u * 0.55 * near, (0.25 + 0.7 * fade) * 0.45, this.idle);
+      ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.globalAlpha = 1;
+    const whole = lengthOf(path) <= seen + 1e-9;
+    if (lands && whole) this.drawLanding(lands, shot, colour, pitched, through);
+    if (through && nearestTo(path, this.inView(through)) <= seen + 1e-9) this.drawThrough(path, through);
+  }
+
+  private drawLanding(lands: CellRef, shot: Shot, colour: string, pitched: boolean, through?: CellRef): void {
+    const { ctx, sprites } = this;
+    const u = this.layout.unit;
+    const p = this.onScreen(lands);
+    // What a needle goes through is struck as well.
+    const parry = [...neighbours(lands), ...(through ? [through] : [])].some((n) => {
+      const cell = cellAt(this.rows, n);
+      return cell?.kind === 'enemy' && this.foes.parryable(cell.id) && this.boons.still === 0;
+    });
+    if (parry) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.8 + 0.2 * Math.sin(this.idle * 9);
+      stamp(ctx, sprites.light.warm, p.x, p.y, u * 2.5);
+      stamp(ctx, sprites.light.white, p.x, p.y, u * 1.5);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    const taken = cellAt(this.rows, lands) !== null;
+    if (taken) {
+      ctx.globalAlpha = 0.62;
+      ctx.fillStyle = '#050407';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, u * 0.49, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = parry ? 0.75 : taken ? 0.5 : 0.28;
+    drawThing(ctx, sprites, shot, p.x, p.y, u * (taken ? 0.7 : 0.94), this.idle);
+    ctx.globalAlpha = parry ? 1 : 0.75 + 0.2 * Math.sin(this.clock * 6);
+    ctx.lineWidth = parry ? 3 : 1.5;
+    ctx.strokeStyle = parry ? '#fff0c4' : colour;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, u * 0.45, 0, TAU);
+    ctx.stroke();
+    if (pitched) {
+      // How far it will burst.
+      ctx.setLineDash([u * 0.16, u * 0.12]);
+      ctx.lineDashOffset = -this.idle * u * 0.5;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ff9a4a';
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, u * 1.46, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  /** Marks what the shot does more to than touch: cracks over what it breaks, a line through what it pierces, a hoop over what it clears. */
+  private drawThrough(path: Path, at: CellRef): void {
+    const { ctx } = this;
+    const u = this.layout.unit;
+    const p = this.onScreen(at);
+    const strokes = (draw: () => void): void => {
+      for (const [width, colour] of [[u * 0.13, 'rgba(10,6,8,0.9)'], [u * 0.055, '#ffffff']] as const) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = colour;
+        ctx.beginPath();
+        draw();
+        ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.globalAlpha = 0.85 + 0.15 * Math.sin(this.idle * 7);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.translate(p.x, p.y);
+    switch (this.sling.shot) {
+      case 'shatter':
+        strokes(() => {
+          // From where the shot comes in, out to every side.
+          for (const crack of [[0.04, 0.2, 0.2, 0.06, 0.5, 0.16], [-0.06, 0.2, -0.22, 0.02, -0.5, 0.1], [0.02, 0.16, -0.08, -0.12, 0.06, -0.26, -0.04, -0.52], [0.2, 0.06, 0.24, -0.2, 0.4, -0.32], [-0.22, 0.02, -0.26, -0.2, -0.42, -0.3], [0, 0.18, 0.02, 0.5]]) {
+            for (let i = 0; i < crack.length; i += 2) (i ? ctx.lineTo : ctx.moveTo).call(ctx, crack[i] * u, crack[i + 1] * u);
+          }
+        });
+        break;
+      case 'needle': {
+        const d = nearestTo(path, this.inView(at));
+        const [a, b] = [along(path, d - 0.3), along(path, d + 0.3)];
+        ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+        strokes(() => {
+          ctx.moveTo(-u * 0.7, 0);
+          ctx.lineTo(u * 0.72, 0);
+          ctx.moveTo(u * 0.52, -u * 0.14);
+          ctx.lineTo(u * 0.72, 0);
+          ctx.lineTo(u * 0.52, u * 0.14);
+          ctx.moveTo(-u * 0.1, -u * 0.46);
+          ctx.arc(0, 0, u * 0.47, -1.78, -1.36);
+          ctx.moveTo(-u * 0.1, u * 0.46);
+          ctx.arc(0, 0, u * 0.47, 1.78, 1.36, true);
+        });
+        break;
+      }
+      case 'lob':
+        strokes(() => {
+          ctx.moveTo(-u * 0.46, 0);
+          ctx.arc(0, 0, u * 0.46, Math.PI, 0);
+        });
+        break;
+    }
+    ctx.restore();
+  }
+
+  private drawFlights(): void {
+    const { ctx, sprites } = this;
+    const u = this.layout.unit;
+    const { shot: how } = this.sling;
+    for (const { shot, path, since, pitched } of this.flights) {
+      const distance = (this.clock - since) * PACE.shotSpeed;
+      const whereAt = (d: number): Point & { near: number } => {
+        const at = along(path, d);
+        return { ...this.toScreen(at), near: 1 + at.lift * 0.45 };
+      };
+      if (path.arced) {
+        const under = this.toScreen(along({ ...path, arced: false }, distance));
+        ctx.globalAlpha = 0.8;
+        stamp(ctx, sprites.shadow, under.x, under.y + u * 0.2, u * 1.1);
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      // A needle draws a longer, thinner line behind it than the others.
+      const [step, thin] = how === 'needle' ? [0.42, 0.6] : [0.26, 1];
+      for (let i = 9; i >= 0; i--) {
+        const p = whereAt(distance - i * step);
+        drawGlow(ctx, sprites, shot, p.x, p.y, u * (1.9 - i * 0.12) * (i > 0 ? thin : 1) * p.near, 0.6 * (1 - i / 10), this.idle);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      const p = whereAt(distance);
+      drawThing(ctx, sprites, shot, p.x, p.y, u * p.near, this.idle);
+      if (pitched) drawPitch(ctx, p.x, p.y, u * p.near, this.idle);
+      if (how === 'shatter') {
+        ctx.lineWidth = u * 0.09;
+        ctx.strokeStyle = INK.goldBright;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, u * 0.52, 0, TAU);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** A shield of light over the sling, for as long as a strike would break on it. */
+  private drawWard(): void {
+    if (this.boons.ward <= 0) return;
+    const { ctx, layout: l } = this;
+    const u = l.unit;
+    const shown = easeOut((this.clock - this.wardSince) / 0.4);
+    const half = 0.78 * shown;
+    const beat = 0.85 + 0.15 * Math.sin(this.idle * 2.4);
+    ctx.save();
+    ctx.translate(l.sling.x, l.sling.y);
+    ctx.rotate(-Math.PI / 2);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = radial(ctx, 0, 0, u * 1.62, [
+      [0.6, 'rgba(255,214,130,0)'],
+      [0.93, `rgba(255,214,130,${0.34 * beat})`],
+      [1, 'rgba(255,240,200,0.05)'],
+    ]);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, u * 1.62, -half, half);
+    ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
-    const p = whereAt(distance);
-    drawThing(ctx, sprites, flight.shot, p.x, p.y, u, this.idle);
+    for (const [r, width, a] of [[1.56, 0.075, 0.95], [1.4, 0.025, 0.6]]) {
+      ctx.lineWidth = u * width;
+      ctx.strokeStyle = `rgba(255,229,165,${a * beat * shown})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, u * r, -half, half);
+      ctx.stroke();
+    }
+    for (const k of [-0.7, 0, 0.7]) {
+      diamond(ctx, Math.cos(half * k) * u * 1.56, Math.sin(half * k) * u * 1.56, u * (k === 0 ? 0.13 : 0.08));
+      ctx.fillStyle = `rgba(255,244,214,${shown})`;
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /** Candle flames and the warmth around the sling, over everything in the field. */
@@ -1016,6 +1580,8 @@ export class Renderer {
     const u = l.unit;
     ctx.globalCompositeOperation = 'lighter';
     this.backdrop.candles.forEach((c, i) => {
+      // Put out where the rites stand in front.
+      if (this.controls.rites.some((r) => c.x > r.x - 4 && c.x < r.x + r.w + 4)) return;
       const burn = flicker(this.idle, i);
       ctx.globalAlpha = Math.min(1, 0.34 * burn * this.light);
       stamp(ctx, sprites.light.warm, c.x, c.y, u * 3.4);
@@ -1032,20 +1598,11 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  private bronze(ctx: Ctx, r: number): CanvasGradient {
-    return linear(ctx, -r, -r, r, r, [
-      [0, INK.goldBright],
-      [0.35, INK.gold],
-      [0.7, INK.goldDark],
-      [1, '#a98645'],
-    ]);
-  }
-
   private drawSling(): void {
     const { ctx, layout: l, sprites } = this;
     const u = l.unit;
     const { x, y } = l.sling;
-    const t = easeOut((this.clock - this.reload.since) / PACE.reload);
+    const moved = easeOut((this.clock - this.reload.since) / PACE.reload);
     const socket = l.next[0];
 
     // The rail the next orbs wait on.
@@ -1067,68 +1624,16 @@ export class Renderer {
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.lineWidth = 2;
-      ctx.strokeStyle = this.bronze(ctx, r);
+      ctx.strokeStyle = bronze(ctx, r);
       ctx.beginPath();
       ctx.arc(0, 0, r + 4, 0, TAU);
       ctx.stroke();
       ctx.restore();
     });
 
-    // The ring, marked off like an astrolabe.
     ctx.save();
     ctx.translate(x, y);
-    ctx.fillStyle = radial(ctx, 0, 0, u * 0.8, [
-      [0, 'rgba(10,8,10,0.95)'],
-      [1, 'rgba(24,18,14,0.9)'],
-    ]);
-    ctx.beginPath();
-    ctx.arc(0, 0, u * 0.78, 0, TAU);
-    ctx.fill();
-    ctx.lineWidth = u * 0.1;
-    ctx.strokeStyle = this.bronze(ctx, u * 0.78);
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(20,12,4,0.8)';
-    ctx.beginPath();
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * TAU;
-      ctx.moveTo(Math.cos(a) * u * 0.74, Math.sin(a) * u * 0.74);
-      ctx.lineTo(Math.cos(a) * u * 0.82, Math.sin(a) * u * 0.82);
-    }
-    ctx.stroke();
-
-    // The yoke that turns to the aim.
-    ctx.rotate(this.shownAim);
-    ctx.translate(0, this.kick * u * 0.22);
-    ctx.fillStyle = this.bronze(ctx, u);
-    ctx.strokeStyle = '#140d06';
-    ctx.lineWidth = 1;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(side * u * 0.2, u * 0.86);
-      ctx.bezierCurveTo(side * u * 0.86, u * 0.66, side * u * 0.98, -u * 0.3, side * u * 0.5, -u * 1.02);
-      ctx.bezierCurveTo(side * u * 0.72, -u * 0.34, side * u * 0.64, u * 0.42, side * u * 0.12, u * 0.66);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(side * u * 0.5, -u * 1.02, u * 0.075, 0, TAU);
-      ctx.fill();
-    }
-    ctx.beginPath();
-    ctx.arc(0, u * 0.76, u * 0.2, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    diamond(ctx, 0, u * 0.76, u * 0.1);
-    ctx.fillStyle = '#ffdf9a';
-    ctx.fill();
-    ctx.fillStyle = alpha(INK.goldBright, 0.85);
-    ctx.beginPath();
-    ctx.moveTo(0, -u * 1.2);
-    ctx.lineTo(u * 0.12, -u * 0.9);
-    ctx.lineTo(0, -u * 0.98);
-    ctx.lineTo(-u * 0.12, -u * 0.9);
-    ctx.fill();
+    drawSlingArt(ctx, this.sling, u, this.shownAim, this.kick);
     ctx.restore();
 
     const orb = (shot: Shot, px: number, py: number, size: number, bright: number): void => {
@@ -1140,15 +1645,20 @@ export class Renderer {
     };
     this.queue.slice(0, l.next.length).forEach((shot, i) => {
       const s = l.next[i];
-      if (i === 0 && this.reload.swap) orb(shot, lerp(x, s.x, t), lerp(y, s.y, t), u * lerp(1, s.scale, t), 0.4);
+      if (i === 0 && this.reload.from === 'swap') orb(shot, lerp(x, s.x, moved), lerp(y, s.y, moved), u * lerp(1, s.scale, moved), 0.4);
       else {
         const from = l.next[i + 1] ?? { x: s.x - u * 0.4, y: s.y, scale: 0 };
+        const t = this.reload.from === 'nowhere' ? 1 : moved;
         orb(shot, lerp(from.x, s.x, t), lerp(from.y, s.y, t), u * lerp(from.scale, s.scale, t), 0.4);
       }
     });
     if (this.loaded) {
       const pulse = 0.75 + 0.15 * Math.sin(this.clock * 2.6);
-      orb(this.loaded, lerp(socket.x, x, t), lerp(socket.y, y, t), u * lerp(socket.scale, 1, t), pulse);
+      const gift = this.reload.from === 'nowhere';
+      const [px, py] = gift ? [x, y] : [lerp(socket.x, x, moved), lerp(socket.y, y, moved)];
+      const size = u * lerp(gift ? 0.3 : socket.scale, 1, moved);
+      orb(this.loaded, px, py, size, pulse);
+      if (this.boons.pitch > 0) drawPitch(ctx, px, py, size, this.idle);
     }
 
     ctx.font = font(10);

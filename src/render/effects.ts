@@ -1,7 +1,7 @@
 // Short-lived things: shards, freed souls, falling orbs, sparks, tendrils, drifting embers and numbers. Positions are
 // CSS pixels. Everything comes from capped pools.
 import type { Cell, Point } from '../sim/types';
-import { clamp01, easeOut, font, lerp, stamp, TAU, type Ctx } from './canvas';
+import { clamp01, easeOut, font, lerp, linear, stamp, TAU, type Ctx } from './canvas';
 import { alpha, INK, type Glass } from './palette';
 import { Pool } from './pool';
 import type { LightName, Sprites } from './sprites';
@@ -93,6 +93,25 @@ interface Gash {
   age: number;
   life: number;
 }
+/** Lightning from one place to another. */
+interface Beam {
+  from: Point;
+  to: Point;
+  width: number;
+  /** How far it strays from the straight, as a share of its length. */
+  stray: number;
+  colour: string;
+  age: number;
+  life: number;
+}
+/** A line of light across the field that travels from one height to another. */
+interface Band {
+  from: number;
+  to: number;
+  colour: string;
+  age: number;
+  life: number;
+}
 interface Label {
   text: string;
   x: number;
@@ -137,11 +156,13 @@ export class Effects {
   private readonly sparks = new Pool<Spark>(90, () => ({ from: origin(), to: origin(), bend: 0, size: 0, light: 'gold', age: 0, life: 0 }));
   private readonly lashes = new Pool<Lash>(12, () => ({ from: origin(), to: origin(), bend: 0, width: 0, colour: '', age: 0, life: 0 }));
   private readonly gashes = new Pool<Gash>(4, () => ({ x: 0, y: 0, size: 0, age: 0, life: 0 }));
+  private readonly beams = new Pool<Beam>(4, () => ({ from: origin(), to: origin(), width: 0, stray: 0, colour: '', age: 0, life: 0 }));
+  private readonly bands = new Pool<Band>(8, () => ({ from: 0, to: 0, colour: '', age: 0, life: 0 }));
   private readonly labels = new Pool<Label>(16, () => ({ text: '', x: 0, y: 0, size: 0, colour: '', age: 0, life: 0 }));
   private readonly embers: Ember[] = [];
 
   clear(): void {
-    for (const pool of [this.shards, this.rings, this.wisps, this.puffs, this.bodies, this.sparks, this.lashes, this.gashes, this.labels]) pool.clear();
+    for (const pool of [this.shards, this.rings, this.wisps, this.puffs, this.bodies, this.sparks, this.lashes, this.gashes, this.beams, this.bands, this.labels]) pool.clear();
   }
 
   /** Splinters thrown out from a point. `speed` is pixels a second at most. */
@@ -237,6 +258,19 @@ export class Effects {
     Object.assign(this.gashes.take(0.5), { x, y, size });
   }
 
+  beam(from: Point, to: Point, width: number, colour: string, life = 0.34, stray = 0.045): void {
+    const b = this.beams.take(life);
+    Object.assign(b.from, from);
+    Object.assign(b.to, to);
+    b.width = width;
+    b.stray = stray;
+    b.colour = colour;
+  }
+
+  band(from: number, to: number, colour: string, life: number, delay = 0): void {
+    Object.assign(this.bands.take(life, delay), { from, to, colour });
+  }
+
   label(text: string, x: number, y: number, size: number, colour = INK.goldBright): void {
     // Numbers that come up together step aside for one another.
     let crowd = 0;
@@ -273,7 +307,7 @@ export class Effects {
       b.y += b.vy * dt;
       b.turn += b.spin * dt;
     });
-    for (const pool of [this.rings, this.sparks, this.lashes, this.gashes, this.labels]) pool.update(dt);
+    for (const pool of [this.rings, this.sparks, this.lashes, this.gashes, this.beams, this.bands, this.labels]) pool.update(dt);
 
     while (this.embers.length < 22) {
       this.embers.push({ x: Math.random() * width, y: Math.random() * height, vy: 8 + Math.random() * 16, phase: Math.random() * TAU, size: 2 + Math.random() * 3.5 });
@@ -327,6 +361,7 @@ export class Effects {
       ctx.globalAlpha = clamp01(p.strength * (1 - t) * Math.min(1, t * 8 + 0.3));
       stamp(ctx, sprites.light[p.light], p.x, p.y, p.size * (0.7 + 0.6 * easeOut(t)));
     });
+    this.bands.each((b) => this.drawBand(ctx, b, unit));
     this.rings.each((r) => this.drawRing(ctx, r));
     this.wisps.each((w) => {
       const t = w.age / w.life;
@@ -360,6 +395,42 @@ export class Effects {
       ctx.beginPath();
       ctx.arc(r.x, r.y, out, a, a + long);
       ctx.lineTo(r.x + Math.cos(a + long + 0.08) * out * 1.12, r.y + Math.sin(a + long + 0.08) * out * 1.12);
+      ctx.stroke();
+    }
+  }
+
+  private drawBand(ctx: Ctx, b: Band, unit: number): void {
+    if (b.age < 0) return;
+    const t = clamp01(b.age / b.life);
+    const y = lerp(b.from, b.to, t);
+    const behind = (b.to > b.from ? -1 : 1) * unit * 1.6;
+    ctx.globalAlpha = Math.min(1, (1 - t) * 4, t * 8 + 0.2);
+    ctx.fillStyle = linear(ctx, 0, y, 0, y + behind, [
+      [0, alpha(b.colour, 0.55)],
+      [0.12, alpha(b.colour, 0.28)],
+      [1, alpha(b.colour, 0)],
+    ]);
+    ctx.fillRect(0, Math.min(y, y + behind), ctx.canvas.width, Math.abs(behind));
+    ctx.fillStyle = alpha('#ffffff', 0.7);
+    ctx.fillRect(0, y - 1, ctx.canvas.width, 2);
+  }
+
+  private drawBeam(ctx: Ctx, b: Beam): void {
+    const t = clamp01(b.age / b.life);
+    const [dx, dy] = [b.to.x - b.from.x, b.to.y - b.from.y];
+    const steps = 9;
+    // It jumps to a new shape a few times before it is gone.
+    const shape = Math.floor(t * 4);
+    for (const [k, colour, opacity] of [[2.6, b.colour, 0.3], [1, b.colour, 0.9], [0.4, '#ffffff', 1]] as const) {
+      ctx.globalAlpha = opacity * (1 - t) ** 0.7;
+      ctx.lineWidth = b.width * k * (1 - t * 0.6);
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const off = i === 0 || i === steps ? 0 : Math.sin(i * i * 3.1 + shape * 7.7) * b.stray;
+        const p = i / steps;
+        ctx.lineTo(b.from.x + dx * p - dy * off, b.from.y + dy * p + dx * off);
+      }
       ctx.stroke();
     }
   }
@@ -412,6 +483,8 @@ export class Effects {
       }
     });
     ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    this.beams.each((b) => this.drawBeam(ctx, b));
     this.sparks.each((s) => {
       if (s.age < 0) return;
       const image = sprites.light[s.light];

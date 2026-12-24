@@ -62,6 +62,8 @@ export class Chamber implements Screen {
       swap: () => void this.act({ kind: 'swap' }),
       phial: () => void this.act({ kind: 'phial' }),
       press: () => !this.live,
+      battle: () => (this.live && !this.renderer.busy ? this.state : null),
+      use: (command) => this.act(command),
     });
     addEventListener('resize', () => this.resize());
     addEventListener('keydown', (e) => {
