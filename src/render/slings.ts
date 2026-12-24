@@ -11,6 +11,7 @@ const IRON: Metal = [[0, '#b9b2a8'], [0.35, '#6e6862'], [0.7, '#2a2726'], [1, '#
 const BONE: Metal = [[0, '#fffaf0'], [0.4, '#cfc6b4'], [0.75, '#7b7264'], [1, '#d8cfc0']];
 const SILVER: Metal = [[0, '#eef4fa'], [0.35, '#9fb0bf'], [0.7, '#3c4956'], [1, '#9aa9b6']];
 const WOOD: Metal = [[0, '#b98a58'], [0.4, '#7c5430'], [0.75, '#382312'], [1, '#8a6038']];
+const LEATHER: Metal = [[0, '#a8573f'], [0.4, '#6b2f24'], [0.75, '#2c100d'], [1, '#7a3b2c']];
 const EDGE = '#140d06';
 
 const metal = (ctx: Ctx, r: number, stops: Metal): CanvasGradient => linear(ctx, -r, -r, r, r, stops);
@@ -249,9 +250,139 @@ const ladle: SlingArt = {
   },
 };
 
+/** The head of a processional staff: two horns, and a light standing between them. */
+const staff: SlingArt = {
+  still: (ctx, u) => cup(ctx, u, SILVER, 0.07, 12),
+  turning(ctx, u) {
+    ctx.fillStyle = metal(ctx, u, SILVER);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * u * 0.07, u * 0.78);
+      ctx.bezierCurveTo(side * u * 1.02, u * 0.74, side * u * 1.12, -u * 0.34, side * u * 0.42, -u * 1.2);
+      ctx.bezierCurveTo(side * u * 0.8, -u * 0.36, side * u * 0.72, u * 0.44, side * u * 0.07, u * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.fillStyle = '#9cc6e6';
+      diamond(ctx, side * u * 0.86, -u * 0.12, u * 0.07);
+      ctx.fill();
+      ctx.restore();
+    }
+    // The staff itself, going down out of sight.
+    ctx.fillStyle = metal(ctx, u, WOOD);
+    shape(ctx, u, [[-0.1, 0.7], [0.1, 0.7], [0.08, 1.3], [-0.08, 1.3]]);
+    ctx.fillStyle = metal(ctx, u, SILVER);
+    knob(ctx, u, 0.76, 0.17, '#cfe4ff');
+    pointer(ctx, u, -0.96, 0.32, '#cfe4ff');
+  },
+};
+
+/** Two crooked sticks, and a net between them with what it has caught. */
+const cradle: SlingArt = {
+  still: (ctx, u) => cup(ctx, u, WOOD, 0.08, 0),
+  turning(ctx, u) {
+    ctx.lineWidth = Math.max(1, u * 0.035);
+    ctx.strokeStyle = 'rgba(222,205,160,0.75)';
+    for (const [x, foot] of [[0.84, 1.0], [0.62, 1.1], [0.36, 1.16]]) {
+      ctx.beginPath();
+      ctx.moveTo(-u * x, u * 0.3);
+      ctx.quadraticCurveTo(0, u * foot * 1.5 - u * 0.2, u * x, u * 0.3);
+      ctx.stroke();
+    }
+    for (const x of [-0.45, -0.15, 0.15, 0.45]) {
+      ctx.beginPath();
+      ctx.moveTo(x * u * 1.3, u * 0.62);
+      ctx.lineTo(x * u * 0.7, u * 0.98);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = EDGE;
+    ctx.fillStyle = metal(ctx, u, WOOD);
+    for (const side of [-1, 1]) {
+      shape(ctx, u, [[side * 0.6, 0.66], [side * 0.78, 0.7], [side * 0.92, 0.1], [side * 0.84, -0.4], [side * 0.96, -0.98], [side * 0.8, -1.02], [side * 0.68, -0.4], [side * 0.77, 0.1]]);
+    }
+    ctx.fillStyle = metal(ctx, u * 0.4, BRONZE);
+    for (const [x, y, r] of [[-0.24, 0.88, 0.12], [0.06, 0.94, 0.14], [0.3, 0.86, 0.1]]) {
+      ctx.beginPath();
+      ctx.arc(x * u, y * u, r * u, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+    pointer(ctx, u, -0.9, 0.28, INK.goldBright);
+  },
+};
+
+/** A belt doubled over, with its lacing, and the buckle at the foot of it. */
+const strap: SlingArt = {
+  still: (ctx, u) => cup(ctx, u, LEATHER, 0.14, 18),
+  turning(ctx, u) {
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = metal(ctx, u, LEATHER);
+      ctx.beginPath();
+      ctx.moveTo(side * u * 0.14, u * 0.94);
+      ctx.bezierCurveTo(side * u * 1.0, u * 0.8, side * u * 1.08, -u * 0.2, side * u * 0.66, -u * 1.06);
+      ctx.lineTo(side * u * 0.44, -u * 0.96);
+      ctx.bezierCurveTo(side * u * 0.78, -u * 0.2, side * u * 0.7, u * 0.5, side * u * 0.14, u * 0.66);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1, u * 0.04);
+      ctx.strokeStyle = '#d9b08a';
+      for (const [x, y] of [[0.52, 0.66], [0.76, 0.34], [0.85, -0.04], [0.8, -0.42], [0.67, -0.76]]) {
+        ctx.beginPath();
+        ctx.moveTo(side * u * (x - 0.07), u * (y - 0.05));
+        ctx.lineTo(side * u * (x + 0.07), u * (y + 0.05));
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = EDGE;
+    }
+    ctx.fillStyle = metal(ctx, u * 0.5, IRON);
+    shape(ctx, u, [[-0.24, 0.62], [0.24, 0.62], [0.24, 1.0], [-0.24, 1.0]]);
+    ctx.fillStyle = '#0b0a0d';
+    shape(ctx, u, [[-0.13, 0.72], [0.13, 0.72], [0.13, 0.9], [-0.13, 0.9]]);
+    pointer(ctx, u, -0.88, 0.3, '#e08a6a');
+  },
+};
+
+/** A hand, closed about the cup from below. */
+const nobody: SlingArt = {
+  still: (ctx, u) => cup(ctx, u, IRON, 0.09, 6),
+  turning(ctx, u) {
+    ctx.fillStyle = metal(ctx, u, BONE);
+    // The wrist, then the fingers in three joints each.
+    shape(ctx, u, [[-0.3, 0.7], [0.3, 0.7], [0.2, 0.98], [0.24, 1.26], [-0.24, 1.26], [-0.2, 0.98]]);
+    for (const side of [-1, 1]) {
+      const fingers: Array<Array<[number, number, number, number]>> = [
+        [[0.24, 0.82, 0.62, 0.66], [0.66, 0.62, 0.9, 0.3], [0.91, 0.24, 0.86, -0.1]],
+        [[0.62, 0.42, 0.8, 0.02], [0.8, -0.04, 0.74, -0.46], [0.72, -0.52, 0.52, -0.84]],
+      ];
+      for (const joints of fingers) {
+        for (const [x0, y0, x1, y1] of joints) {
+          const long = Math.hypot(x1 - x0, y1 - y0);
+          const [nx, ny] = [(-(y1 - y0) / long) * 0.075, ((x1 - x0) / long) * 0.075];
+          shape(ctx, u, [[side * (x0 + nx), y0 + ny], [side * (x1 + nx * 0.8), y1 + ny * 0.8], [side * (x1 - nx * 0.8), y1 - ny * 0.8], [side * (x0 - nx), y0 - ny]]);
+        }
+      }
+    }
+    pointer(ctx, u, -0.92, 0.28, INK.bone);
+  },
+};
+
 const BY_SHOT: Record<ShotKind, SlingArt> = { plain: censer, shatter: hammer, needle, twin, lob: ladle };
 /** The ones with a drawing of their own. Any other takes the one for how it throws. */
-const BY_ID: Record<string, SlingArt> = { 'censer-sling': censer, 'bell-hammer': hammer, 'shroud-needle': needle };
+const BY_ID: Record<string, SlingArt> = {
+  'censer-sling': censer,
+  'bell-hammer': hammer,
+  'shroud-needle': needle,
+  'votive-staff': staff,
+  'paupers-cradle': cradle,
+  'penitents-strap': strap,
+  'long-ladle': ladle,
+  'twin-thurible': twin,
+  'nobodys-sling': nobody,
+};
 
 /** Draws a sling with its cup at the origin. `kick` is 1 as it throws, then settles to 0. */
 export function drawSlingArt(ctx: Ctx, { id, shot }: Pick<BattleSling, 'id' | 'shot'>, u: number, aim: number, kick: number): void {

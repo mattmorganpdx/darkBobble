@@ -1,18 +1,52 @@
 // Builds for `pnpm balance --build`. Each is an origin with its own kit, and anything here in place of a part of it.
+// `levels` is what it buys at a Lantern, in turn: Vigor and Might if left out.
 export const BUILDS = {
   lampwright: { origin: 'lampwright' },
   bellfounder: { origin: 'bellfounder' },
-  glasscutter: { origin: 'glasscutter' },
-  votary: { origin: 'votary' },
-  gleaner: { origin: 'gleaner' },
+  glasscutter: { origin: 'glasscutter', levels: ['vigor', 'finesse'] },
+  votary: { origin: 'votary', levels: ['vigor', 'attunement'] },
+  gleaner: { origin: 'gleaner', levels: ['vigor', 'fortune'] },
   wretch: { origin: 'wretch' },
   // One thing changed at a time from the Lampwright.
   'lampwright-hammer': { origin: 'lampwright', sling: { id: 'bell-hammer', plus: 0 } },
-  'lampwright-needle': { origin: 'lampwright', sling: { id: 'shroud-needle', plus: 0 } },
+  'lampwright-needle': { origin: 'lampwright', sling: { id: 'shroud-needle', plus: 0 }, levels: ['vigor', 'finesse'] },
+  'lampwright-twin': { origin: 'lampwright', sling: { id: 'twin-thurible', plus: 0 }, levels: ['vigor', 'might', 'vigor', 'finesse'] },
+  'lampwright-ladle': { origin: 'lampwright', sling: { id: 'long-ladle', plus: 0 }, levels: ['vigor', 'insight'] },
+  'lampwright-strap': { origin: 'lampwright', sling: { id: 'penitents-strap', plus: 0 }, levels: ['vigor'] },
   'lampwright-plus-3': { origin: 'lampwright', sling: { id: 'censer-sling', plus: 3 } },
   'lampwright-charms': { origin: 'lampwright', charms: ['last-wick', 'oil-soaked-rag'] },
   'votary-unbind': { origin: 'votary', rites: ['unbind', 'stillness'], charms: ['drowned-bead'] },
 };
+
+/** What someone who means to use a sling buys: Vigor, and what the sling grows with. */
+const SLING_LEVELS = {
+  'shroud-needle': ['vigor', 'finesse'],
+  'votive-staff': ['vigor', 'attunement'],
+  'paupers-cradle': ['vigor', 'fortune'],
+  'penitents-strap': ['vigor'],
+  'long-ladle': ['vigor', 'insight'],
+  'twin-thurible': ['vigor', 'might', 'vigor', 'finesse'],
+  'nobodys-sling': ['vigor', 'might'],
+};
+
+/** A preset by name, or `sling:ID`, `charm:ID` or `rite:ID` for a Lampwright with that one thing. */
+export function buildNamed(name) {
+  if (Object.hasOwn(BUILDS, name)) return BUILDS[name];
+  const [kind, id] = name.split(':');
+  switch (kind) {
+    case 'sling':
+      return { origin: 'lampwright', sling: { id, plus: 0 }, levels: SLING_LEVELS[id] };
+    case 'charm':
+      return { origin: 'lampwright', charms: [id] };
+    case 'rite':
+      return { origin: 'lampwright', rites: [id] };
+    default:
+      throw new Error(`No build called ${name}. There are: ${Object.keys(BUILDS).join(', ')}, and sling:ID, charm:ID and rite:ID`);
+  }
+}
+
+/** The stat a build buys `n`th, from 0. */
+export const levelOf = ({ levels = ['vigor', 'might'] }, n) => levels[n % levels.length];
 
 export function characterOf(sim, { origin, sling, rites, charms }) {
   const character = sim.newCharacter(origin);

@@ -30,8 +30,8 @@ const flameShape = (ctx: Ctx, x: number, y: number, r: number): void => {
   ctx.closePath();
 };
 
-/** `accord` is a `load` of a wild shot; `load` one of ember. */
-type GlyphName = RiteEffect['kind'] | 'accord' | ItemKind;
+/** `accord` is a `load` of a wild shot; `load` one of ember. `vespers` is a long `still`, and `sentence` a heavy `bolt`. */
+type GlyphName = RiteEffect['kind'] | 'accord' | 'vespers' | 'sentence' | ItemKind;
 
 const GLYPHS: Record<GlyphName, (ctx: Ctx) => void> = {
   /** A flame standing in a cup. */
@@ -100,6 +100,19 @@ const GLYPHS: Record<GlyphName, (ctx: Ctx) => void> = {
     disc(ctx, 0, 0.2, 0.08);
     ctx.fill();
   },
+  /** A smaller hourglass, and a bead for each turn it holds. */
+  vespers(ctx) {
+    ctx.save();
+    ctx.translate(0, -0.3);
+    ctx.scale(0.66, 0.66);
+    GLYPHS.still(ctx);
+    ctx.restore();
+    for (const [x, y] of [[-0.62, 0.68], [0, 0.8], [0.62, 0.68]]) {
+      disc(ctx, x, y, 0.17);
+      ctx.fill();
+    }
+    for (const side of [-1, 1]) line(ctx, 0.12, [[side * 0.66, -0.7], [side * 0.82, -0.3], [side * 0.8, 0.14]]);
+  },
   /** A lantern and its rays. */
   lamplight(ctx) {
     line(ctx, 0.14, [[-0.2, -0.62], [0, -0.92], [0.2, -0.62]]);
@@ -123,6 +136,16 @@ const GLYPHS: Record<GlyphName, (ctx: Ctx) => void> = {
     path(ctx, [[0.36, -1], [-0.52, 0.12], [-0.06, 0.12], [-0.34, 1], [0.56, -0.26], [0.08, -0.26]]);
     ctx.closePath();
     ctx.fill();
+  },
+  /** The same, passed down from a bench. */
+  sentence(ctx) {
+    ctx.fillRect(-0.9, -0.96, 1.8, 0.22);
+    ctx.save();
+    ctx.translate(0, 0.2);
+    ctx.scale(0.76, 0.76);
+    GLYPHS.bolt(ctx);
+    ctx.restore();
+    for (const side of [-1, 1]) line(ctx, 0.15, [[side * 0.66, -0.42], [side * 0.84, 0.36]]);
   },
   ward(ctx) {
     ctx.beginPath();
@@ -219,9 +242,11 @@ const COLOURS: Record<GlyphName, string> = {
   accord: '#f4f0ff',
   unbind: '#ffe08a',
   still: '#b9dcf5',
+  vespers: '#b9dcf5',
   lamplight: '#ffd58a',
   reprieve: '#d9e6c8',
   bolt: '#cfe4ff',
+  sentence: '#cfe4ff',
   ward: '#e8d9a8',
   mend: '#aee89a',
   absolve: '#ffffff',
@@ -231,7 +256,14 @@ const COLOURS: Record<GlyphName, string> = {
 };
 
 type RiteMark = Pick<EquippedRite, 'effect'>;
-const nameOf = ({ effect }: RiteMark): GlyphName => (effect.kind === 'load' && effect.shot === 'wild' ? 'accord' : effect.kind);
+/** Harm at which a bolt is drawn as a sentence. */
+const HEAVY = 6;
+function nameOf({ effect }: RiteMark): GlyphName {
+  if (effect.kind === 'load' && effect.shot === 'wild') return 'accord';
+  if (effect.kind === 'still' && effect.phases > 1) return 'vespers';
+  if (effect.kind === 'bolt' && effect.power >= HEAVY) return 'sentence';
+  return effect.kind;
+}
 /** The colour a rite is known by, on its button and in what it does. */
 export const riteColour = (rite: RiteMark): string => COLOURS[nameOf(rite)];
 

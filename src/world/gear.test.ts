@@ -1,19 +1,25 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { AREAS } from '../data/areas';
 import { CHAPEL } from '../data/areas/chapel';
+import { ARCHIVE_LOOT, ARCHIVE_PRIZES, ARCHIVE_STOCK } from '../data/areas/archive-gear';
+import { CATACOMBS_LOOT, CATACOMBS_PRIZES, CATACOMBS_STOCK } from '../data/areas/catacombs-gear';
+import { FOUNDRY_LOOT, FOUNDRY_PRIZES, FOUNDRY_STOCK } from '../data/areas/foundry-gear';
+import { GARDENS_LOOT, GARDENS_PRIZES, GARDENS_STOCK } from '../data/areas/gardens-gear';
+import { THRONE_LOOT, THRONE_PRIZES, THRONE_STOCK } from '../data/areas/throne-gear';
 import { CHARMS } from '../data/charms';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
-import { DUPLICATE_SHARDS, MAX_PLUS, RITE_SLOTS_AT, SELL_SHARE } from '../data/tuning-gear';
+import { DUPLICATE_SHARDS, MAX_PLUS, PLUS_WORTH, RITE_SLOTS_AT, SELL_SHARE } from '../data/tuning-gear';
 import { battle } from '../sim/battle';
 import { CHARGE_MAX } from '../sim/tuning';
-import type { LootRoll } from '../sim/types';
+import { SHOT_KINDS, type LootRoll } from '../sim/types';
+import { RITE_RULES } from '../sim/rites';
 import { loadoutOf, luckOf, newCharacter, riteSlots } from './character';
 import { buy, canSell, equipCharm, equipRite, equipSling, offers, priceOf, reinforce, reinforceCost, removeCharm, removeRite, sell, unlock } from './gear';
 import { resolve } from './loot';
 import { die, enterChamber, finishChamber, newGame, rest, retreat, travel } from './run';
-import { ORIGIN_IDS, type AreaDef, type Character, type GameState, type Item } from './types';
+import { ORIGIN_IDS, STATS, type AreaDef, type AreaLoot, type Character, type GameState, type Item, type Ware } from './types';
 
 const freeze = <T>(v: T): T => {
   if (typeof v === 'object' && v !== null) Object.values(Object.freeze(v)).forEach(freeze);
@@ -66,6 +72,45 @@ describe('the gear tables', () => {
   });
 });
 
+describe('the roster', () => {
+  const { chest, slain, named = {} } = CHAPEL.loot;
+  const inChapel = [
+    ...[chest, slain, ...Object.values(named)].flat().map((e) => e.item),
+    ...CHAPEL.nodes.flatMap((n) => (n.kind === 'merchant' ? n.stock.map((w) => w.item) : [])),
+  ];
+  const ids = (items: Array<Item | null>): string[] => items.flatMap((item) => (item && 'id' in item ? [item.id] : []));
+
+  it('is 9 slings, 12 rites and 24 charms, each found in one area', () => {
+    expect([SLINGS, RITES, CHARMS].map((table) => Object.keys(table).length)).toEqual([9, 12, 24]);
+    const later = (loot: AreaLoot, stock: Ware[], prizes: { elite: Item; boss: Item }): string[] => ids([...loot.chest.map((e) => e.item), ...stock.map((w) => w.item), prizes.elite, prizes.boss]);
+    const placed = [
+      ...new Set(ids(inChapel)),
+      ...later(CATACOMBS_LOOT, CATACOMBS_STOCK, CATACOMBS_PRIZES),
+      ...later(ARCHIVE_LOOT, ARCHIVE_STOCK, ARCHIVE_PRIZES),
+      ...later(GARDENS_LOOT, GARDENS_STOCK, GARDENS_PRIZES),
+      ...later(FOUNDRY_LOOT, FOUNDRY_STOCK, FOUNDRY_PRIZES),
+      ...later(THRONE_LOOT, THRONE_STOCK, THRONE_PRIZES),
+    ];
+    expect(placed.sort()).toEqual([...Object.keys(SLINGS), ...Object.keys(RITES), ...Object.keys(CHARMS)].sort());
+  });
+
+  it('gives a first clear of the Chapel about a third of it', () => {
+    const sure = new Set([...ids(CHAPEL.nodes.flatMap((n) => (n.kind === 'merchant' ? n.stock.map((w) => w.item) : []))), ...ids(Object.values(named).flat().map((e) => e.item))]);
+    // And one from the chest.
+    expect((sure.size + 1) / 45).toBeGreaterThan(0.25);
+    expect(new Set(ids(inChapel)).size / 45).toBeLessThan(0.4);
+  });
+
+  it('has a sling for every way of throwing and every stat, a rite for every effect and a charm for every perk', () => {
+    const slings = Object.values(SLINGS);
+    for (const shot of SHOT_KINDS) expect(slings.some((s) => s.shot === shot), shot).toBe(true);
+    for (const stat of STATS) expect(slings.some((s) => ['C', 'B', 'A', 'S'].includes(s.scaling.power[stat] ?? s.scaling.strike[stat] ?? '')), stat).toBe(true);
+    expect(new Set(Object.values(RITES).map((r) => r.effect.kind))).toEqual(new Set(Object.keys(RITE_RULES)));
+    const kinds = new Set(Object.values(CHARMS).flatMap((c) => c.perks.map((p) => p.kind)));
+    for (const kind of ['stat', 'trigger', 'lastLight', 'humourPower', 'bankStrike', 'desperate', 'hollowPower', 'dropMotes', 'wholeMotes', 'missLimit', 'pushbackAt', 'curseResist', 'easyParry', 'riposte'] as const) expect(kinds, kind).toContain(kind);
+  });
+});
+
 describe('the loadout', () => {
   const of = (over: Partial<Character>) => loadoutOf({ ...newCharacter('lampwright'), ...over });
   const stats = (over: Partial<Character['stats']>) => ({ ...newCharacter('lampwright').stats, ...over });
@@ -82,14 +127,14 @@ describe('the loadout', () => {
   it('gains harm with every reinforcement', () => {
     const power = Array.from({ length: MAX_PLUS + 1 }, (_, plus) => of({ sling: { id: 'censer-sling', plus }, stats: stats({ might: 30 }) }).power);
     for (let i = 1; i < power.length; i++) expect(power[i]).toBeGreaterThan(power[i - 1]);
-    expect(power[MAX_PLUS]).toBeCloseTo(1.8 * power[0], -1);
+    expect(power[MAX_PLUS]).toBeCloseTo((1 + MAX_PLUS * PLUS_WORTH) * power[0], -1);
   });
 
   it('works stat perks in, and leaves the sim the rest, each with where it came from', () => {
     const plain = of({});
     const hooded = of({ equippedCharms: ['mourners-hood', 'last-wick'] });
-    expect(hooded.maxHealth).toBe(1.25 * plain.maxHealth);
-    expect(hooded.phialHeal).toBe(1.25 * plain.phialHeal);
+    expect(hooded.maxHealth).toBe(Math.round(1.2 * plain.maxHealth));
+    expect(hooded.phialHeal).toBe(Math.round(1.2 * plain.phialHeal));
     expect(hooded.guideLength).toBe(plain.guideLength - 2.5);
     expect(hooded.perks).toEqual([{ kind: 'lastLight', from: 'last-wick' }]);
   });
@@ -253,6 +298,13 @@ describe('loot', () => {
     expect(nothing(10)).toBeGreaterThan(0.72);
     expect(nothing(10)).toBeLessThan(0.8);
     expect(nothing(40)).toBeLessThan(nothing(10) - 0.05);
+  });
+
+  it('finds more with a lucky sling in hand', () => {
+    const { sling } = newCharacter('lampwright');
+    const plain = newCharacter('lampwright');
+    expect(luckOf({ ...plain, sling: { ...sling, id: 'paupers-cradle' } })).toBeGreaterThan(luckOf(plain));
+    expect(loadoutOf({ ...plain, sling: { ...sling, id: 'paupers-cradle' } }).perks).toEqual([]);
   });
 
   it('never drops from what the Chandler calls', () => {

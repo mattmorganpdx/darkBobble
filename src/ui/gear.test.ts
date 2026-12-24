@@ -29,6 +29,7 @@ describe('words for gear', () => {
     expect(perkWords({ kind: 'stat', stat: 'maxHealth', times: 1.25 })).toBe('+25% health.');
     expect(perkWords({ kind: 'stat', stat: 'critChance', add: 0.2 })).toBe('+20% chance to crit.');
     expect(perkWords({ kind: 'curseResist', factor: 0.6 })).toBe('You take 40% less curse.');
+    expect(perkWords({ kind: 'luck', times: 1.25 })).toBe('Finding nothing is 20% rarer.');
     expect(perkWords({ kind: 'missLimit', by: 1 })).toBe('The Press waits for 1 more miss.');
     // The sim hurts whoever set it off, or everyone.
     expect(perkWords({ kind: 'trigger', when: { on: 'parry' }, gift: { give: 'hurt', power: 2 } })).toBe('On a parry, it takes 200% of your freeing harm.');
@@ -55,8 +56,8 @@ describe('words for gear', () => {
     const character = newCharacter('lampwright');
     const hooded = { ...character, equippedCharms: ['mourners-hood'] };
     expect(compare(loadoutOf(character), loadoutOf(hooded))).toEqual([
-      { label: 'Health', from: '100', to: '125' },
-      { label: 'Phial', from: '40', to: '50' },
+      { label: 'Health', from: '100', to: '120' },
+      { label: 'Phial', from: '40', to: '48' },
       { label: 'Guide', from: '9', to: '6.5', worse: true },
     ]);
     const hammer = { ...character, sling: { id: 'bell-hammer', plus: 0 } };
@@ -64,7 +65,7 @@ describe('words for gear', () => {
   });
 
   it('lists an origin’s kit, and only what a merchant would take', () => {
-    expect(kitOf('gleaner').map(nameOf)).toEqual(['Censer-sling', "Beggar's Cup"]);
+    expect(kitOf('gleaner').map(nameOf)).toEqual(["Pauper's Cradle", "Beggar's Cup"]);
     expect(sellable(newCharacter('gleaner'))).toEqual([]);
     const character = { ...newCharacter('gleaner'), slings: [{ id: 'bell-hammer', plus: 0 }], equippedCharms: [] };
     expect(sellable({ ...character, inventory: { ...character.inventory, keys: 2 } })).toEqual([{ kind: 'sling', id: 'bell-hammer' }, { kind: 'charm', id: 'beggars-cup' }, { kind: 'keys', count: 1 }]);

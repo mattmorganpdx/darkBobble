@@ -17,7 +17,7 @@ export const HUMOUR_NAMES: Record<Humour, string> = { ember: 'Ember', tide: 'Tid
 export const SHOT_WORDS: Record<ShotKind, string> = {
   plain: 'Flies true, and rests beside what it touches.',
   shatter: 'Breaks the first orb it touches, and rests in its place.',
-  needle: 'Goes through a fogged orb, or through an enemy when it crits.',
+  needle: 'Goes through a fogged orb, or through an enemy when it crits. With no room behind, the crit bites deeper.',
   twin: 'Throws this orb and the next together, a little apart.',
   lob: 'Goes over the first row it meets, and rests behind it.',
 };
@@ -27,14 +27,14 @@ const percent = (n: number): string => `${Number((n * 100).toFixed(1))}%`;
 const byFactor = (factor: number): string => `${percent(Math.abs(factor - 1))} ${factor >= 1 ? 'more' : 'less'}`;
 const rows = (n: number): string => (n === 1 ? 'a row' : `${n} rows`);
 
-const TUNED: Record<LoadoutStat, { name: string; percent?: true }> = {
+const TUNED: Record<LoadoutStat, { name: string; /** For just one. */ one?: string; percent?: true }> = {
   maxHealth: { name: 'health' },
   power: { name: 'freeing harm' },
   strike: { name: 'strike harm' },
   critChance: { name: 'chance to crit', percent: true },
   guideLength: { name: 'guide length' },
-  guideBounces: { name: 'bounces shown' },
-  queueDepth: { name: 'orbs foreseen' },
+  guideBounces: { name: 'bounces shown', one: 'bounce shown' },
+  queueDepth: { name: 'orbs foreseen', one: 'orb foreseen' },
   moteGain: { name: 'motes', percent: true },
   wildChance: { name: 'chance of a wild orb', percent: true },
   phialHeal: { name: 'health from a phial' },
@@ -42,11 +42,11 @@ const TUNED: Record<LoadoutStat, { name: string; percent?: true }> = {
 };
 
 function tuning({ stat, times, add }: Extract<GearPerk, { kind: 'stat' }>): string {
-  const { name, percent: asPercent } = TUNED[stat];
+  const { name, one = name, percent: asPercent } = TUNED[stat];
   const sign = (n: number): string => (n < 0 ? '−' : '+');
   const parts = [
     ...(times === undefined ? [] : [`${sign(times - 1)}${percent(Math.abs(times - 1))} ${name}`]),
-    ...(add === undefined ? [] : [`${sign(add)}${asPercent ? percent(Math.abs(add)) : Math.abs(add)} ${name}`]),
+    ...(add === undefined ? [] : [`${sign(add)}${asPercent ? percent(Math.abs(add)) : Math.abs(add)} ${Math.abs(add) === 1 ? one : name}`]),
   ];
   return `${parts.join(', ')}.`;
 }
@@ -99,6 +99,8 @@ export function perkWords(perk: GearPerk): string {
   switch (perk.kind) {
     case 'stat':
       return tuning(perk);
+    case 'luck':
+      return `Finding nothing is ${percent(1 - 1 / perk.times)} rarer.`;
     case 'trigger':
       return `${whenOf(perk.when)}, ${giftOf(perk.gift, perk.when.on)}.`;
     case 'lastLight':
@@ -203,6 +205,9 @@ export function slingFigures(character: Character, sling: OwnedSling): Array<{ l
   const { power, strike, critChance } = loadoutOf(wielding(character, sling));
   const grows = (kind: 'power' | 'strike'): string => {
     const grades = SLINGS[sling.id].scaling[kind];
+    const [first] = Object.values(grades);
+    // Six in a row would run off the card.
+    if (STATS.every((stat) => grades[stat] === first)) return `Every stat ${first}`;
     return STATS.flatMap((stat) => (grades[stat] ? [`${STAT_WORDS[stat].name} ${grades[stat]}`] : [])).join(', ');
   };
   return [

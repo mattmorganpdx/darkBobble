@@ -1,7 +1,7 @@
 // Rites: what each effect may be aimed at, when it would come to anything, and what it does (GDD §5.4).
 import { rngOf } from '../core/rng';
 import { harm, hurtEnemies } from './combat';
-import { living } from './enemies';
+import { isGuarded, living } from './enemies';
 import { cellAt, neighbours } from './grid';
 import { harmFactor } from './modifiers';
 import { pushBack } from './press';
@@ -65,7 +65,7 @@ function reachOf(state: BattleState, effect: RiteEffect, target: Target): Reach 
     case 'reprieve':
       return plainly(state.pressed > 0);
     case 'bolt':
-      return cell?.kind === 'enemy' ? on([], [cell.id]) : null;
+      return cell?.kind === 'enemy' && !isGuarded(state.enemies[cell.id]) ? on([], [cell.id]) : null;
     case 'ward':
       return plainly(boons.ward === 0);
     case 'mend':

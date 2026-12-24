@@ -166,8 +166,9 @@ function fire(state: BattleState, angle: number): BattleEvent[] {
   if (second?.lands) flights.push({ shot: state.queue.shift()!, flight: second, at: second.lands });
   const { rows, boons } = state;
   const { shot: throws } = state.loadout.sling;
-  const { through } = first;
+  const { through, drives } = first;
   const met = through ? cellAt(rows, through) : null;
+  const struck = drives ? cellAt(rows, drives) : null;
 
   const events: BattleEvent[] = flights.map(({ shot, flight }) => ({ kind: 'shot', shot, trace: flight }));
   const turn = newTurn(state, events);
@@ -188,6 +189,8 @@ function fire(state: BattleState, angle: number): BattleEvent[] {
   const landed = flights.map(({ at, flight }) => ({ at, banked: flight.points.length > 2 }));
   liftFog(turn, landed.map((l) => l.at));
   const groups: Parameters<typeof free>[1] = landed.flatMap(({ at }) => matchesAt(rows, at));
+  // An ember shot goes up where it lands. One that matched has gone already, and burst as it went.
+  for (const { shot, at } of flights) if (shot.kind === 'ember') groups.push({ humour: null, cells: [at] });
   const burst = boons.pitch > 0 ? first.lands : undefined;
   if (burst) {
     setBoon(turn, 'pitch', 0);
@@ -197,7 +200,8 @@ function fire(state: BattleState, angle: number): BattleEvent[] {
   dropLoose(turn);
   payOut(turn);
   const pierced = throws === 'needle' && met?.kind === 'enemy' ? met.id : undefined;
-  hurtEnemies(turn, { landed, freed, pierced, burst });
+  const driven = struck?.kind === 'enemy' ? struck.id : undefined;
+  hurtEnemies(turn, { landed, freed, pierced, driven, burst });
   return endTurn(turn, 'shot');
 }
 

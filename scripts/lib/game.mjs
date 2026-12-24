@@ -11,7 +11,7 @@ async function loadModules() {
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   const load = (path) => vite.ssrLoadModule(path);
   const [sim, ...rest] = await Promise.all(
-    ['sim/battle', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
   return { modules: { ...Object.assign({}, ...rest), battle: sim.battle }, close: () => vite.close() };
 }

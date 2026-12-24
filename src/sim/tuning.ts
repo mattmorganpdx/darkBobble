@@ -33,6 +33,8 @@ export const LOB_REACH = 1;
 
 /** The most charge that can be held. No rite may cost more. */
 export const CHARGE_MAX = 60;
+/** Strike harm of a `needle` that crits an enemy with no room behind it to go through, on top of the crit. */
+export const DRIVE_FACTOR = 1.5;
 /** What is left of a warded strike. */
 export const WARD_FACTOR = 0.5;
 /** Harm of a pitch flask to each enemy beside it, as a multiple of `Loadout.power`. */

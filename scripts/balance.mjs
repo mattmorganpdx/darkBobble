@@ -4,8 +4,9 @@
 // By itself it plays every chamber alone, entered at full health, and says what a pass of the area is worth in levels.
 // `--whole` plays whole runs of the Chapel, from a new game to the Chandler's death (scripts/balance/whole.mjs).
 // `--aim` is the standard deviation of a shot from where it was meant, in radians; 0 never misses.
-// `--build` is one of the presets in ./balance/builds.mjs, to compare origins and gear. Without it, a Lampwright.
-// `--levels` spends that many level-ups on Vigor and Might in turn. Without it, as many as the area is made to be entered
+// `--build` is one of the presets in ./balance/builds.mjs, or a Lampwright with one thing: sling:ID, charm:ID or rite:ID.
+// Without it, a plain Lampwright. `pnpm balance:gear` compares them all.
+// `--levels` spends that many level-ups as the build would. Without it, as many as the area is made to be entered
 // with (`DEPTHS` in src/data/tuning-world.ts), which is none for the Chapel. The chamber is the one a player meets in that
 // cycle; only the queue and the Gloam's choices differ from game to game.
 import { availableParallelism } from 'node:os';
@@ -14,7 +15,7 @@ import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { runnerImport } from 'vite';
 import { play } from './balance/bots.mjs';
-import { BUILDS, characterOf } from './balance/builds.mjs';
+import { buildNamed, characterOf, levelOf } from './balance/builds.mjs';
 import { playRun } from './balance/whole.mjs';
 
 const load = async () => (await runnerImport(fileURLToPath(new URL('./balance/sim.ts', import.meta.url)), { configFile: false, logLevel: 'error' })).module;
@@ -38,7 +39,7 @@ async function main() {
       build: { type: 'string', default: 'lampwright' },
     },
   });
-  if (!Object.hasOwn(BUILDS, values.build)) throw new Error(`No build called ${values.build}. There are: ${Object.keys(BUILDS).join(', ')}`);
+  buildNamed(values.build);
   const options = { area: values.area, games: Number(values.games), levels: values.levels === undefined ? await levelsFor(values.area) : Number(values.levels), cycle: Number(values.cycle), aim: Number(values.aim), build: values.build };
   if (values.whole) await wholeRuns(options);
   else await chambers(options, values.node?.split(','));
@@ -143,8 +144,8 @@ async function runJobs(jobs, options) {
 async function work() {
   const sim = await load();
   const { area, games, levels, cycle, aim, build } = workerData;
-  const character = characterOf(sim, BUILDS[build]);
-  for (let i = 0; i < levels; i++) character.stats[i % 2 === 0 ? 'vigor' : 'might']++;
+  const character = characterOf(sim, buildNamed(build));
+  for (let i = 0; i < levels; i++) character.stats[levelOf(buildNamed(build), i)]++;
   const loadout = sim.loadoutOf(character);
   const seedOf = (i) => 7919 * (i + 1);
 
@@ -156,7 +157,7 @@ async function work() {
       return told;
     });
   };
-  const playWhole = ({ from, to, bot }) => Array.from({ length: to - from }, (_, i) => playRun(sim, BUILDS[build], seedOf(from + i), aim, bot === 'parry'));
+  const playWhole = ({ from, to, bot }) => Array.from({ length: to - from }, (_, i) => playRun(sim, buildNamed(build), seedOf(from + i), aim, bot === 'parry'));
 
   parentPort.on('message', ({ index, job }) => parentPort.postMessage({ index, games: job.whole ? playWhole(job) : playChamber(job) }));
   parentPort.postMessage({});

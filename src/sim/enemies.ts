@@ -13,6 +13,8 @@ export function defOf({ def }: Pick<Enemy, 'def'>): EnemyDef {
 export const isRooted = (enemy: Enemy): boolean => defOf(enemy).rooted;
 /** Whether it has drawn in where nothing reaches it. Of anything with a def and a countdown, so that the renderer can ask too. */
 export const isHidden = ({ def, countdown }: Pick<Enemy, 'def' | 'countdown'>): boolean => countdown > (ENEMIES[def]?.hides ?? Infinity);
+/** Nothing but the drop can hurt it now: it is behind a shield, or hiding. */
+export const isGuarded = (enemy: Enemy): boolean => enemy.shielded === true || isHidden(enemy);
 export const living = (state: BattleState): Enemy[] => state.enemies.filter((e) => e.health > 0);
 
 function patternOf(enemy: Enemy): EnemyAction[] {

@@ -78,8 +78,13 @@ export function effective(stat: number): number {
 /** How many rites can be equipped. */
 export const riteSlots = ({ stats }: Character): number => RITE_SLOTS_AT.filter((needed) => stats.attunement >= needed).length;
 
-/** How much rarer Fortune makes finding nothing. */
-export const luckOf = ({ stats }: Character): number => Math.max(LUCK.least, LUCK.at10 + LUCK.perPoint * (effective(stats.fortune) - 10));
+const worn = ({ sling, equippedCharms }: Character): Array<{ id: string; perks: GearPerk[] }> => [SLINGS[sling.id], ...equippedCharms.map((charm) => CHARMS[charm])];
+
+/** How much rarer Fortune and what is worn make finding nothing. */
+export function luckOf(character: Character): number {
+  const perks = worn(character).flatMap((gear) => gear.perks);
+  return perks.reduce((luck, p) => (p.kind === 'luck' ? luck * p.times : luck), Math.max(LUCK.least, LUCK.at10 + LUCK.perPoint * (effective(character.stats.fortune) - 10)));
+}
 
 /** One kind of a sling's harm: its own, what the stats add, and what the smith has. */
 function harmOf({ stats, sling }: Character, kind: 'power' | 'strike'): number {
@@ -96,12 +101,12 @@ function harmOf({ stats, sling }: Character, kind: 'power' | 'strike'): number {
 /** Everything the character is and carries, as a battle sees it. */
 export function loadoutOf(character: Character): Loadout {
   const { vigor, finesse, insight, attunement, fortune } = character.stats;
-  const { id, shot, pressWeight, perks } = SLINGS[character.sling.id];
-  const worn = [{ id, perks }, ...character.equippedCharms.map((charm) => CHARMS[charm])];
+  const { id, shot, pressWeight } = SLINGS[character.sling.id];
+  const gear = worn(character);
 
   /** A number once the gear has had its say. */
   const tuned = (stat: LoadoutStat, value: number): number => {
-    const changes = worn.flatMap((gear) => gear.perks).filter((p) => p.kind === 'stat' && p.stat === stat) as Array<Extract<GearPerk, { kind: 'stat' }>>;
+    const changes = gear.flatMap((g) => g.perks).filter((p) => p.kind === 'stat' && p.stat === stat) as Array<Extract<GearPerk, { kind: 'stat' }>>;
     const times = changes.reduce((all, { times = 1 }) => all * times, value);
     return Math.max(0, changes.reduce((sum, { add = 0 }) => sum + add, times));
   };
@@ -122,6 +127,6 @@ export function loadoutOf(character: Character): Loadout {
     sling: { id, shot, pressWeight },
     rites: character.equippedRites.map((rite) => ({ id: rite, cost: RITES[rite].cost, effect: RITES[rite].effect })),
     chargeRate: tuned('chargeRate', Math.max(0, CHARGE_RATE.at10 + CHARGE_RATE.perPoint * (effective(attunement) - 10))),
-    perks: worn.flatMap((gear) => gear.perks.flatMap((p) => (p.kind === 'stat' ? [] : [{ ...p, from: gear.id }]))),
+    perks: gear.flatMap(({ id: from, perks }) => perks.flatMap((p) => (p.kind === 'stat' || p.kind === 'luck' ? [] : [{ ...p, from }]))),
   };
 }

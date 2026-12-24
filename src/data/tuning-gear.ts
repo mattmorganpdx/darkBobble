@@ -6,7 +6,7 @@ export const GRADE_WORTH: Record<Grade, number> = { E: 0.3, D: 0.6, C: 1, B: 1.3
 
 export const MAX_PLUS = 10;
 /** Share of a sling's harm that each reinforcement adds. */
-export const PLUS_WORTH = 0.08;
+export const PLUS_WORTH = 0.06;
 /** Shards for +1 to +10, for a sling with nothing odd about it. */
 export const REINFORCE = [1, 1, 2, 2, 3, 4, 5, 6, 8, 10];
 

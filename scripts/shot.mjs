@@ -67,6 +67,7 @@ function placesIn(game, id) {
 
 /** For each screen: the save to start from, and how to get there from the title. */
 function screens(game) {
+  const { SLINGS, RITES, CHARMS } = game;
   const saves = makeSaves(game);
   const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = saves;
   // Without the first-time hints, but for the pictures of them.
@@ -89,6 +90,14 @@ function screens(game) {
   };
   const deep = { cleared: ['narthex', 'nave', 'almonry', 'choir-stair'], kindled: ['door-lantern', 'choir-lantern'] };
   const choir = kitted(withMotes(at('choir-lantern', 'choir-stair', deep), 1240, 18_020), laden);
+  /** All there is. */
+  const hoard = kitted(choir, {
+    stats: { ...laden.stats, attunement: 34 },
+    slings: Object.keys(SLINGS).slice(1).map((id) => ({ id, plus: 0 })),
+    rites: Object.keys(RITES),
+    charms: Object.keys(CHARMS),
+    equippedRites: ['vespers', 'sentence', 'stillness', 'rebuke'],
+  });
   const own = (node, motes) => ({ remnant: { area: 'chapel', node, motes } });
   const resume = (then) => async (p) => {
     await p.tap('continue');
@@ -119,7 +128,10 @@ function screens(game) {
   const origin = (id) => async (p) => {
     await p.tap('new');
     await p.on('origins');
-    if (id) await p.tap(id);
+    if (!id) return;
+    await p.tap(id);
+    // The cards slide, and on a busy machine take their time about it.
+    await p.page.waitForFunction(() => Math.abs(document.querySelector('.origin.chosen').getBoundingClientRect().left * 2 + document.querySelector('.origin.chosen').offsetWidth - innerWidth) < 4);
   };
   const first = async (p) => {
     await origin()(p);
@@ -155,11 +167,15 @@ function screens(game) {
     chest: [{ ...choir, at: 'almonry', from: 'nave', lockedChests: [{ area: 'chapel', node: 'almonry', roll: 3 }] }, resume(async (p) => (await p.on('map'), await p.tap('almonry'), await p.tap('unlock')))],
     'origin-lampwright': [null, origin()],
     'origin-votary': [null, origin('votary')],
+    'origin-gleaner': [null, origin('gleaner')],
     'origin-wretch': [null, origin('wretch')],
     equipment: [choir, toGear()],
     slings: [choir, toGear(async (p) => (await p.tap('sling'), await p.tap('bell-hammer')))],
     charms: [choir, toGear(async (p) => (await p.tap('charm-0'), await p.tap('mourners-hood')))],
     rites: [choir, toGear(async (p) => (await p.tap('rite-1'), await p.tap('stillness')))],
+    'hoard-slings': [hoard, toGear((p) => p.tap('sling'))],
+    'hoard-rites': [hoard, toGear((p) => p.tap('rite-0'))],
+    'hoard-charms': [hoard, toGear((p) => p.tap('charm-1'))],
     'rites-none': [withMotes(at('choir-lantern', 'choir-stair', deep), 90), toGear((p) => p.tap('rite-0'))],
     merchant: [choir, speak('poor-box')],
     'merchant-rites': [kitted(choir, { stats: { ...laden.stats, attunement: 10 }, rites: [] }), speak('poor-box', async (p) => (await p.tap('ware-unbind'), await p.page.locator('[data-id=ware-unbind]').scrollIntoViewIfNeeded()))],

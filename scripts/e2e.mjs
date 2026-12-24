@@ -149,7 +149,7 @@ async function gear(player, game, saves) {
   await player.on('pick');
   await player.tap('mourners-hood');
   await checkTargets(player, 'pick');
-  assert.match(await text('.changes'), /Health 100 → 125/);
+  assert.match(await text('.changes'), /Health 100 → 120/);
   await player.tap('confirm');
   await player.on('equipment');
   await player.tap('rite-0');

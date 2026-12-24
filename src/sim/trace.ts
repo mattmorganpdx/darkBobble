@@ -1,5 +1,6 @@
 // The flight of a shot: straight lines, wall bounces, what each sling does at the end of them, and the cell it rests in.
 import { next } from '../core/rng';
+import { isGuarded } from './enemies';
 import { cellAt, inField, isSoul, neighbours, place, type Rows } from './grid';
 import { LOB_REACH, TOUCH_DISTANCE, TWIN_SPREAD } from './tuning';
 import { cellCentre, COLS, MAX_ANGLE, ROW_PITCH, SLING, type BattleState, type CellRef, type Point, type Trace } from './types';
@@ -99,12 +100,12 @@ function shatter(rows: Rows, hit: CellRef, plain: CellRef): Beyond | null {
   return { through: hit, lands: cell?.kind === 'orb' && cell.mod === 'chained' ? plain : hit, points: [] };
 }
 
-/** Goes through fog, or an enemy the coming strike will crit, if there is room behind. */
-function pierce(state: BattleState, rows: Rows, flight: Flight, hit: CellRef, plain: CellRef): Beyond | null {
+/** Goes through fog, or an enemy the coming strike will crit, if there is room behind. With none, the crit is driven in from where it stops. */
+function pierce(state: BattleState, rows: Rows, flight: Flight, hit: CellRef, plain: CellRef): Beyond | { drives: CellRef } | null {
   const cell = cellAt(rows, hit);
   const fogged = cell?.kind === 'orb' && cell.mod === 'fog';
   // The first roll of the turn is the first strike's crit (`hurtEnemies`), so it can be read now without being used up.
-  const crits = cell?.kind === 'enemy' && next(state.rng).value < state.loadout.critChance;
+  const crits = cell?.kind === 'enemy' && !isGuarded(state.enemies[cell.id]) && next(state.rng).value < state.loadout.critChance;
   if (!fogged && !crits) return null;
   const isIt = (at: CellRef): boolean => {
     const c = cellAt(rows, at);
@@ -112,12 +113,14 @@ function pierce(state: BattleState, rows: Rows, flight: Flight, hit: CellRef, pl
   };
   const on = fly(rows, flight, isIt);
   const lands = snap(rows, on.at);
-  if (!lands || (lands.row === plain.row && lands.col === plain.col)) return null;
-  const from = cellCentre(hit.row, hit.col);
-  const to = cellCentre(lands.row, lands.col);
-  const isBehind = (to.x - from.x) * flight.dx + (to.y - from.y) * flight.dy > 0;
-  // Only off a wall can it come down behind without the first line of flight saying so.
-  return isBehind || on.points.length > 1 ? { through: hit, lands, points: on.points } : null;
+  if (lands && (lands.row !== plain.row || lands.col !== plain.col)) {
+    const from = cellCentre(hit.row, hit.col);
+    const to = cellCentre(lands.row, lands.col);
+    const isBehind = (to.x - from.x) * flight.dx + (to.y - from.y) * flight.dy > 0;
+    // Only off a wall can it come down behind without the first line of flight saying so.
+    if (isBehind || on.points.length > 1) return { through: hit, lands, points: on.points };
+  }
+  return crits && neighbours(plain).some(isIt) ? { drives: hit } : null;
 }
 
 /** Goes over the row it would have stopped at, to the one behind. */
@@ -135,15 +138,19 @@ function traceOne(state: BattleState, rows: Rows, angle: number): Trace {
   const plain = snap(rows, flight.at);
   const { shot } = state.loadout.sling;
   let beyond: Beyond | null = null;
+  let drives: CellRef | undefined;
   if (flight.hit && plain) {
     if (shot === 'shatter') beyond = shatter(rows, flight.hit, plain);
-    else if (shot === 'needle') beyond = pierce(state, rows, flight, flight.hit, plain);
-    else if (shot === 'lob') beyond = lob(rows, flight, flight.hit);
+    else if (shot === 'needle') {
+      const met = pierce(state, rows, flight, flight.hit, plain);
+      if (met && 'drives' in met) drives = met.drives;
+      else beyond = met;
+    } else if (shot === 'lob') beyond = lob(rows, flight, flight.hit);
   }
   // Where it would have stopped is not a corner, so if it went on that point is left out.
   const way = beyond && beyond.points.length > 0 ? [...flight.points.slice(0, -1), ...beyond.points] : flight.points;
   const points = way.map(({ x, y }) => ({ x, y: y - scrolled }));
-  return { points: [{ ...SLING }, ...points], lands: beyond?.lands ?? plain, ...(beyond && { through: beyond.through }) };
+  return { points: [{ ...SLING }, ...points], lands: beyond?.lands ?? plain, ...(beyond && { through: beyond.through }), ...(drives && { drives }) };
 }
 
 export function trace(state: BattleState, angle: number): Trace {

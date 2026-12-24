@@ -7,7 +7,7 @@ import { battle } from './battle';
 import { cellAt, floating, neighbours } from './grid';
 import { canCast, RITE_RULES, riteTargets } from './rites';
 import { angleTo, begin, eventOf, foe, kinds, orb, rowsOf, shoot } from './test-kit';
-import { CHARGE_MAX, MOTES_PER_DROP, MOTES_PER_POP, PITCH_POWER, STAGGER_FACTOR } from './tuning';
+import { CHARGE_MAX, CRIT_FACTOR, DRIVE_FACTOR, MOTES_PER_DROP, MOTES_PER_POP, PITCH_POWER, STAGGER_FACTOR } from './tuning';
 import {
   HUMOURS,
   ITEM_KINDS,
@@ -134,6 +134,112 @@ describe('needle', () => {
     }
     expect(pierced).toBeGreaterThan(15);
     expect(pierced).toBeLessThan(45);
+  });
+});
+
+describe('needle, with no room behind', () => {
+  /** An enemy in the front row of a full clot. */
+  const packed = (critChance: number) => {
+    const state = begin(rowsOf('tttttttt', 'mmmmmmm', 'ggg0gggg'), { enemies: [{ def: foe(), at: at(2, 3) }], loadout: { ...sling('needle'), critChance, strike: 10, power: 0 } });
+    state.loaded = orb('tide');
+    return state;
+  };
+
+  it('drives a crit in for more, from in front, and the guide says so', () => {
+    const state = packed(1);
+    const flight = battle.trace(state, 0);
+    expect(flight).toMatchObject({ drives: at(2, 3), lands: { row: 3 } });
+    expect(flight.through).toBeUndefined();
+    const events = fire(state, 0);
+    expect(eventOf(events, 'attach')?.at).toEqual(flight.lands);
+    expect(eventOf(events, 'hurt')).toMatchObject({ source: 'strike', crit: true, amount: 10 * CRIT_FACTOR * DRIVE_FACTOR });
+  });
+
+  it('is an ordinary strike without the crit, and an ordinary crit from any other sling', () => {
+    const dull = packed(0);
+    expect(battle.trace(dull, 0).drives).toBeUndefined();
+    expect(eventOf(fire(dull, 0), 'hurt')).toMatchObject({ crit: false, amount: 10 });
+    const plain = packed(1);
+    plain.loadout.sling = { id: 'plain', shot: 'plain', pressWeight: 1 };
+    expect(battle.trace(plain, 0).drives).toBeUndefined();
+    expect(eventOf(fire(plain, 0), 'hurt')).toMatchObject({ crit: true, amount: 10 * CRIT_FACTOR });
+  });
+});
+
+describe('an ember shot', () => {
+  const ember = { kind: 'ember' } as const;
+
+  it('bursts where it lands though it matches nothing, frees what it touches, and is no miss', () => {
+    const state = begin(rowsOf('ttgmmgtt', 'gtmgtmg'), { missLimit: 5 });
+    const events = shoot(state, ember, at(2, 3));
+    expect(eventOf(events, 'attach')?.cell).toEqual({ kind: 'orb', humour: 'ember', mod: 'ember' });
+    expect(all(events, 'pop').map((e) => e.cells)).toEqual([[at(2, 3)], [at(1, 2), at(1, 3)]]);
+    expect(eventOf(events, 'miss')).toBeUndefined();
+    expect(cellAt(state.rows, at(2, 3))).toBeNull();
+  });
+
+  it('bursts once if it matches as well', () => {
+    const events = shoot(begin(rowsOf('ttgeemtt')), ember, at(1, 3));
+    expect(all(events, 'pop').map((e) => [e.humour, e.cells.length])).toEqual([['ember', 3]]);
+    const beside = shoot(begin(rowsOf('ttgemett', '..eg...')), ember, at(1, 1));
+    expect(all(beside, 'pop').flatMap((e) => e.cells).filter((c) => c.row === 1 && c.col === 1)).toHaveLength(1);
+  });
+
+  it('hurts the Gloam it lands against, by what it frees', () => {
+    const state = begin(rowsOf('ttg0mgtt'), { enemies: [{ def: foe(), at: at(0, 3) }], loadout: { power: 10, strike: 0 } });
+    const events = shoot(state, ember, at(1, 3));
+    // Itself, and the orb beside them both.
+    expect(all(events, 'hurt').map((e) => [e.source, e.amount])).toEqual([['free', 20]]);
+  });
+
+  it('leaves an ember orb already in the clot alone until it is popped', () => {
+    const state = begin(rowsOf('ttmBmgtt'));
+    shoot(state, orb('gilt'), at(1, 3));
+    expect(cellAt(state.rows, at(0, 3))).toMatchObject({ mod: 'ember' });
+  });
+});
+
+describe('against armour, shields and hiding', () => {
+  const ember = { kind: 'ember' } as const;
+  const front = (def: Parameters<typeof foe>[0], loadout: Partial<Loadout> = {}) => {
+    const state = begin(rowsOf('tttttttt', 'mmmmmmm', 'ggg0gggg'), { enemies: [{ def: foe({ rooted: true, ...def }), at: at(2, 3) }], loadout: { ...sling('needle'), critChance: 1, strike: 10, power: 10, ...loadout } });
+    state.loaded = orb('tide');
+    return state;
+  };
+  const hiding = { hides: 1, pattern: [{ kind: 'strike', amount: 1, windup: 4 } as const] };
+  const guarded: Array<[string, Parameters<typeof foe>[0]]> = [['a shield', { shield: 'ember' }], ['hiding', hiding]];
+
+  it('armour dulls what is freed, and not a strike, a driven needle, a bolt or a charm', () => {
+    const state = front({ armour: 500 });
+    expect(all(fire(state, 0), 'hurt').map((e) => [e.source, e.amount])).toEqual([['strike', 10 * CRIT_FACTOR * DRIVE_FACTOR]]);
+    const burst = begin(rowsOf('ttg0mgtt'), { enemies: [{ def: foe({ armour: 500 }), at: at(0, 3) }], loadout: { power: 10, strike: 0 } });
+    expect(all(shoot(burst, ember, at(1, 3)), 'hurt').map((e) => e.amount)).toEqual([1]);
+    const rite = front({ armour: 500 }, { rites: [{ id: 'b', cost: 1, effect: { kind: 'bolt', power: 3 } }] });
+    rite.charge = 9;
+    expect(eventOf(battle.act(rite, { kind: 'rite', slot: 0, target: at(2, 3) }), 'hurt')).toMatchObject({ source: 'rite', amount: 30 });
+  });
+
+  it.each(guarded)('%s: the guide promises a needle nothing, and a bolt cannot be wasted on it', (_, def) => {
+    const state = front(def, { rites: [{ id: 'b', cost: 1, effect: { kind: 'bolt', power: 3 } }] });
+    state.charge = 9;
+    const { drives, through } = battle.trace(state, 0);
+    expect([drives, through]).toEqual([undefined, undefined]);
+    expect(riteTargets(state, 0)).toEqual([]);
+    expect(battle.act(state, { kind: 'rite', slot: 0, target: at(2, 3) })).toEqual([]);
+    expect(kinds(fire(state, 0))).not.toContain('hurt');
+  });
+
+  it.each(guarded)('%s: a charm that would hurt it stays quiet', (_, def) => {
+    const state = front(def, perks({ kind: 'trigger', when: { on: 'phial' }, gift: { give: 'hurt', power: 1 } }));
+    state.player.health = 10;
+    expect(kinds(battle.act(state, { kind: 'phial' }))).toEqual(['heal']);
+  });
+
+  it('an ember shot breaks a shield of Ember by landing beside it, or of whatever it frees there', () => {
+    for (const shield of ['ember', 'moss'] as const) {
+      const state = begin(rowsOf('ttg0mgtt'), { enemies: [{ def: foe({ shield }), at: at(0, 3) }] });
+      expect(all(shoot(state, ember, at(1, 3)), 'shield')).toEqual([{ kind: 'shield', enemy: 0, up: false }]);
+    }
   });
 });
 
@@ -672,7 +778,8 @@ describe('properties, with every kind of gear', { timeout: 120_000 }, () => {
             const flights = second ? [first, second] : [first];
             expect(all(events, 'shot').map((e) => e.trace)).toEqual(flights);
             expect(all(events, 'attach').map((e) => e.at)).toEqual(flights.map((f) => f.lands));
-            if (first.through) beyond++;
+            if (first.through || first.drives) beyond++;
+            if (first.drives) expect(events.some((e) => e.kind === 'hurt' && e.source === 'strike' && e.crit)).toBe(true);
             for (const { lands } of flights) {
               const broken = shot === 'shatter' && lands!.row === first.through?.row && lands!.col === first.through.col;
               if (!broken) expect(cellAt(before.rows, lands!)).toBeNull();

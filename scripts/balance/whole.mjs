@@ -1,13 +1,11 @@
 // The Chapel as a player goes through it: from a new game to the Chandler's death, with health, phials and motes carried
 // from chamber to chamber, a level bought whenever a Lantern is near and the motes are there, and every death paid for.
 import { play } from './bots.mjs';
-import { characterOf } from './builds.mjs';
+import { characterOf, levelOf } from './builds.mjs';
 
 /** The way down. The cupboard is a fork, taken until its chest has been had. */
 const WAY = ['door-lantern', 'narthex', 'nave', 'almonry', 'choir-stair', 'choir-lantern', 'font', 'sextons-walk', 'bell-rope', 'chandlers-door'];
 const DOOR = 'chandlers-door';
-/** Bought in turn. */
-const LEVELS = ['vigor', 'might'];
 /** Chambers after which a run is given up. */
 const MOST_CHAMBERS = 200;
 
@@ -29,7 +27,7 @@ export function playRun(sim, build, seed, aim, readsIntents) {
   };
   const sit = () => {
     while (canAfford()) {
-      const { state, cost } = sim.raise(game, LEVELS[(game.character.level - 1) % LEVELS.length]);
+      const { state, cost } = sim.raise(game, levelOf(build, game.character.level - 1));
       game = state;
       run.banked += cost;
     }

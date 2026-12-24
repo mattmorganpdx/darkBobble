@@ -1,10 +1,10 @@
 // The player's side of a fight: strikes, freeing damage, the parry and phase changes (GDD §4.2, §4.3).
 import { rngOf } from '../core/rng';
-import { auraOn, choose, defOf, intentOf, isHidden, living } from './enemies';
+import { auraOn, choose, defOf, intentOf, isGuarded, living } from './enemies';
 import { cellKey, neighbours } from './grid';
 import { harmFactor, humourFactor, modified } from './modifiers';
 import { traitsOf } from './traits';
-import { CRIT_FACTOR, PITCH_POWER, STAGGER_FACTOR, WEAK_FACTOR } from './tuning';
+import { CRIT_FACTOR, DRIVE_FACTOR, PITCH_POWER, STAGGER_FACTOR, WEAK_FACTOR } from './tuning';
 import { free, slay, type Freed, type Turn } from './turn';
 import type { BattleEvent, CellRef, Enemy } from './types';
 
@@ -19,6 +19,8 @@ export interface Blow {
   freed: Freed[];
   /** The enemy a `needle` went through, which only a crit can do. */
   pierced?: number;
+  /** The enemy a `needle` crits with no room to go through. */
+  driven?: number;
   /** Where a pitch flask went up. */
   burst?: CellRef;
 }
@@ -29,7 +31,7 @@ function besides(cells: CellRef[]): (at: CellRef) => boolean {
   return (at) => neighbours(at).some((n) => body.has(cellKey(n)));
 }
 
-function hitsOn({ state }: Turn, enemy: Enemy, { landed, freed, pierced, burst }: Blow): Hit[] {
+function hitsOn({ state }: Turn, enemy: Enemy, { landed, freed, pierced, driven, burst }: Blow): Hit[] {
   const { power, strike, critChance } = state.loadout;
   const { weakness, armour = 0 } = defOf(enemy);
   const touches = besides(enemy.cells);
@@ -38,8 +40,8 @@ function hitsOn({ state }: Turn, enemy: Enemy, { landed, freed, pierced, burst }
   for (const { at, banked } of landed) {
     if (enemy.id !== pierced && !touches(at)) continue;
     // Rolled even when the crit is known: `trace` read this same roll to see it coming.
-    const crit = rngOf(state).chance(critChance) || enemy.id === pierced;
-    hits.push({ source: 'strike', amount: strike * (crit ? CRIT_FACTOR : 1) * (banked ? modified(state, 'bankStrike') : 1) * all, crit, weak: false });
+    const crit = rngOf(state).chance(critChance) || enemy.id === pierced || enemy.id === driven;
+    hits.push({ source: 'strike', amount: strike * (crit ? CRIT_FACTOR : 1) * (enemy.id === driven ? DRIVE_FACTOR : 1) * (banked ? modified(state, 'bankStrike') : 1) * all, crit, weak: false });
   }
   const near = freed.filter((f) => touches(f.at));
   const isWeak = ({ humour }: Freed): boolean => weakness !== undefined && humour === weakness;
@@ -55,8 +57,9 @@ function hitsOn({ state }: Turn, enemy: Enemy, { landed, freed, pierced, burst }
 /** Hurts every enemy the turn reached. */
 export function hurtEnemies(turn: Turn, blow: Blow): void {
   const enemies = living(turn.state);
-  // The one a needle went through comes first, since the first roll is the one `trace` went by.
-  const inOrder = [...enemies.filter((e) => e.id === blow.pierced), ...enemies.filter((e) => e.id !== blow.pierced)];
+  // The one a needle went into comes first, since the first roll is the one `trace` went by.
+  const first = blow.pierced ?? blow.driven;
+  const inOrder = [...enemies.filter((e) => e.id === first), ...enemies.filter((e) => e.id !== first)];
   for (const enemy of inOrder) {
     // An earlier one may have gone off beside it.
     if (enemy.health <= 0) continue;
@@ -87,7 +90,7 @@ function explode(turn: Turn, { id, cells }: Pick<Enemy, 'id' | 'cells'>, amount:
 export function harm(turn: Turn, enemy: Enemy, blow: Hit[], parries: boolean): void {
   if (blow.length === 0) return;
   const { state, events } = turn;
-  if (enemy.shielded || isHidden(enemy)) return void events.push({ kind: 'blocked', enemy: enemy.id, by: enemy.shielded ? 'shield' : 'hiding' });
+  if (isGuarded(enemy)) return void events.push({ kind: 'blocked', enemy: enemy.id, by: enemy.shielded ? 'shield' : 'hiding' });
   const traits = traitsOf(enemy);
   const hits = traits.reduce((left, trait) => trait.hurt?.(turn, enemy, left) ?? left, blow);
   if (hits.length === 0) return;

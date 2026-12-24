@@ -2,11 +2,12 @@
 // `?demo=combat` plays every scene in turn; tap for the next. `&scene=strike` keeps to one, and `&at=0.4` freezes it
 // that many seconds in, which is how scripts/shot-combat.mjs takes its pictures.
 import { ENEMIES } from '../../data/enemies';
+import { SLINGS } from '../../data/slings';
 import { battle } from '../../sim/battle';
 import { riteTargets } from '../../sim/rites';
 import { trace } from '../../sim/trace';
 import { DEFAULT_LOADOUT, NO_SCALE } from '../../sim/tuning';
-import { rowLength, type ActionKind, type BattleEvent, type BattleState, type Cell, type CellRef, type Command, type Enemy, type EnemyAction, type EquippedRite, type Humour, type Loadout, type RiteEffect, type ShotKind } from '../../sim/types';
+import { rowLength, type ActionKind, type BattleEvent, type BattleState, type Cell, type CellRef, type Command, type Enemy, type EnemyAction, type EquippedRite, type Humour, type Loadout, type RiteEffect, type ShotKind, type Trace } from '../../sim/types';
 import { emptyHand, type Hand } from '../controls';
 import { Renderer } from '../renderer';
 
@@ -93,20 +94,22 @@ const hurt = (enemy: number, amount: number, health: number, over: Partial<Extra
 const act = (enemy: number, action: EnemyAction, cells: Array<[CellRef, Cell]> = []): BattleEvent => ({ kind: 'act', enemy, action, cells: cells.map(([ref, cell]) => ({ at: ref, cell })) });
 const next = (enemy: number, kind: ActionKind, countdown: number): BattleEvent => ({ kind: 'intent', enemy, intent: intent(kind), countdown });
 
-// Gear. No data has a `twin` or a `lob` yet, nor most of the rites, so the loadouts are made by hand.
+// Gear, by hand, so that a scene stays as it is when the numbers in the data change.
 const RITES: Record<string, EquippedRite> = Object.fromEntries(
   (
     [
       ['kindle', 16, { kind: 'load', shot: 'ember' }],
       ['accord', 22, { kind: 'load', shot: 'wild' }],
       ['unbind', 48, { kind: 'unbind' }],
-      ['stillness', 24, { kind: 'still', phases: 2 }],
+      ['stillness', 24, { kind: 'still', phases: 1 }],
       ['lamplight', 12, { kind: 'lamplight', depth: 3 }],
       ['reprieve', 30, { kind: 'reprieve', rows: 2 }],
       ['lance', 34, { kind: 'bolt', power: 4 }],
       ['ward', 20, { kind: 'ward' }],
       ['mending', 28, { kind: 'mend', share: 0.3, turns: 3 }],
       ['absolve', 18, { kind: 'absolve' }],
+      ['vespers', 44, { kind: 'still', phases: 3 }],
+      ['sentence', 46, { kind: 'bolt', power: 10 }],
     ] as Array<[string, number, RiteEffect]>
   ).map(([id, cost, effect]) => [id, { id, cost, effect }]),
 );
@@ -143,10 +146,13 @@ const choosing = (rite: string, state: BattleState, humours: Humour[], focus: Ce
   const ready = geared(state, [rite, 'kindle', 'stillness', 'ward'], { items: HELD });
   return handled(ready, { choice: { slot: 0, cells: riteTargets(ready, 0), humours, focus } });
 };
+function angleWhere(state: BattleState, near: number, test: (t: Trace) => boolean): number {
+  for (let off = 0; off < 1; off += 0.01) for (const angle of [near + off, near - off]) if (test(trace(state, angle))) return angle;
+  return near;
+}
 /** The angle nearest to this at which the sling does what only it does. */
 function telling(state: BattleState, near: number): number {
-  for (let off = 0; off < 1; off += 0.01) for (const angle of [near + off, near - off]) if (trace(state, angle).through) return angle;
-  return near;
+  return angleWhere(state, near, (t) => t.through !== undefined);
 }
 const OPEN = ['etgmbdet', 'tgemgde', 'mm.tg.tg', 'eb..g.b', 'gt.te.td', '.t..te.'];
 const thrown = (shot: ShotKind, angle: number): Scene => played(geared(targets(), ['kindle', 'stillness'], { shot, charge: 20 }), { kind: 'fire', angle });
@@ -253,12 +259,20 @@ Object.assign(SCENES, {
   'ward-broken': () => played(geared(clot(), ['ward'], { charge: 4, boons: { still: 0, ward: 1, mend: 2, pitch: 0 } }), { kind: 'fire', angle: 0 }),
   'aim-shatter': () => aimed('shatter', 0.32),
   'aim-needle': () => aimed('needle', 0, stage(['etgmbdet', 'tgemgde', 'mm.tgbtg', 'eb..Ftb', 'gt...btd', '.t.F.e.'], [])),
+  'aim-driven': () => {
+    const { state } = aimed('needle', 0.12, stage(['etgmbdet', 'tgemgde', 'mmtegbtg', 'ebtdgtb', 'gtt0ebtd'], [{ def: 'pew-mourner', intent: intent('strike', 14), countdown: 2 }]));
+    state.loadout.critChance = 1;
+    return { state, aim: angleWhere(state, 0.12, (t) => t.drives !== undefined) };
+  },
+  'aim-ember': () => ({ state: geared(targets(), ['kindle'], { loaded: { kind: 'ember' } }), aim: 0.32 }),
   'aim-twin': () => aimed('twin', 0.24),
   'aim-lob': () => {
     const scene = aimed('lob', 0, stage(OPEN, []));
     return { ...scene, aim: telling(scene.state, 0.4) };
   },
   'aim-pitch': () => ({ state: geared(targets(), ['kindle'], { items: HELD, boons: { still: 0, ward: 0, mend: 0, pitch: 1 } }), aim: 0.2 }),
+  // Every sling at rest, turned a little.
+  ...Object.fromEntries(Object.values(SLINGS).map(({ id, shot, pressWeight }): [string, () => Scene] => [`sling-${id}`, () => ({ state: geared(targets(), ['vespers', 'sentence', 'stillness', 'lance'], { loadout: { sling: { id, shot, pressWeight } } }), aim: 0.2 })])),
   shatter: () => thrown('shatter', 0.32),
   needle: () => played(geared(stage(['etgmbdet', 'tgemgde', 'mm.tgbtg', 'eb..Ftb', 'gt...btd', '.t.F.e.'], []), [], { shot: 'needle' }), { kind: 'fire', angle: 0 }),
   twin: () => thrown('twin', 0.24),

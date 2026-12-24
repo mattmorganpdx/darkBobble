@@ -1,6 +1,6 @@
 // The perks that go off: what sets each one off, and what it gives. The ones that only change a number are in ./modifiers.
 import { harm } from './combat';
-import { living } from './enemies';
+import { isGuarded, living } from './enemies';
 import { harmFactor } from './modifiers';
 import { pushBack } from './press';
 import { WARD_FACTOR } from './tuning';
@@ -54,7 +54,7 @@ function give(turn: Turn, gift: PerkGift, due: Due): boolean {
       return liftCurse(turn, gift.amount);
     case 'hurt': {
       const it = due.enemy !== undefined && due.on !== 'slay' ? [state.enemies[due.enemy]] : living(state);
-      const hurt = it.filter((e) => e.health > 0);
+      const hurt = it.filter((e) => e.health > 0 && !isGuarded(e));
       const amount = state.loadout.power * gift.power * harmFactor(state);
       for (const enemy of hurt) harm(turn, enemy, [{ source: 'perk', amount, crit: false, weak: false }], false);
       dropLoose(turn);
