@@ -1,8 +1,8 @@
 // What the screens say, worked out from the state. No DOM, so it can be tested in Node.
 import { ENEMIES } from '../data/enemies';
-import type { BattleState, ChamberDef, Goal, Loadout, RelicKind } from '../sim/types';
+import type { BattleState, ChamberDef, Goal, RelicKind } from '../sim/types';
 import { levelUp, loadoutOf } from '../world/character';
-import type { AreaNode, Character, Stat } from '../world/types';
+import type { AreaNode, Character, LoadoutStat, Stat } from '../world/types';
 
 export const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
@@ -19,6 +19,8 @@ export const KINDS: Record<AreaNode['kind'], string> = {
   elite: 'Elite',
   treasure: 'Treasure',
   boss: 'Sealed door',
+  merchant: 'Merchant',
+  smith: 'Smith',
 };
 
 const RELICS: Record<RelicKind, string> = { motes: 'cache of motes', chest: 'chest', key: 'key', lever: 'lever', remnant: 'remnant' };
@@ -60,7 +62,7 @@ export const STAT_WORDS: Record<Stat, { name: string; does: string }> = {
 export const ASLEEP: readonly Stat[] = ['attunement'];
 
 const percent = (n: number): string => `${Number((n * 100).toFixed(1))}%`;
-const FIELDS: Array<[keyof Loadout, string, (n: number) => string]> = [
+const FIELDS: Array<[LoadoutStat, string, (n: number) => string]> = [
   ['maxHealth', 'Health', String],
   ['phialHeal', 'Phial', String],
   ['power', 'Freeing harm', String],

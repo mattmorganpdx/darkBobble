@@ -3,11 +3,12 @@
 
 import { seedFrom } from '../core/rng';
 import { AREAS, FIRST_AREA } from '../data/areas';
-import type { BattleState } from '../sim/types';
-import { chamberFor, nodeOf, openEdges } from './area';
+import { ITEM_KINDS, type BattleState } from '../sim/types';
+import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
+import { takeLoot } from './loot';
 import { SAVE_VERSION } from './save';
-import type { Died, Entered, Finished, GameState, OriginId, Raised, Rested, Stat, Travelled } from './types';
+import type { Character, Died, Entered, Finished, GameState, OriginId, Raised, Rested, Retreated, Stat, Travelled } from './types';
 
 export function newGame(origin: OriginId, seed: number): GameState {
   const character = newCharacter(origin);
@@ -28,15 +29,18 @@ export function newGame(origin: OriginId, seed: number): GameState {
     bossesSlain: [],
     carried: { health: loadoutOf(character).maxHealth, phials: character.phialsMax, curse: 0 },
     remnant: null,
+    opened: [],
+    lockedChests: [],
+    sold: {},
     battle: null,
   };
 }
 
 function isPassable(state: GameState, id: string): boolean {
-  return nodeOf(AREAS[state.area], id).kind === 'lantern' || state.cleared.includes(id);
+  return !hasChamber(nodeOf(AREAS[state.area], id)) || state.cleared.includes(id);
 }
 
-/** From a Lantern or a cleared chamber, anywhere joined to it. From a chamber not yet cleared, only back. */
+/** From anywhere with no chamber to clear, anywhere joined to it. From a chamber not yet cleared, only back. */
 export function canTravel(state: GameState, node: string): boolean {
   if (state.battle) return false;
   const joined = openEdges(AREAS[state.area], state.shortcuts).some(
@@ -65,11 +69,12 @@ function hasCollected(state: GameState, battle: BattleState): boolean {
 export function enterChamber(state: GameState): Entered | null {
   if (state.battle || isPassable(state, state.at)) return null;
   const attempts = state.attempts + 1;
+  const { pitch, cure, wick } = state.character.inventory;
   return {
     state: { ...state, attempts },
     chamber: chamberFor(AREAS[state.area], state.at, state.cycle, { remnant: remnantHere(state) }),
     loadout: loadoutOf(state.character),
-    carried: { ...state.carried },
+    carried: { ...state.carried, items: { pitch, cure, wick } },
     seed: seedFrom(`${state.seed}/${attempts}`),
   };
 }
@@ -85,7 +90,8 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   const motes = freed + reclaimed;
   const opened = area.shortcuts.find((s) => s.lever === node.id && !state.shortcuts.includes(s.id)) ?? null;
   const slain = node.kind === 'boss' ? node.boss : null;
-  const character = addLifetime(state.character, freed);
+  const taken = takeLoot(state, node, battle);
+  const character = addLifetime(withItems(taken.character, battle), freed);
   return {
     state: {
       ...state,
@@ -95,17 +101,51 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
       bossesSlain: slain ? [...state.bossesSlain, slain] : state.bossesSlain,
       carried: carriedFrom(battle),
       remnant: reclaimed ? null : state.remnant,
+      opened: taken.opened,
+      lockedChests: taken.lockedChests,
       battle: null,
     },
     motes,
     reclaimed,
     opened,
     slain,
+    found: taken.found,
+    locked: taken.locked,
   };
 }
 
 function carriedFrom({ player }: BattleState): GameState['carried'] {
   return { health: player.health, phials: player.phials, curse: player.hollowed ? 100 : player.curse };
+}
+
+/** What was not used of what was brought in. */
+function withItems(character: Character, { items }: BattleState): Character {
+  const inventory = { ...character.inventory };
+  for (const item of ITEM_KINDS) inventory[item] = items[item];
+  return { ...character, inventory };
+}
+
+/** After a homeward wick. It is not a rest: health, phials and curse stay as they are, and nothing fills again. */
+export function retreat(state: GameState, battle: BattleState): Retreated | null {
+  if (battle.phase !== 'retreated' || isPassable(state, state.at)) return null;
+  const collected = hasCollected(state, battle);
+  const reclaimed = collected ? remnantHere(state) : 0;
+  const { motes } = battle.player;
+  const character = addLifetime(withItems(state.character, battle), motes - reclaimed);
+  return {
+    state: {
+      ...state,
+      at: state.lastLantern,
+      from: null,
+      character: { ...character, motes: character.motes + motes },
+      carried: carriedFrom(battle),
+      remnant: collected ? null : state.remnant,
+      battle: null,
+    },
+    motes,
+    reclaimed,
+    wokeAt: state.lastLantern,
+  };
 }
 
 export function die(state: GameState, battle: BattleState): Died | null {
@@ -118,7 +158,7 @@ export function die(state: GameState, battle: BattleState): Died | null {
     {
       ...state,
       // Motes freed count toward the score even if they are then dropped.
-      character: { ...addLifetime(state.character, freed), motes: 0 },
+      character: { ...addLifetime(withItems(state.character, battle), freed), motes: 0 },
       remnant,
       battle: null,
     },

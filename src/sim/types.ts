@@ -37,7 +37,7 @@ export type Cell =
   | { kind: 'orb'; humour: Humour; mod?: OrbMod }
   | { kind: 'wild' }
   | { kind: 'stone' }
-  /** `value` is motes for 'motes' and 'remnant', a loot table roll for 'chest'. */
+  /** `value` is motes for 'motes' and 'remnant', and `LootRoll.roll` for 'chest'. */
   | { kind: 'relic'; relic: RelicKind; value: number }
   /** Points at `BattleState.enemies`. A multi-cell enemy has one of these in each of its cells. */
   | { kind: 'enemy'; id: number };
@@ -97,6 +97,140 @@ export interface Enemy {
   staggered: boolean;
 }
 
+/**
+ * How a sling throws.
+ * - `plain`: flies until it touches something, and rests beside it.
+ * - `shatter`: destroys the first orb or wild it touches, no match needed, and rests in its place. It only breaks the
+ *   chain of a chained orb, and rests in front. Anything else stops it as if it were plain.
+ * - `needle`: goes through the first thing it touches and rests behind, if that is a fogged orb or an enemy it is about
+ *   to crit, and if there is an empty cell behind. Otherwise plain.
+ * - `twin`: throws the loaded orb and the next at once, a little to the left and right of the aim. One turn for both.
+ * - `lob`: goes over the row of the first thing it touches and rests in the row behind, if there is an empty cell
+ *   there within an orb of where it comes down. Otherwise plain.
+ */
+export const SHOT_KINDS = ['plain', 'shatter', 'needle', 'twin', 'lob'] as const;
+export type ShotKind = (typeof SHOT_KINDS)[number];
+
+/** The sling in hand, as much of it as a battle needs. The rest is `SlingDef` in `src/world/types.ts`. */
+export interface BattleSling {
+  id: string;
+  shot: ShotKind;
+  /** What a turn that frees nothing adds to the miss count. 1 for most. */
+  pressWeight: number;
+}
+
+/**
+ * What a rite does. `RITE_RULES` in `src/sim/rites.ts` says for each what it is aimed at and whether it takes the turn.
+ * Rites that take the turn are answered by the Gloam as a shot is, but never count as a miss and leave the queue alone.
+ */
+export type RiteEffect =
+  /** Free. Puts this in the sling in place of what is loaded. An ember shot matches as Ember, and bursts when it pops. */
+  | { kind: 'load'; shot: 'ember' | 'wild' }
+  /** Takes the turn. Frees every orb of a humour, wherever it hangs. It hurts the Gloam as any freeing does. */
+  | { kind: 'unbind' }
+  /** Free. The Gloam skip this many of their phases: no countdown moves and nothing acts. */
+  | { kind: 'still'; phases: number }
+  /** Free. Lifts all fog, and shows this many shots after the loaded one until the chamber ends. */
+  | { kind: 'lamplight'; depth: number }
+  /** Free. Takes back up to this many rows of the Press. */
+  | { kind: 'reprieve'; rows: number }
+  /** Takes the turn. Hurts one enemy for a multiple of `Loadout.power`. It can parry. */
+  | { kind: 'bolt'; power: number }
+  /** Free. The next strike does half its harm (`WARD_FACTOR`). */
+  | { kind: 'ward' }
+  /** Free. Gives back `share` of max health over `turns` turns, at the end of each. */
+  | { kind: 'mend'; share: number; turns: number }
+  /** Free. Turns one stone or cursed orb into an ordinary orb, and every stone or cursed orb touching it. */
+  | { kind: 'absolve' };
+
+export interface EquippedRite {
+  id: string;
+  /** Charge spent on each use. */
+  cost: number;
+  effect: RiteEffect;
+}
+
+/** When a `trigger` perk goes off. `pop` and `drop` count the whole turn, and go off once in it. */
+export type PerkTrigger =
+  /** The chamber begins. No event is sent, since `start` sends none. */
+  | { on: 'start' }
+  /** An enemy is staggered. */
+  | { on: 'parry' }
+  /** An enemy dies, however it dies. */
+  | { on: 'slay' }
+  /** A strike crits. */
+  | { on: 'crit' }
+  /** At least this many orbs popped this turn. */
+  | { on: 'pop'; least: number }
+  /** At least this many orbs fell this turn. */
+  | { on: 'drop'; least: number }
+  /** An enemy strikes you and you live. */
+  | { on: 'wound' }
+  /** You drink a phial. */
+  | { on: 'phial' };
+
+/** What a `trigger` perk gives. */
+export type PerkGift =
+  /** Motes, before `Loadout.moteGain`. */
+  | { give: 'motes'; amount: number }
+  | { give: 'heal'; amount: number }
+  /** Nothing without a rite equipped. */
+  | { give: 'charge'; amount: number }
+  /** The next strike is halved. */
+  | { give: 'ward' }
+  /** The next shot to be loaded is this one. On `start` and `phial`, the one already loaded. */
+  | { give: 'shot'; shot: 'ember' | 'wild' }
+  /** Takes back rows of the Press. */
+  | { give: 'pushback'; rows: number }
+  /** Takes curse away. It does not undo hollowing. */
+  | { give: 'cleanse'; amount: number }
+  /** Hurts the enemy that set it off (`parry`, `crit`, `wound`), or every living enemy, for a multiple of `Loadout.power`. */
+  | { give: 'hurt'; power: number };
+
+/**
+ * A rule a charm or a sling adds to a battle. A closed union, evaluated in `src/sim/perks.ts`. A `trigger` and
+ * `lastLight` send a `perk` event when they go off. The others only change a number, which shows in the event it is in.
+ * Several of one kind add up (`by`) or multiply (`factor`).
+ */
+export type Perk =
+  | { kind: 'trigger'; when: PerkTrigger; gift: PerkGift }
+  /** Once a chamber, harm that would kill leaves you at 1 health. It does not hold back the vigil line. */
+  | { kind: 'lastLight' }
+  /** Freeing harm from orbs of one humour. Multiplies with a weakness. */
+  | { kind: 'humourPower'; humour: Humour; factor: number }
+  /** Strike harm of a shot that came off a wall. */
+  | { kind: 'bankStrike'; factor: number }
+  /** All harm you do while health is at or below this share of its maximum. */
+  | { kind: 'desperate'; below: number; factor: number }
+  /** All harm you do while hollowed. */
+  | { kind: 'hollowPower'; factor: number }
+  /** Motes for orbs that fall. */
+  | { kind: 'dropMotes'; factor: number }
+  /** Motes from orbs and the slain while at full health. */
+  | { kind: 'wholeMotes'; factor: number }
+  /** Misses the chamber allows, more or fewer. Never under 1. */
+  | { kind: 'missLimit'; by: number }
+  /** Orbs freed in one turn that take back a row of the Press, in place of `PUSHBACK_FREED`. The lowest counts. */
+  | { kind: 'pushbackAt'; freed: number }
+  /** Curse taken on. */
+  | { kind: 'curseResist'; factor: number }
+  /** The harm a parry needs. */
+  | { kind: 'easyParry'; factor: number }
+  /** The harm a parry does, on top of `STAGGER_FACTOR`. */
+  | { kind: 'riposte'; factor: number };
+
+/** A perk and the id of the charm or sling it came from. */
+export type EquippedPerk = Perk & { from: string };
+
+export const ITEM_KINDS = ['pitch', 'cure', 'wick'] as const;
+/**
+ * What can be used up in a battle. All are free actions.
+ * - `pitch`: the next shot bursts where it lands, freeing itself and its neighbours and hurting enemies beside it.
+ * - `cure`: clears curse, and undoes hollowing.
+ * - `wick`: ends the battle as a retreat.
+ */
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
 /** What the character brings into a chamber, already worked out from stats and gear (`src/world`). */
 export interface Loadout {
   maxHealth: number;
@@ -116,6 +250,21 @@ export interface Loadout {
   /** 0 to 1 chance each queued orb is wild. */
   wildChance: number;
   phialHeal: number;
+  sling: BattleSling;
+  /** In slot order: `Command.slot` is an index into it. */
+  rites: EquippedRite[];
+  /** Charge for each orb freed or dropped. */
+  chargeRate: number;
+  perks: EquippedPerk[];
+}
+
+/** What is brought from the chamber before. */
+export interface CarriedIn {
+  health: number;
+  phials: number;
+  curse: number;
+  /** None if left out. */
+  items?: Partial<Record<ItemKind, number>>;
 }
 
 export type Goal = { kind: 'clear' } | { kind: 'slay' } | { kind: 'reach'; relic: RelicKind } | { kind: 'boss' };
@@ -145,7 +294,30 @@ export interface PlayerState {
   motes: number;
 }
 
-export type BattlePhase = 'playing' | 'won' | 'lost';
+/** `retreated` is neither won nor lost: a homeward wick was burned. */
+export type BattlePhase = 'playing' | 'won' | 'lost' | 'retreated';
+
+/** What is still to come from a rite, a perk or an item. */
+export interface Boons {
+  /** Gloam phases still to be skipped. */
+  still: number;
+  /** Strikes still to be halved. */
+  ward: number;
+  /** Turns of mending left. */
+  mend: number;
+  /** 1 when the next shot bursts. */
+  pitch: number;
+}
+
+/** Something found. The sim does not know what: `src/world/loot.ts` turns the roll into items when the chamber is won. */
+export interface LootRoll {
+  /** `key` is the key relic itself. */
+  source: 'chest' | 'key' | 'slain';
+  /** For `slain`, the enemy's def id. */
+  enemy?: string;
+  /** Opaque. A whole number, the same for the same seed. */
+  roll: number;
+}
 
 export interface BattleState {
   chamber: string;
@@ -167,12 +339,34 @@ export interface BattleState {
   queue: Shot[];
   player: PlayerState;
   loadout: Loadout;
+  /** Charge for rites, 0 to `chargeMax`. It can have a fraction: show it rounded down. */
+  charge: number;
+  /** 0 with no rite equipped, and then there is no charge to show. */
+  chargeMax: number;
+  boons: Boons;
+  /** Health each turn of `boons.mend` gives back. */
+  mendAmount: number;
+  /** What is left of what was brought in. The world takes it back when the battle ends. */
+  items: Record<ItemKind, number>;
+  /** Everything found so far. Only a win keeps it. */
+  loot: LootRoll[];
+  /** Indices into `loadout.perks` of once-a-chamber perks that have gone off. */
+  spent: number[];
   /** Seeded generator state (`src/core/rng.ts`). */
   rng: number;
 }
 
-/** What the player can do. `fire` ends the turn; the others are free. */
-export type Command = { kind: 'fire'; angle: number } | { kind: 'swap' } | { kind: 'phial' };
+/** What the player can do. `fire` ends the turn, and so do some rites (`RITE_RULES`). The others are free. */
+export type Command =
+  | { kind: 'fire'; angle: number }
+  | { kind: 'swap' }
+  | { kind: 'phial' }
+  /**
+   * `slot` is an index into `loadout.rites`. `target` is for the rites that are aimed: a humour, or a cell holding an orb
+   * of it, for `unbind`; any cell of an enemy for `bolt`; a stone or cursed orb for `absolve`.
+   */
+  | { kind: 'rite'; slot: number; target?: CellRef | Humour }
+  | { kind: 'item'; item: ItemKind };
 
 /** The flight of a shot in view space, for the aim guide and the animation. */
 export interface Trace {
@@ -180,20 +374,32 @@ export interface Trace {
   points: Point[];
   /** Where it comes to rest. `null` if it would leave the field without landing (should not happen with a ceiling). */
   lands: CellRef | null;
+  /**
+   * The cell that made this shot do more than stop: the orb a `shatter` breaks (where it then lands, unless the orb was
+   * chained), what a `needle` goes through, or what a `lob` goes over. Left out when it flew as a plain shot would.
+   */
+  through?: CellRef;
+  /** `twin` only: the flight of the next orb, which lands second. */
+  second?: Trace;
 }
 
 /** What happened, in the order to show it. Cells are board cells; subtract `scroll` rows to draw. */
 export type BattleEvent =
+  /** Two in a row, before either attaches, are a `twin`: show them together. Each has its own `trace`, with no `second`. */
   | { kind: 'shot'; shot: Shot; trace: Trace }
   | { kind: 'attach'; at: CellRef; cell: Cell }
-  /** An orb loses its mod: the fog on it lifts, or its chain breaks. */
+  /** A cell becomes an ordinary orb: fog lifts, a chain breaks, or a rite absolves a stone or a curse. */
   | { kind: 'reveal'; at: CellRef; cell: Cell }
-  /** One matched group, outward from the shot, or what one bursting ember orb or shedding enemy freed (`humour` null). */
+  /**
+   * One matched group, outward from the shot; or what one bursting ember orb or shedding enemy freed (`humour` null); or
+   * the orb a `shatter` broke, sent before the shot attaches; or what `unbind` freed, from the top down.
+   */
   | { kind: 'pop'; cells: CellRef[]; humour: Humour | null }
   /** Includes the cells of any enemy that falls. Its `hurt` and `slain` come after. */
   | { kind: 'fall'; cells: Array<{ at: CellRef; cell: Cell }> }
   | { kind: 'collect'; relic: RelicKind; value: number; from: CellRef }
-  | { kind: 'hurt'; enemy: number; amount: number; source: 'free' | 'strike' | 'drop'; crit: boolean; weak: boolean; health: number }
+  /** `burst` is a pitch flask, `rite` a bolt, `perk` a gift of `hurt`. */
+  | { kind: 'hurt'; enemy: number; amount: number; source: 'free' | 'strike' | 'drop' | 'burst' | 'rite' | 'perk'; crit: boolean; weak: boolean; health: number }
   | { kind: 'stagger'; enemy: number }
   | { kind: 'phase'; enemy: number; phase: number }
   | { kind: 'slain'; enemy: number; cells: CellRef[]; motes: number }
@@ -208,19 +414,33 @@ export type BattleEvent =
       mended?: { enemy: number; amount: number; health: number };
     }
   | { kind: 'wound'; amount: number; health: number; from: number | null }
+  /** `amount` is negative when curse is lifted. */
   | { kind: 'curse'; amount: number; curse: number; hollowed: boolean }
-  | { kind: 'heal'; amount: number; health: number; phials: number }
+  /** `rite` is one turn of a mending rite. */
+  | { kind: 'heal'; amount: number; health: number; phials: number; source: 'phial' | 'rite' | 'perk' }
   | { kind: 'motes'; amount: number; total: number }
+  /** `misses` goes up by the sling's `pressWeight`, and no further than `limit`. */
   | { kind: 'miss'; misses: number; limit: number }
   /** The view moved. `by` is positive when the clot comes down toward the player. */
   | { kind: 'scroll'; by: number; scroll: number; reason: 'settle' | 'press' | 'pushback' }
   | { kind: 'queue'; loaded: Shot; queue: Shot[] }
-  | { kind: 'end'; phase: 'won' | 'lost'; cause: 'goal' | 'health' | 'vigil' };
+  /** Charge gained this turn, or spent (negative) on a rite. Never sent with no rite equipped. */
+  | { kind: 'charge'; amount: number; charge: number; max: number }
+  /** A rite is used. `cells` and `enemies` are what it acts on; what becomes of them follows in the usual events. */
+  | { kind: 'rite'; slot: number; id: string; effect: RiteEffect['kind']; cells: CellRef[]; enemies: number[] }
+  /** A perk goes off. `index` is into `loadout.perks`. What it gives follows in the usual events. */
+  | { kind: 'perk'; index: number; from: string }
+  /** A boon is given, or some of it is used up. */
+  | { kind: 'boon'; boon: keyof Boons; left: number }
+  | { kind: 'item'; item: ItemKind; left: number }
+  /** Follows the `collect` of a chest or key, or the `slain`. `at` is where it hung. */
+  | { kind: 'loot'; loot: LootRoll; at: CellRef }
+  | { kind: 'end'; phase: Exclude<BattlePhase, 'playing'>; cause: 'goal' | 'health' | 'vigil' | 'retreat' };
 
 /** The sim's whole surface (`src/sim/battle.ts`). */
 export interface BattleApi {
-  start(chamber: ChamberDef, loadout: Loadout, carried: { health: number; phials: number; curse: number }, seed: number): BattleState;
-  /** Where a shot at this angle would go. Pure. */
+  start(chamber: ChamberDef, loadout: Loadout, carried: CarriedIn, seed: number): BattleState;
+  /** Where a shot at this angle would go, with the sling in hand and what is loaded. Exactly what `fire` will do. Pure. */
   trace(state: BattleState, angle: number): Trace;
   /** Mutates `state`, returns what happened. A command that is not allowed returns []. */
   act(state: BattleState, command: Command): BattleEvent[];

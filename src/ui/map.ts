@@ -1,7 +1,7 @@
 // The area as a map: worn paths between places, and a card at the foot about the place that is chosen.
 import { rngOf, seedFrom } from '../core/rng';
 import { AREAS } from '../data/areas';
-import { nodeOf, openEdges } from '../world/area';
+import { hasChamber, nodeOf, openEdges } from '../world/area';
 import type { AreaDef, AreaNode, Edge, GameState, Travelled } from '../world/types';
 import { flameArt, iconArt, MENU } from './art';
 import { art, button, el } from './dom';
@@ -37,9 +37,9 @@ const isDone = (game: GameState, node: AreaNode): boolean => game.cleared.includ
 function firstChoice(game: GameState, area: AreaDef): string {
   const here = nodeOf(area, game.at);
   if (here.kind === 'lantern' && !game.kindled.includes(here.id)) return here.id;
-  if (here.kind !== 'lantern' && !isDone(game, here)) return here.id;
+  if (hasChamber(here) && !isDone(game, here)) return here.id;
   const joined = openEdges(area, game.shortcuts).flatMap(([a, b]) => (a === here.id ? [b] : b === here.id ? [a] : []));
-  const next = joined.map((id) => nodeOf(area, id)).filter((n) => n.kind !== 'lantern' && !isDone(game, n));
+  const next = joined.map((id) => nodeOf(area, id)).filter((n) => hasChamber(n) && !isDone(game, n));
   return (next.find((n) => n.kind !== 'treasure') ?? next[0] ?? here).id;
 }
 
@@ -49,6 +49,7 @@ function statusOf(game: GameState, node: AreaNode, reachable: boolean): string {
   if (node.kind === 'lantern') return game.kindled.includes(node.id) ? 'Lit. It will hold until you come back.' : 'Cold. Nobody has tended it in years.';
   if (isDone(game, node)) return node.kind === 'boss' ? 'It is over. Nothing hangs here now.' : 'Still, for now. It fills again when you rest.';
   if (!reachable) return 'No way there yet.';
+  if (!hasChamber(node)) return `${node.who} is here, and has nothing to say to you yet.`;
   return { chamber: 'The clot hangs low here.', elite: 'Something in this one has a name.', treasure: 'Off the path. Something was left behind.', boss: 'Wax has run under the door.' }[node.kind];
 }
 
@@ -147,13 +148,13 @@ export class MapScreen implements Screen {
     const steps = routeTo(game, node.id);
     const here = node.id === game.at;
     const done = isDone(game, node);
-    const goal = node.kind === 'lantern' || done ? '' : goalOf(node.chamber.goal, node.kind === 'boss' ? node.boss : undefined);
+    const goal = !hasChamber(node) || done ? '' : goalOf(node.chamber.goal, node.kind === 'boss' ? node.boss : undefined);
     const act = (label: string, run: () => void, cue: 'confirm' | 'none'): HTMLElement => button(label, run, { look: 'main', cue, id: 'go' });
     let action: HTMLElement;
     if (!steps) action = button('No way there yet', () => {}, { off: true, id: 'go' });
     else if (here && node.kind === 'lantern') action = act('Sit by the Lantern', on.sit, 'confirm');
-    else if (node.kind === 'lantern' || (done && !here)) action = act('Travel', () => on.travel(steps), 'none');
-    else if (done) action = button('You are here', () => {}, { off: true, id: 'go' });
+    else if (!here && (done || !hasChamber(node))) action = act('Travel', () => on.travel(steps), 'none');
+    else if (here && (done || !hasChamber(node))) action = button('You are here', () => {}, { off: true, id: 'go' });
     else action = act('Enter', () => on.enter(steps), 'none');
     this.card.replaceChildren(
       el('p', { class: 'kind' }, [KINDS[node.kind], goal].filter(Boolean).join(' · ')),

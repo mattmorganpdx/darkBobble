@@ -9,7 +9,7 @@ export function humoursIn(rows: Rows): Humour[] {
 }
 
 /** Humours to draw from: those in the clot, or the chamber's own when only stone is left. */
-function choices(state: BattleState): Humour[] {
+export function choices(state: BattleState): Humour[] {
   const present = humoursIn(state.rows);
   if (present.length > 0) return present;
   return state.humours.length > 0 ? state.humours : [...HUMOURS];

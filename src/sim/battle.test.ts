@@ -288,8 +288,8 @@ describe('the queue', () => {
 describe('phials', () => {
   it('heal up to full health and run out', () => {
     const state = begin(rowsOf('ttt..mmm'), { health: 30 });
-    expect(battle.act(state, { kind: 'phial' })).toEqual([{ kind: 'heal', amount: 40, health: 70, phials: 2 }]);
-    expect(battle.act(state, { kind: 'phial' })).toEqual([{ kind: 'heal', amount: 30, health: 100, phials: 1 }]);
+    expect(battle.act(state, { kind: 'phial' })).toEqual([{ kind: 'heal', amount: 40, health: 70, phials: 2, source: 'phial' }]);
+    expect(battle.act(state, { kind: 'phial' })).toEqual([{ kind: 'heal', amount: 30, health: 100, phials: 1, source: 'phial' }]);
     expect(battle.act(state, { kind: 'phial' })).toEqual([]);
     state.player.health = 1;
     state.player.phials = 0;
@@ -316,7 +316,7 @@ describe('properties', () => {
   });
 
   it('a random bot can play 200 chambers to an end without breaking the board', () => {
-    const ends = { won: 0, lost: 0 };
+    const ends = { won: 0, lost: 0, retreated: 0 };
     for (let seed = 1; seed <= 200; seed++) {
       const chamber = demoChamber(seed);
       const state = battle.start(chamber, DEFAULT_LOADOUT, { health: 100, phials: 3, curse: 0 }, seed);

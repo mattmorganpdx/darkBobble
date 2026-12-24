@@ -1,6 +1,7 @@
 // Plays every chamber of an area many times with two bots and prints how it went.
-//   pnpm balance [--games 200] [--node nave,font] [--levels 5] [--cycle 1] [--aim 0.02] [--area chapel]
+//   pnpm balance [--games 200] [--node nave,font] [--levels 5] [--cycle 1] [--aim 0.02] [--area chapel] [--build bellfounder]
 // `--aim` is the standard deviation of a shot from where it was meant, in radians; 0 never misses.
+// `--build` is one of the presets in ./balance/builds.mjs, to compare origins and gear. Without it, a Lampwright.
 // `--levels` spends that many level-ups on Vigor and Might in turn. The chamber is the one a player meets in that
 // cycle; only the queue and the Gloam's choices differ from game to game.
 import { availableParallelism } from 'node:os';
@@ -9,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { runnerImport } from 'vite';
 import { play } from './balance/bots.mjs';
+import { BUILDS, characterOf } from './balance/builds.mjs';
 
 const load = async () => (await runnerImport(fileURLToPath(new URL('./balance/sim.ts', import.meta.url)), { configFile: false, logLevel: 'error' })).module;
 const BOTS = ['greedy', 'parry'];
@@ -25,13 +27,15 @@ async function main() {
       cycle: { type: 'string', default: '1' },
       aim: { type: 'string', default: '0.02' },
       area: { type: 'string', default: 'chapel' },
+      build: { type: 'string', default: 'lampwright' },
     },
   });
+  if (!Object.hasOwn(BUILDS, values.build)) throw new Error(`No build called ${values.build}. There are: ${Object.keys(BUILDS).join(', ')}`);
   const sim = await load();
   const only = values.node?.split(',');
-  const nodes = sim.AREAS[values.area].nodes.filter((n) => n.kind !== 'lantern' && (!only || only.includes(n.id)));
+  const nodes = sim.AREAS[values.area].nodes.filter((n) => n.chamber && (!only || only.includes(n.id)));
   const jobs = nodes.flatMap((n) => BOTS.map((bot) => ({ node: n.id, kind: n.kind, goal: n.chamber.goal.kind, bot })));
-  const options = { area: values.area, games: Number(values.games), levels: Number(values.levels), cycle: Number(values.cycle), aim: Number(values.aim) };
+  const options = { area: values.area, games: Number(values.games), levels: Number(values.levels), cycle: Number(values.cycle), aim: Number(values.aim), build: values.build };
 
   const waiting = [...jobs];
   await Promise.all(
@@ -52,7 +56,7 @@ async function main() {
     }),
   );
 
-  console.log(`${options.games} games a row, ${options.levels} levels bought, cycle ${options.cycle}, aim error ${options.aim} rad. Turns, hurt and motes are medians.\n`);
+  console.log(`${values.build}: ${options.games} games a row, ${options.levels} levels bought, cycle ${options.cycle}, aim error ${options.aim} rad. Turns, hurt and motes are medians.\n`);
   console.log('| Node | Goal | Bot | Won | Turns | Hurt | Phials | Staggers | Motes | Lost to |');
   console.log('|---|---|---|---:|---:|---:|---:|---:|---:|---|');
   for (const { node, goal, bot, games } of jobs) {
@@ -70,8 +74,8 @@ async function main() {
 
 async function work() {
   const sim = await load();
-  const { area, games, levels, cycle, aim } = workerData;
-  const character = sim.newCharacter('lampwright');
+  const { area, games, levels, cycle, aim, build } = workerData;
+  const character = characterOf(sim, BUILDS[build]);
   for (let i = 0; i < levels; i++) character.stats[i % 2 === 0 ? 'vigor' : 'might']++;
   const loadout = sim.loadoutOf(character);
   parentPort.on('message', (job) => {

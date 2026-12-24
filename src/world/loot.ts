@@ -1,0 +1,87 @@
+// What was found: the sim's rolls, turned into things by an area's loot tables.
+import { rngOf, seedFrom } from '../core/rng';
+import { AREAS } from '../data/areas';
+import { DUPLICATE_SHARDS } from '../data/tuning-gear';
+import type { BattleState, LootRoll } from '../sim/types';
+import { luckOf } from './character';
+import type { AreaLoot, AreaNode, Character, Found, GameState, Item, LootEntry } from './types';
+
+export const ownsGear = (character: Character, item: Item): boolean => {
+  switch (item.kind) {
+    case 'sling':
+      return [character.sling, ...character.slings].some((s) => s.id === item.id);
+    case 'rite':
+      return character.rites.includes(item.id);
+    case 'charm':
+      return character.charms.includes(item.id);
+    default:
+      return false;
+  }
+};
+
+/** Puts something in the character's hands. Gear owned already is given as shards, which `instead` then says. */
+export function gain(character: Character, item: Item): { character: Character; instead?: Item } {
+  if (ownsGear(character, item)) {
+    const instead: Item = { kind: 'shards', count: DUPLICATE_SHARDS };
+    return { character: gain(character, instead).character, instead };
+  }
+  switch (item.kind) {
+    case 'sling':
+      return { character: { ...character, slings: [...character.slings, { id: item.id, plus: 0 }] } };
+    case 'rite':
+      return { character: { ...character, rites: [...character.rites, item.id] } };
+    case 'charm':
+      return { character: { ...character, charms: [...character.charms, item.id] } };
+    default:
+      return { character: { ...character, inventory: { ...character.inventory, [item.kind]: character.inventory[item.kind] + item.count } } };
+  }
+}
+
+function draw(table: LootEntry[], luck: number, seed: string): Item | null {
+  const weights = table.map(({ item, weight }) => (item ? weight : weight / luck));
+  let left = rngOf({ rng: seedFrom(seed) }).float() * weights.reduce((sum, w) => sum + w, 0);
+  for (const [i, weight] of weights.entries()) {
+    left -= weight;
+    if (left < 0) return table[i].item;
+  }
+  return null;
+}
+
+function tableFor(loot: AreaLoot, { source, enemy }: LootRoll): LootEntry[] {
+  if (source === 'key') return [{ weight: 1, item: { kind: 'keys', count: 1 } }];
+  if (source === 'chest') return loot.chest;
+  return (enemy && loot.named?.[enemy]) || loot.slain;
+}
+
+/** One roll, as an area's tables have it. The same roll in the same save always comes to the same thing. */
+export function resolve({ character, seed }: Pick<GameState, 'character' | 'seed'>, area: string, loot: LootRoll): { character: Character; found: Found | null } {
+  const { source, enemy, roll } = loot;
+  const item = draw(tableFor(AREAS[area].loot, loot), luckOf(character), `${seed}/${area}/${enemy ?? source}/${roll}`);
+  if (!item) return { character, found: null };
+  const { character: next, instead } = gain(character, item);
+  return { character: next, found: { source, ...(enemy && { enemy }), item, ...(instead && { instead }) } };
+}
+
+/** Everything found in a chamber that was won. A chest and a key relic hang again after a rest, but only ever hold something once a cycle. */
+export function takeLoot(state: GameState, node: AreaNode, battle: BattleState): Pick<GameState, 'character' | 'opened' | 'lockedChests'> & { found: Found[]; locked: boolean } {
+  let { character, lockedChests } = state;
+  const opened = new Set(state.opened);
+  const found: Found[] = [];
+  let locked = false;
+  for (const loot of battle.loot) {
+    if (loot.source !== 'slain') {
+      const once = `${battle.chamber}:${loot.source}`;
+      if (state.opened.includes(once)) continue;
+      opened.add(once);
+    }
+    if (loot.source === 'chest' && 'locked' in node && node.locked) {
+      lockedChests = [...lockedChests, { area: state.area, node: node.id, roll: loot.roll }];
+      locked = true;
+      continue;
+    }
+    const resolved = resolve({ character, seed: state.seed }, state.area, loot);
+    character = resolved.character;
+    if (resolved.found) found.push(resolved.found);
+  }
+  return { character, opened: [...opened], lockedChests, found, locked };
+}

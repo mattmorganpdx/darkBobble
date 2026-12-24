@@ -52,6 +52,8 @@ const ICONS: Record<AreaNode['kind'], string> = {
   chamber: `<path class="back" d="M0 -21 L21 0 L0 21 L-21 0 Z"/><path d="M0 -21 L21 0 L0 21 L-21 0 Z"/><circle class="orb" cx="-5" cy="-3.500" r="4.600"/><circle class="orb" cx="5" cy="-3.500" r="4.600"/><circle class="orb" cx="0" cy="5" r="4.600"/>`,
   elite: `<path class="back" d="M0 -23 L23 0 L0 23 L-23 0 Z"/><path d="M0 -23 L23 0 L0 23 L-23 0 Z M0 -18.500 L18.500 0 L0 18.500 L-18.500 0 Z"/><path class="solid" d="M0 -11 C7 -10 9 -4 9 2 C9 6 6 7 5 11 H-5 C-6 7 -9 6 -9 2 C-9 -4 -7 -10 0 -11 Z"/><path class="eyes" d="M-6 1 L-1.500 3 L-5 5 Z M6 1 L1.500 3 L5 5 Z"/>`,
   treasure: `<path class="back" d="M0 -21 L21 0 L0 21 L-21 0 Z"/><path d="M0 -21 L21 0 L0 21 L-21 0 Z"/><path class="solid" d="M-10 -1 C-10 -9 10 -9 10 -1 Z M-10 1 H10 V9 H-10 Z"/><path class="eyes" d="M-2 -2 H2 V4 H-2 Z"/>`,
+  merchant: `<path class="back" d="M-15 -6 H15 L18 17 H-18 Z"/><path d="M-15 -6 H15 L18 17 H-18 Z M-9 -6 C-9 -18 9 -18 9 -6"/><path class="solid" d="M0 -1 L5 5 L0 11 L-5 5 Z"/>`,
+  smith: `<path class="back" d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/><path d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/>`,
   boss: `<path class="back" d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z"/><path d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z M-19 30 V-5 C-19 -16 -8 -25 0 -30 C8 -25 19 -16 19 -5 V30 M-19 0 H19 M-19 17 H19"/><path class="seam" d="M0 -29 V30"/><g class="seal"><circle cx="0" cy="8" r="8"/><path d="M-5 8 C-2 4 2 4 5 8 C2 12 -2 12 -5 8 Z"/><circle class="eyes" cx="0" cy="8" r="1.700"/></g>`,
 };
 

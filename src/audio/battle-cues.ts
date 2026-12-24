@@ -308,7 +308,15 @@ export function battleCue(event: BattleEvent, context: Partial<CueContext> = {})
           ]);
     case 'queue':
       return null;
+    // Gear has no sounds of its own yet.
+    case 'charge':
+    case 'rite':
+    case 'perk':
+    case 'boon':
+    case 'item':
+    case 'loot':
+      return null;
     case 'end':
-      return end(event, boss);
+      return event.phase === 'retreated' ? null : end(event, boss);
   }
 }

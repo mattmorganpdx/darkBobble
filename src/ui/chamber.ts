@@ -3,7 +3,7 @@ import type { AudioApi } from '../audio';
 import { attachInput, type Input } from '../input/input';
 import { Renderer } from '../render/renderer';
 import { battle as sim } from '../sim/battle';
-import type { BattleEvent, BattleState, Command } from '../sim/types';
+import type { BattleEvent, BattlePhase, BattleState, Command } from '../sim/types';
 import { PAUSE } from './art';
 import { art, button, el } from './dom';
 import type { Screen } from './shell';
@@ -19,7 +19,7 @@ export interface ChamberHooks {
   /** A command changed the battle. The screen has yet to show it. */
   acted(battle: BattleState): void;
   /** The end is now on screen. */
-  ended(phase: 'won' | 'lost'): void;
+  ended(phase: Exclude<BattlePhase, 'playing'>): void;
   pause(): void;
 }
 

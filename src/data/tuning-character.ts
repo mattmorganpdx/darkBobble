@@ -1,21 +1,10 @@
 // Every number that turns a character into a loadout (GDD §5.1).
 
-import type { OriginId, Stats } from '../world/types';
-
 export const LIFETIME_CAP = 999_999_999;
 export const STAT_CAP = 99;
 
 /** Motes for the next level: base + linear * n + square * n², n being levels already bought. */
 export const LEVEL_COST = { base: 400, linear: 70, square: 5 };
-
-export const ORIGINS: Record<OriginId, { name: string; stats: Stats; phials: number }> = {
-  lampwright: {
-    name: 'Lampwright',
-    stats: { vigor: 10, might: 10, finesse: 10, insight: 10, attunement: 10, fortune: 10 },
-    // Three for everyone, and the Lampwright's one extra.
-    phials: 4,
-  },
-};
 
 /** What a point is worth in each band. */
 export const SOFT_CAPS = [

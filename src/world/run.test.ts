@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { battle } from '../sim/battle';
 import type { BattleState } from '../sim/types';
 import { chamberProblems } from './chamber';
 import { levelCost, loadoutOf } from './character';
@@ -9,26 +10,16 @@ const remnantIn = (rows: BattleState['rows']): number[] =>
   rows.flat().flatMap((c) => (c?.kind === 'relic' && c.relic === 'remnant' ? [c.value] : []));
 
 /** A battle as the sim would leave it. `collect` takes the remnant out of the clot and into the motes, as a drop does. */
-function battleAfter(entered: Entered, phase: 'won' | 'lost', motes: number, options: { collect?: boolean; player?: Partial<BattleState['player']> } = {}): BattleState {
+function battleAfter(entered: Entered, phase: Exclude<BattleState['phase'], 'playing'>, motes: number, options: { collect?: boolean; player?: Partial<BattleState['player']> } = {}): BattleState {
   const { chamber, loadout, carried, seed } = entered;
   const taken = options.collect ? remnantIn(chamber.rows)[0] : 0;
   return {
-    chamber: chamber.id,
-    goal: chamber.goal,
+    ...battle.start(chamber, loadout, carried, seed),
     phase,
     turn: 9,
     rows: options.collect ? chamber.rows.map((row) => row.map((c) => (c?.kind === 'relic' && c.relic === 'remnant' ? null : c))) : chamber.rows,
     enemies: [],
-    scroll: 0,
-    misses: 0,
-    missLimit: chamber.missLimit,
-    pressed: 0,
-    humours: chamber.humours,
-    loaded: { kind: 'orb', humour: 'tide' },
-    queue: [],
-    player: { ...carried, maxHealth: loadout.maxHealth, hollowed: false, motes: motes + taken, ...options.player },
-    loadout,
-    rng: seed,
+    player: { health: carried.health, phials: carried.phials, curse: carried.curse, maxHealth: loadout.maxHealth, hollowed: false, motes: motes + taken, ...options.player },
   };
 }
 
@@ -75,7 +66,7 @@ describe('a chamber', () => {
     const at = { ...go(start, 'narthex'), carried: { health: 41, phials: 1, curse: 20 } };
     const first = enterChamber(at)!;
     const second = enterChamber(first.state)!;
-    expect(first.carried).toEqual({ health: 41, phials: 1, curse: 20 });
+    expect(first.carried).toEqual({ health: 41, phials: 1, curse: 20, items: { pitch: 0, cure: 0, wick: 0 } });
     expect(first.loadout).toEqual(loadoutOf(at.character));
     expect(second.chamber).toEqual(first.chamber);
     expect(second.seed).not.toBe(first.seed);

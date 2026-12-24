@@ -2,8 +2,10 @@
 import { rngOf } from '../core/rng';
 import { choose, defOf, intentOf, living, newEnemy } from './enemies';
 import { cellAt, distance, flood, inField, isSoul, lowestRow, neighbours, place, shapeCells } from './grid';
+import { settlePerks, wound } from './perks';
+import { pressDown } from './press';
 import { GROW_MARGIN, GROW_REACH, SUMMON_LIMIT } from './tuning';
-import type { Turn } from './turn';
+import { setBoon, type Turn } from './turn';
 import { HUMOURS, VIGIL_ROW, type BattleEvent, type BattleState, type Cell, type CellRef, type Enemy, type EnemyAction } from './types';
 
 type Acted = Extract<BattleEvent, { kind: 'act' }>;
@@ -81,15 +83,14 @@ function mend(state: BattleState, enemy: Enemy, amount: number): Acted['mended']
   return { enemy: worst.id, amount: gained, health: worst.health };
 }
 
-function perform({ state, events }: Turn, enemy: Enemy, action: EnemyAction): void {
-  const { player } = state;
+function perform(turn: Turn, enemy: Enemy, action: EnemyAction): void {
+  const { state, events } = turn;
   const { amount } = action;
   const acted = (cells: Changes = []): void => void events.push({ kind: 'act', enemy: enemy.id, action: { ...action }, cells });
   switch (action.kind) {
     case 'strike':
       acted();
-      player.health = Math.max(0, player.health - amount);
-      events.push({ kind: 'wound', amount, health: player.health, from: enemy.id });
+      wound(turn, amount, enemy.id);
       break;
     case 'press':
       acted();
@@ -133,17 +134,16 @@ function perform({ state, events }: Turn, enemy: Enemy, action: EnemyAction): vo
   }
 }
 
-/** Sinks the clot toward the vigil line. */
-export function pressDown(state: BattleState, rows: number, events: BattleEvent[]): void {
-  state.pressed += rows;
-  state.scroll -= rows;
-  events.push({ kind: 'scroll', by: rows, scroll: state.scroll, reason: 'press' });
-}
-
 /** Every enemy alive when the phase began takes its turn, until one of them kills the player. */
 export function gloamPhase(turn: Turn): void {
   const { state, events } = turn;
+  if (state.boons.still > 0) {
+    for (const enemy of living(state)) enemy.staggered = false;
+    return setBoon(turn, 'still', state.boons.still - 1);
+  }
   for (const enemy of living(state)) {
+    // A perk may have answered an earlier one's strike by killing this one.
+    if (enemy.health <= 0) continue;
     if (enemy.staggered) enemy.staggered = false;
     else if (--enemy.countdown <= 0) {
       perform(turn, enemy, enemy.intent);
@@ -151,5 +151,6 @@ export function gloamPhase(turn: Turn): void {
     }
     events.push(intentOf(enemy));
     if (state.player.health <= 0) return;
+    settlePerks(turn);
   }
 }

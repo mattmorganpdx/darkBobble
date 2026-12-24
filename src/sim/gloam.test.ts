@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { rngOf } from '../core/rng';
 import { CHAPEL } from '../data/areas/chapel';
 import { ENEMIES } from '../data/enemies';
-import { chamberFor } from '../world/area';
+import { chamberFor, hasChamber } from '../world/area';
 import { loadoutOf, newCharacter } from '../world/character';
 import { battle } from './battle';
 import { cellAt, distance, floating, lowestRow, neighbours, type Rows } from './grid';
@@ -89,7 +89,7 @@ describe('hurting the Gloam', () => {
   it('empties the cells of the slain, then drops what they held', () => {
     const state = begin(rowsOf('t.0ee.mm', '.t.....'), { enemies: [{ def: foe({ health: 10, motes: 30 }), at: at(0, 2) }], loadout: { power: 10, strike: 0 } });
     const events = shoot(state, orb('ember'), at(1, 3));
-    expect(kinds(events).slice(2, 9)).toEqual(['pop', 'motes', 'hurt', 'slain', 'motes', 'fall', 'motes']);
+    expect(kinds(events).slice(2, 9)).toEqual(['pop', 'motes', 'hurt', 'slain', 'motes', 'loot', 'fall']);
     expect(eventOf(events, 'fall')?.cells.map((c) => c.at)).toEqual([at(1, 1)]);
     expect(cellAt(state.rows, at(0, 2))).toBeNull();
     expect(state.player.motes).toBe(3 * MOTES_PER_POP + 30 + MOTES_PER_DROP);
@@ -435,7 +435,7 @@ describe('the Chandler', () => {
 });
 
 describe('properties, in every chamber of the Chapel', () => {
-  const nodes = CHAPEL.nodes.flatMap((n) => (n.kind === 'lantern' ? [] : [n.id]));
+  const nodes = CHAPEL.nodes.filter(hasChamber).map((n) => n.id);
   const loadout = loadoutOf(newCharacter('lampwright'));
   const play = (node: string, seed: number, each: (state: BattleState, events: BattleEvent[]) => void = () => {}) => {
     const state = battle.start(chamberFor(CHAPEL, node, 1 + (seed % 5)), loadout, { health: loadout.maxHealth, phials: 4, curse: 0 }, seed);

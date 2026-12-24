@@ -5,7 +5,7 @@ import { ENEMIES } from '../data/enemies';
 import { battle } from '../sim/battle';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
 import type { BattleEvent, BattleState, Enemy } from '../sim/types';
-import { chamberFor } from '../world/area';
+import { chamberFor, hasChamber } from '../world/area';
 import { Foes } from './foes';
 
 const strike = { kind: 'strike', amount: 8, windup: 3 } as const;
@@ -88,7 +88,7 @@ function show(foes: Foes, events: BattleEvent[], now: number): void {
 
 describe('Foes in the Chapel', () => {
   const shown = (e: Pick<Enemy, 'id' | 'health' | 'countdown' | 'phase' | 'staggered' | 'cells'>) => ({ id: e.id, health: e.health, countdown: e.countdown, phase: e.phase, staggered: e.staggered, cells: e.cells });
-  const nodes = CHAPEL.nodes.filter((n) => n.kind !== 'lantern' && n.chamber.enemies.length > 0).map((n) => n.id);
+  const nodes = CHAPEL.nodes.filter((n) => hasChamber(n) && n.chamber.enemies.length > 0).map((n) => n.id);
   const seen = new Set<string>();
 
   it.each(nodes)('keeps up with the sim in %s from its events alone', (node) => {

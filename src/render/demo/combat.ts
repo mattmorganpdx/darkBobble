@@ -53,6 +53,13 @@ function stage(map: string[], cast: Cast, over: { player?: Partial<BattleState['
     queue: [{ kind: 'orb', humour: 'gilt' }],
     player: { health: 86, maxHealth: 100, phials: 3, curse: 0, hollowed: false, motes: 1240, ...over.player },
     loadout: { ...DEFAULT_LOADOUT, guideLength: 14 },
+    charge: 0,
+    chargeMax: 0,
+    boons: { still: 0, ward: 0, mend: 0, pitch: 0 },
+    mendAmount: 0,
+    items: { pitch: 0, cure: 0, wick: 0 },
+    loot: [],
+    spent: [],
     rng: 1,
   };
 }
@@ -148,7 +155,7 @@ const SCENES: Record<string, () => Scene> = {
   recolour: () => ({ state: clot(), events: [act(3, intent('recolour', 4), [[at(4, 2), orb('gilt')], [at(5, 1), orb('dusk')], [at(5, 4), orb('bone')], [at(6, 2), orb('moss')]]), next(3, 'strike', 3)] }),
   curse: () => ({ state: clot([], { curse: 30 }), events: [{ kind: 'pop', cells: [at(2, 3), at(3, 1), at(1, 3)], humour: 'moss' }, { kind: 'curse', amount: 25, curse: 55, hollowed: false }] }),
   hollow: () => ({ state: clot([], { curse: 80, health: 72 }), events: [{ kind: 'curse', amount: 25, curse: 100, hollowed: true }] }),
-  heal: () => ({ state: clot([], { health: 31 }), events: [{ kind: 'heal', amount: 40, health: 71, phials: 2 }] }),
+  heal: () => ({ state: clot([], { health: 31 }), events: [{ kind: 'heal', amount: 40, health: 71, phials: 2, source: 'phial' }] }),
   wounded: () => ({ state: clot([], { health: 22 }) }),
   reveal: () => ({ state: clot(), events: [{ kind: 'reveal', at: at(3, 2), cell: orb('tide') }, { kind: 'reveal', at: at(4, 6), cell: orb('gilt') }, { kind: 'reveal', at: at(4, 7), cell: orb('gilt') }] }),
   ember: () => ({ state: clot(), events: [{ kind: 'pop', cells: [at(6, 6), at(5, 5), at(6, 7), at(7, 5), at(7, 6)], humour: 'ember' }] }),
