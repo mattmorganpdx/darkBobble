@@ -20,6 +20,8 @@ export interface FoeStage {
   sprites: Sprites;
   gallery: Gallery;
   icons: IntentIcons;
+  /** A rite has stopped them all: nothing moves and no countdown matters. */
+  stilled: boolean;
   /** Board space to screen, at the scroll now shown. */
   place(p: Point): Point;
 }
@@ -92,6 +94,15 @@ export function drawFoe(s: FoeStage, f: Foe, parry: boolean): void {
     stamp(ctx, sprites.light.warm, wick.x * u, wick.y * u - size * 0.6, size * 4.4);
     ctx.globalCompositeOperation = 'source-over';
   });
+  if (s.stilled) {
+    // Rimed over.
+    ctx.globalAlpha = 0.3;
+    put(art.flash);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.4;
+    stamp(ctx, sprites.glows.tide, 0, 0, Math.max(w, h) * 1.3);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   const struck = 1 - (clock - f.since.hurt) / 0.17;
   if (struck > 0) {
     ctx.globalAlpha = clamp01(struck) * 0.85;
@@ -151,7 +162,7 @@ export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): voi
   const y = hidden ? top : p.y + f.reach.y * u;
   const shown = clamp01((clock - f.since.born) * 4 - 0.6);
   if (shown <= 0) return;
-  const hot = parry && !hidden;
+  const hot = parry && !hidden && !s.stilled;
   const beat = hot && !s.calm ? 0.5 + 0.5 * Math.sin(clock * 7) : 0;
   ctx.save();
   ctx.globalAlpha = shown;
@@ -175,18 +186,18 @@ export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): voi
   ctx.fillStyle = '#060407';
   ctx.fill();
   pill(ctx, 0, 0, w, h);
-  ctx.fillStyle = hot ? '#ffc55c' : '#1d161b';
+  ctx.fillStyle = hot ? '#ffc55c' : s.stilled ? '#23282e' : '#1d161b';
   ctx.fill();
   ctx.lineWidth = 1.4;
-  ctx.strokeStyle = hot ? '#fff3cf' : alpha(INK.gold, 0.85);
+  ctx.strokeStyle = hot ? '#fff3cf' : s.stilled ? alpha('#a9b8c6', 0.6) : alpha(INK.gold, 0.85);
   ctx.stroke();
-  const quiet = f.staggered ? 0.45 : 1;
+  const quiet = s.stilled ? 0.4 : f.staggered ? 0.45 : 1;
   ctx.globalAlpha = shown * quiet;
   stamp(ctx, s.icons[hot ? 'hot' : 'calm'][f.intent.kind], -w / 2 + h * 0.56, 0, h * 0.8);
   ctx.font = font(h * 0.84, 'bold');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = hot ? '#2a0a04' : parry ? '#ff9a5e' : INK.bone;
+  ctx.fillStyle = hot ? '#2a0a04' : s.stilled ? '#c3ccd4' : parry ? '#ff9a5e' : INK.bone;
   ctx.fillText(String(f.countdown), w / 2 - h * 0.5, h * 0.06);
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
