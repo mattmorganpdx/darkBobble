@@ -1,0 +1,94 @@
+{
+  "catacombs": {
+    "id":"catacombs","name":"The Tallow Catacombs","depth":2,"theme":"catacombs","start":"drip-lantern",
+    "nodes": [
+      {"id":"drip-lantern","kind":"lantern","name":"Lantern Below the Drip"},
+      {"id":"first-shelves","kind":"chamber","name":"The First Shelves"},
+      {"id":"shelved-twice","kind":"chamber","name":"The Row Shelved Twice"},
+      {"id":"paupers-drawer","kind":"treasure","name":"The Paupers' Drawer"},
+      {"id":"rendering-room","kind":"chamber","name":"The Rendering Room"},
+      {"id":"ibbot","kind":"wanderer","name":"The One Open Place"},
+      {"id":"lead-aisle","kind":"chamber","name":"The Lead Aisle"},
+      {"id":"provosts-shelf","kind":"treasure","name":"The Provost's Shelf"},
+      {"id":"larder-lantern","kind":"lantern","name":"Lantern in the Cold Larder"},
+      {"id":"linen-hatch","kind":"merchant","name":"The Linen Hatch"},
+      {"id":"curtained-walk","kind":"chamber","name":"The Curtained Walk"},
+      {"id":"bearers-turning","kind":"elite","name":"The Bearers' Turning"},
+      {"id":"coffin-hoist","kind":"chamber","name":"The Coffin Hoist"},
+      {"id":"double-niche","kind":"boss","name":"The Double Niche"}
+    ]
+  },
+  "archive": {
+    "id":"archive","name":"The Drowned Archive","depth":3,"theme":"archive","start":"stair-lantern",
+    "nodes": [
+      {"id":"stair-lantern","kind":"lantern","name":"Lantern on the Last Dry Stair"},
+      {"id":"returns","kind":"chamber","name":"The Returns Slot"},
+      {"id":"stacks","kind":"chamber","name":"The Wading Stacks"},
+      {"id":"bindery","kind":"chamber","name":"The Bindery, Unstitched"},
+      {"id":"map-room","kind":"chamber","name":"The Map Room, Since Moved"},
+      {"id":"locked-case","kind":"treasure","name":"The Restricted Case"},
+      {"id":"reading-lantern","kind":"lantern","name":"Lantern in the Reading Room"},
+      {"id":"ibbot","kind":"wanderer","name":"The Open Register"},
+      {"id":"loans","kind":"merchant","name":"The Loans Desk"},
+      {"id":"copy-well","kind":"chamber","name":"The Copyists' Well"},
+      {"id":"card-index","kind":"elite","name":"The Card Index"},
+      {"id":"quiet-room","kind":"chamber","name":"The Quiet Room, Talking"},
+      {"id":"book-lift","kind":"chamber","name":"The Book-Lift Shaft"},
+      {"id":"readers-door","kind":"boss","name":"The Floor That Looks Up"}
+    ]
+  },
+  "gardens": {
+    "id":"gardens","name":"The Moth Gardens","depth":4,"theme":"gardens","start":"stile-lantern",
+    "nodes": [
+      {"id":"stile-lantern","kind":"lantern","name":"Lantern at the Stile"},
+      {"id":"cold-frames","kind":"chamber","name":"The Cold Frames"},
+      {"id":"long-border","kind":"chamber","name":"The Border Nobody Weeds"},
+      {"id":"orchard","kind":"chamber","name":"The Nailed Orchard"},
+      {"id":"bulb-store","kind":"treasure","name":"The Bulb Store"},
+      {"id":"glasshouse","kind":"chamber","name":"The Glasshouse, No Sun"},
+      {"id":"dipping-well","kind":"chamber","name":"The Dipping Well"},
+      {"id":"sundial-lantern","kind":"lantern","name":"Lantern on the Sundial"},
+      {"id":"potting-bench","kind":"merchant","name":"The Potting Bench"},
+      {"id":"hatching-shed","kind":"chamber","name":"The Hatching Shed"},
+      {"id":"hedge","kind":"elite","name":"The Hedge, Half Cut"},
+      {"id":"hives","kind":"chamber","name":"The Hives, Let to Moths"},
+      {"id":"nursery","kind":"boss","name":"The Nursery"}
+    ]
+  },
+  "foundry": {
+    "id":"foundry","name":"The Foundry of Bells","depth":5,"theme":"foundry","start":"tap-lantern",
+    "nodes": [
+      {"id":"tap-lantern","kind":"lantern","name":"Lantern at the Tap-Hole"},
+      {"id":"charging-floor","kind":"chamber","name":"The Charging Floor"},
+      {"id":"bellows-loft","kind":"chamber","name":"The Loft That Breathes"},
+      {"id":"pattern-loft","kind":"chamber","name":"The Loft of One Pattern"},
+      {"id":"slag-walk","kind":"chamber","name":"The Slag Walk"},
+      {"id":"clay-room","kind":"treasure","name":"The Unbroken Moulds"},
+      {"id":"pit-lantern","kind":"lantern","name":"Lantern Over the Casting Pit"},
+      {"id":"scrap-scale","kind":"merchant","name":"The Scrap Scale"},
+      {"id":"tuning-bench","kind":"smith","name":"The Tuner's Bench"},
+      {"id":"quench","kind":"chamber","name":"The Quenching Trough, Dry"},
+      {"id":"tongue-rack","kind":"chamber","name":"The Rack of Tongues"},
+      {"id":"founders-floor","kind":"elite","name":"The Founder's Floor"},
+      {"id":"hoist","kind":"chamber","name":"The Hoist With Nothing On It"},
+      {"id":"cast-door","kind":"boss","name":"The Door Cast Shut"}
+    ]
+  },
+  "throne": {
+    "id":"throne","name":"The Lightless Throne","depth":6,"theme":"throne","start":"stair-lantern","last":true,
+    "nodes": [
+      {"id":"stair-lantern","kind":"lantern","name":"Lantern at the Head of the Stair"},
+      {"id":"cloakroom","kind":"merchant","name":"The Cloakroom, Still Full"},
+      {"id":"landing","kind":"chamber","name":"The Landing Where They Waited"},
+      {"id":"gallery","kind":"chamber","name":"The Gallery of Turned Portraits"},
+      {"id":"purse","kind":"treasure","name":"The Privy Purse"},
+      {"id":"petitions","kind":"chamber","name":"The Room of Unopened Petitions"},
+      {"id":"robing","kind":"chamber","name":"The Robing Room, Laid Out"},
+      {"id":"announcements","kind":"chamber","name":"The Stair of Announcements"},
+      {"id":"pantry","kind":"chamber","name":"The Serving Passage"},
+      {"id":"anteroom","kind":"elite","name":"The Chamberlain's Anteroom"},
+      {"id":"last-lantern","kind":"lantern","name":"Lantern Outside the Last Door"},
+      {"id":"seat","kind":"boss","name":"The Seat at the Bottom"}
+    ]
+  }
+}

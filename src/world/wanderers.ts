@@ -1,5 +1,5 @@
 // The people of the Underkeep: how often each has been called on, and how far the story of each has come. In the style of ./run.
-import { AREAS } from '../data/areas';
+import { AREAS, sketchOf } from '../data/areas';
 import { WANDERERS } from '../data/wanderers';
 import { nodeOf } from './area';
 import { gain } from './loot';
@@ -32,7 +32,7 @@ function holds(state: GameState, { given }: Acquaintance, condition: WandererCon
   }
 }
 
-const isThere = ({ at }: WandererStage): boolean => AREAS[at.area]?.nodes.some((n) => n.id === at.node) ?? false;
+const isThere = ({ at }: WandererStage): boolean => sketchOf(at.area)?.nodes.some((n) => n.id === at.node) ?? false;
 
 const isBefore = ({ area, at }: GameState, stage: WandererStage | undefined): boolean => stage?.at.area === area && stage.at.node === at;
 

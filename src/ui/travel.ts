@@ -1,5 +1,5 @@
 // From one lit Lantern to another: every one there is, by area, and where the remnant hangs.
-import { AREAS } from '../data/areas';
+import { sketchOf } from '../data/areas';
 import { nodeOf } from '../world/area';
 import { litLanterns } from '../world/travel';
 import type { GameState } from '../world/types';
@@ -17,7 +17,7 @@ const keyOf = ({ area, node }: Destination): string => `${area}/${node}`;
 
 export interface TravelActions {
   choose(to: Destination): void;
-  go(to: Destination): void;
+  go(to: Destination): void | Promise<void>;
   back(): void;
 }
 
@@ -51,9 +51,9 @@ export function travelScreen(game: GameState, chosen: Destination | null, on: Tr
       el(
         'section',
         { class: 'card' },
-        el('h2', {}, nodeOf(AREAS[to.area], to.node).name),
+        el('h2', {}, nodeOf(sketchOf(to.area)!, to.node).name),
         el('p', { class: 'swap' }, 'You will wake there from now on. It is not a rest.'),
-        el('div', { class: 'pair' }, button('Back', on.back, { cue: 'back', id: 'back' }), button('Travel', () => on.go(to), { look: 'main', cue: 'none', id: 'confirm' })),
+        el('div', { class: 'pair' }, button('Back', on.back, { cue: 'back', id: 'back' }), button('Travel', () => void on.go(to), { look: 'main', cue: 'none', id: 'confirm' })),
       ),
     ),
   };

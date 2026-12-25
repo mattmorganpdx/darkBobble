@@ -1,5 +1,6 @@
-// Every enemy of every area, by its id. They are written in `src/data/areas/<id>/enemies.ts`.
+// Every enemy of every loaded area, by its id. They are written in `src/data/areas/<id>/enemies.ts`. The Chapel's are here
+// from the start, and `enlist` in ./areas adds the rest.
 import type { EnemyDef } from '../sim/types';
-import * as areas from './areas/registry';
+import { chapel } from './areas/chapel';
 
-export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(Object.values(areas).flatMap((pack) => pack.enemies.map((def) => [def.id, def])));
+export const ENEMIES: Record<string, EnemyDef> = Object.fromEntries(chapel.enemies.map((def) => [def.id, def]));

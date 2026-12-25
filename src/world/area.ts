@@ -2,12 +2,13 @@ import { seedFrom } from '../core/rng';
 import type { ChamberDef } from '../sim/types';
 import { generateChamber } from './chamber';
 import { scaleFor } from './scale';
-import type { AreaDef, AreaNode, ChamberNode, Edge } from './types';
+import type { AreaDef, AreaNode, AreaSketch, ChamberNode, Edge } from './types';
 
 /** Whether a node has a battle in it. Lanterns and the places of people do not, and can always be walked through. */
 export const hasChamber = (node: AreaNode): node is ChamberNode => 'chamber' in node;
 
-export function nodeOf(area: AreaDef, id: string): AreaNode {
+/** Also of an area that is not loaded, as far as its sketch goes. */
+export function nodeOf<Node extends AreaSketch['nodes'][number]>(area: { id: string; nodes: Node[] }, id: string): Node {
   const node = area.nodes.find((n) => n.id === id);
   if (!node) throw new Error(`No node ${id} in ${area.id}`);
   return node;

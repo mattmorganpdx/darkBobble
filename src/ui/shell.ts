@@ -22,6 +22,8 @@ export interface Question {
 
 /** Milliseconds each way. The curtain's transition in ui.css matches. */
 const FADE = 300;
+/** Milliseconds a wait may last before anything is said of it. */
+const MOMENT = 250;
 /** Where a new version may be offered. */
 const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing', 'descent'];
 
@@ -136,6 +138,32 @@ export class Shell {
     this.stage.after(veil);
     panel.focus({ preventScroll: true });
     return close;
+  }
+
+  /**
+   * Until `work` is over nothing on the screen can be pressed. If it takes longer than a moment a panel says so, and closing
+   * that stops the waiting, though not the work.
+   */
+  hold(work: Promise<unknown>, { title, body, no }: Pick<Question, 'title' | 'body' | 'no'>): Promise<'done' | 'failed' | 'left'> {
+    return new Promise((tell) => {
+      const back = document.activeElement;
+      let close = (): void => {};
+      let isOver = false;
+      const end = (how: 'done' | 'failed' | 'left'): void => {
+        if (isOver) return;
+        isOver = true;
+        clearTimeout(timer);
+        close();
+        this.stage.inert = false;
+        if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
+        tell(how);
+      };
+      const timer = setTimeout(() => {
+        close = this.sheet(title, [el('h2', {}, title), ...body.map((line) => el('p', {}, line)), el('div', { class: 'buttons' }, button(no, () => close(), { cue: 'back', id: 'stay' }))], () => end('left'));
+      }, MOMENT);
+      this.stage.inert = true;
+      work.then(() => end('done'), () => end('failed'));
+    });
   }
 
   ask({ title, body, yes, no, mild }: Question): Promise<boolean> {

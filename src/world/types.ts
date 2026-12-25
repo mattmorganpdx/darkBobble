@@ -255,6 +255,11 @@ export interface AreaDef {
   loot: AreaLoot;
 }
 
+/** What is known of an area before it is loaded (`src/data/areas/sketches.json`). Every `AreaDef` is one. */
+export interface AreaSketch extends Pick<AreaDef, 'id' | 'name' | 'depth' | 'theme' | 'start' | 'last'> {
+  nodes: Array<Pick<AreaNode, 'id' | 'kind' | 'name'>>;
+}
+
 /** Someone who stays where they are: a merchant or a smith. */
 export interface Keeper {
   /** What to call them in a sentence. */
@@ -308,7 +313,7 @@ export interface AreaWords {
   ending?: { lines: string[]; turn: string; again: string[] };
 }
 
-/** One area, as `src/data/areas/registry.ts` lists it. */
+/** One area's data, as its folder in `src/data/areas` exports it. */
 export interface AreaPack {
   area: AreaDef;
   enemies: EnemyDef[];

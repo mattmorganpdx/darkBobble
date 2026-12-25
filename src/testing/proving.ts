@@ -1,4 +1,4 @@
-// An area that is in no registry and no player sees: one chamber for each outline of a clot, one enemy for each thing an
+// An area that is not in `src/areas` and no player sees: one chamber for each outline of a clot, one enemy for each thing an
 // enemy can do. The tests put it in the world with `enlist`, and `VITE_PROVING=1` builds a game with it under the Chapel, to
 // try the way down and the travel between areas while there is only one real area.
 import type { EnemyDef } from '../sim/types';

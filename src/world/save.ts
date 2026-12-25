@@ -1,6 +1,6 @@
 // One save in anything shaped like `localStorage`. A save that cannot be read is set aside, never thrown away.
 
-import { AREAS } from '../data/areas';
+import { sketchOf } from '../data/areas';
 import { CHARMS } from '../data/charms';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
@@ -165,14 +165,15 @@ function isGear(c: Raw): boolean {
 const isProgress = ([id, v]: [string, unknown]): boolean =>
   isRecord(v) &&
   [v.kindled, v.cleared, v.shortcuts, v.slain, v.opened].every(isStrings) &&
-  (!Object.hasOwn(AREAS, id) || (v.cleared as string[]).every((node) => AREAS[id].nodes.some((n) => n.id === node)));
+  (v.cleared as string[]).every((node) => sketchOf(id)?.nodes.some((n) => n.id === node) ?? true);
 const isAcquaintance = (v: unknown): boolean => isRecord(v) && [v.visits, v.stage, v.here].every(isCount) && typeof v.given === 'boolean';
 
 /** Enough to know the world code will not trip over it. A battle is only checked for being there or not. */
 function isGameState(v: Raw): v is Raw & GameState {
   const { character, carried, remnant, battle } = v;
-  if (v.version !== SAVE_VERSION || typeof v.area !== 'string' || !Object.hasOwn(AREAS, v.area)) return false;
-  const nodes = AREAS[v.area].nodes;
+  // The area may not be loaded yet, which is no fault of the save's.
+  const nodes = typeof v.area === 'string' ? sketchOf(v.area)?.nodes : undefined;
+  if (v.version !== SAVE_VERSION || !nodes) return false;
   const isNode = (id: unknown): boolean => nodes.some((n) => n.id === id);
   const isLantern = (id: unknown): boolean => nodes.some((n) => n.id === id && n.kind === 'lantern');
   return (
@@ -195,7 +196,7 @@ function isGameState(v: Raw): v is Raw & GameState {
     STATS.every((stat) => isCount((character.stats as Raw)[stat])) &&
     isGear(character) &&
     Array.isArray(v.lockedChests) &&
-    v.lockedChests.every((chest) => isRecord(chest) && isIdOf(AREAS)(chest.area) && typeof chest.node === 'string' && isCount(chest.roll)) &&
+    v.lockedChests.every((chest) => isRecord(chest) && typeof chest.area === 'string' && sketchOf(chest.area) !== undefined && typeof chest.node === 'string' && isCount(chest.roll)) &&
     isRecord(v.sold) &&
     Object.values(v.sold).every(isCount) &&
     isRecord(v.tally) &&

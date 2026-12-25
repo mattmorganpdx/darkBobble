@@ -1,6 +1,6 @@
 // The area as a map: worn paths between places, and a card at the foot about the place that is chosen.
 import { rngOf, seedFrom } from '../core/rng';
-import { AREAS, WORDS } from '../data/areas';
+import { AREAS, sketchOf, WORDS } from '../data/areas';
 import { themeOf, type AreaTheme } from '../render/areas';
 import { hasChamber, nodeOf, openEdges } from '../world/area';
 import { canTurn } from '../world/cycle';
@@ -101,7 +101,7 @@ export class MapScreen implements Screen {
     for (const [name, colour] of Object.entries(this.theme.accents)) this.el.style.setProperty(`--${name}`, colour);
     this.chosen = firstChoice(game, this.area);
     const { remnant } = game;
-    const elsewhere = remnant && remnant.area !== game.area ? AREAS[remnant.area] : undefined;
+    const elsewhere = remnant && remnant.area !== game.area ? sketchOf(remnant.area) : undefined;
     this.el.append(
       el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, this.area.name), button(art(PACK), on.pack, { id: 'pack' }), button(art(MENU), on.menu, { id: 'menu' })), vitals(game), !!elsewhere && el('p', { class: 'afar' }, `Your remnant hangs in ${elsewhere.name.replace(/^The /, 'the ')}: ${elsewhere.nodes.find((n) => n.id === remnant!.node)?.name ?? 'somewhere'}.`)),
       this.chart,

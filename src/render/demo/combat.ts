@@ -1,6 +1,8 @@
 // A dev-only stage for the art of the Gloam and of gear: hand-made chambers, with scripted events or the sim's own.
 // `?demo=combat` plays every scene in turn; tap for the next. `&scene=strike` keeps to one, and `&at=0.4` freezes it
 // that many seconds in, which is how scripts/shot-combat.mjs takes its pictures.
+import { loadAreas } from '../../areas';
+import { areasInOrder } from '../../data/areas';
 import { ENEMIES } from '../../data/enemies';
 import { SLINGS } from '../../data/slings';
 import { battle } from '../../sim/battle';
@@ -295,7 +297,8 @@ const SETTLE = 4;
 const LINGER = 3.4;
 
 /** Takes over the page. Never resolves, so whatever would have started the game waits for good. */
-export function run(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<never> {
+export async function run(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<never> {
+  await loadAreas(areasInOrder().map(({ id }) => id));
   const renderer = new Renderer(canvas);
   const names = Object.keys(SCENES);
   const query = new URLSearchParams(location.search);
