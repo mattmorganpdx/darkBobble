@@ -119,8 +119,11 @@ export function closingScreen({ area, character, tally, cycle }: GameState, belo
   };
 }
 
-/** `hint` is a first-time hint to put under the rest. */
-export function deathScreen(chamber: string, { remnant, lost }: Died, hint: string | null, onward: () => void): Screen {
+/** A record broken, said quietly. */
+export const recordNote = (line: string): HTMLElement => el('p', { class: 'record' }, line);
+
+/** `hint` is a first-time hint to put under the rest, and `records` what the run came to that none had before. */
+export function deathScreen(chamber: string, { remnant, lost }: Died, hint: string | null, onward: () => void, records: string[] = []): Screen {
   return {
     name: 'death',
     el: el(
@@ -134,6 +137,7 @@ export function deathScreen(chamber: string, { remnant, lost }: Died, hint: stri
           ? el('p', {}, el('b', {}, plural(remnant.motes, 'mote')), ` ${remnant.motes === 1 ? 'stays' : 'stay'} behind in ${chamber}. Come back and cut them loose.`)
           : el('p', {}, 'You carried nothing, and leave nothing behind.'),
         lost > 0 && el('p', { class: 'dim' }, `The ${plural(lost, 'mote')} you left before are gone for good.`),
+        ...records.map(recordNote),
         hint && el('p', { class: 'lesson' }, hint),
         button('Wake', onward, { look: 'main', cue: 'none', id: 'onward' }),
       ),

@@ -17,4 +17,7 @@ export { chamberProblems } from '../../src/world/chamber';
 export { progressIn } from '../../src/world/progress';
 export { levelAfter, levelsAt } from '../../src/world/scale';
 export { levelCost, loadoutOf, newCharacter } from '../../src/world/character';
+export { climbOut, dieInWell, enterFloor, enterWell, finishFloor, floorOf } from '../../src/world/deepwell';
+export { floorAt, floorScale } from '../../src/world/floors';
+export { ORIGIN_IDS } from '../../src/world/types';
 export { die, enterChamber, finishChamber, newGame, raise, rest } from '../../src/world/run';

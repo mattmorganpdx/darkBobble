@@ -2,7 +2,7 @@
 import { button, el, wait } from './dom';
 import { Cloth } from './cloth';
 
-export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'wanderer' | 'travel' | 'chamber' | 'death' | 'victory' | 'closing' | 'descent';
+export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'wanderer' | 'travel' | 'well' | 'floor' | 'chamber' | 'death' | 'victory' | 'closing' | 'descent';
 
 export interface Screen {
   name: ScreenName;
@@ -25,7 +25,7 @@ const FADE = 300;
 /** Milliseconds a wait may last before anything is said of it. */
 const MOMENT = 250;
 /** Where a new version may be offered. */
-const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing', 'descent'];
+const CALM: readonly ScreenName[] = ['title', 'map', 'lantern', 'closing', 'descent', 'well', 'floor'];
 
 export class Shell {
   private readonly stage = el('main', { class: 'stage' });

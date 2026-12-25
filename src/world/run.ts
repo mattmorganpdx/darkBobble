@@ -7,7 +7,9 @@ import { ITEM_KINDS, type BattleState } from '../sim/types';
 import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
 import { takeLoot } from './loot';
+import { atWellLantern, NO_WELL } from './place';
 import { isCleared, progressIn, withProgress } from './progress';
+import { NO_RECORDS } from './records';
 import { SAVE_VERSION } from './save';
 import type { Character, Died, Entered, Finished, GameState, OriginId, Raised, Rested, Retreated, Stat, Travelled } from './types';
 
@@ -33,6 +35,8 @@ export function newGame(origin: OriginId, seed: number): GameState {
     read: [],
     tally: { deaths: 0, turns: 0 },
     hints: { on: true, seen: [] },
+    well: NO_WELL,
+    records: NO_RECORDS,
     battle: null,
   };
 }
@@ -43,7 +47,7 @@ function isPassable(state: GameState, id: string): boolean {
 
 /** From anywhere with no chamber to clear, anywhere joined to it. From a chamber not yet cleared, only back. */
 export function canTravel(state: GameState, node: string): boolean {
-  if (state.battle) return false;
+  if (state.battle || state.well.run) return false;
   const joined = openEdges(AREAS[state.area], progressIn(state).shortcuts).some(
     ([a, b]) => (a === state.at && b === node) || (b === state.at && a === node),
   );
@@ -68,7 +72,7 @@ function hasCollected(state: GameState, battle: BattleState): boolean {
 
 /** Pass the result to `BattleApi.start`, then put the battle in `state.battle`. */
 export function enterChamber(state: GameState): Entered | null {
-  if (state.battle || isPassable(state, state.at)) return null;
+  if (state.battle || state.well.run || isPassable(state, state.at)) return null;
   const attempts = state.attempts + 1;
   const { pitch, cure, wick } = state.character.inventory;
   return {
@@ -92,8 +96,9 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   const { cleared, shortcuts, slain: dead } = progressIn(state);
   const opened = area.shortcuts.find((s) => s.lever === node.id && !shortcuts.includes(s.id)) ?? null;
   const slain = node.kind === 'boss' ? node.boss : null;
-  const taken = takeLoot(state, node, battle);
-  const character = addLifetime(withItems(taken.character, battle), freed);
+  // What was used is gone before what was found comes in.
+  const taken = takeLoot({ ...state, character: withItems(state.character, battle) }, node, battle);
+  const character = addLifetime(taken.character, freed);
   return {
     state: {
       ...state,
@@ -119,14 +124,14 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   };
 }
 
-function carriedFrom({ player }: BattleState): GameState['carried'] {
+export function carriedFrom({ player }: BattleState): GameState['carried'] {
   return { health: player.health, phials: player.phials, curse: player.hollowed ? 100 : player.curse };
 }
 
-const tallied = ({ tally }: GameState, { turn }: BattleState, died = 0): GameState['tally'] => ({ deaths: tally.deaths + died, turns: tally.turns + turn });
+export const tallied = ({ tally }: GameState, { turn }: BattleState, died = 0): GameState['tally'] => ({ deaths: tally.deaths + died, turns: tally.turns + turn });
 
 /** What was not used of what was brought in. */
-function withItems(character: Character, { items }: BattleState): Character {
+export function withItems(character: Character, { items }: BattleState): Character {
   const inventory = { ...character.inventory };
   for (const item of ITEM_KINDS) inventory[item] = items[item];
   return { ...character, inventory };
@@ -176,40 +181,48 @@ export function die(state: GameState, battle: BattleState): Died | null {
   return { state: woken.state, remnant, lost: collected ? 0 : (state.remnant?.motes ?? 0), wokeAt: state.lastLantern };
 }
 
+/** Whether the player is stood at a Lantern with no battle on, in an area or in the Deepwell. */
+export const isAtLantern = (state: GameState): boolean => !state.battle && (state.well.run ? atWellLantern(state) : nodeOf(AREAS[state.area], state.at).kind === 'lantern');
+
+/** In the Deepwell there is nothing to fill again: no floor is walked twice. */
 export function rest(state: GameState): Rested | null {
-  if (state.battle || nodeOf(AREAS[state.area], state.at).kind !== 'lantern') return null;
-  return restAt(state, state.at);
+  if (!isAtLantern(state)) return null;
+  return state.well.run ? { ...sat(state), lantern: String(state.well.run.cleared), kindled: false, reset: [] } : restAt(state, state.at);
+}
+
+/** Health and phials filled, and curse lifted. */
+function sat(state: GameState): Pick<Rested, 'state' | 'healed' | 'phials' | 'curseLifted'> {
+  const { maxHealth } = loadoutOf(state.character);
+  const { phialsMax } = state.character;
+  const { health, phials, curse } = state.carried;
+  return { state: { ...state, carried: { health: maxHealth, phials: phialsMax, curse: 0 } }, healed: maxHealth - health, phials: phialsMax - phials, curseLifted: curse };
 }
 
 /** Only this area's chambers fill again. */
 export function restAt(state: GameState, lantern: string): Rested {
   const area = AREAS[state.area];
-  const { maxHealth } = loadoutOf(state.character);
-  const { phialsMax } = state.character;
   const isBoss = (id: string): boolean => nodeOf(area, id).kind === 'boss';
   const { kindled: lit, cleared } = progressIn(state);
   const kindled = !lit.includes(lantern);
+  const { state: whole, ...told } = sat(state);
   return {
+    ...told,
     state: {
-      ...state,
+      ...whole,
       at: lantern,
       from: null,
       lastLantern: lantern,
       progress: withProgress(state, { kindled: kindled ? [...lit, lantern] : lit, cleared: cleared.filter(isBoss) }),
-      carried: { health: maxHealth, phials: phialsMax, curse: 0 },
     },
     lantern,
     kindled,
-    healed: maxHealth - state.carried.health,
-    phials: phialsMax - state.carried.phials,
-    curseLifted: state.carried.curse,
     reset: cleared.filter((id) => !isBoss(id)),
   };
 }
 
 /** Buys a level at a Lantern. New health arrives full. */
 export function raise(state: GameState, stat: Stat): Raised | null {
-  if (state.battle || nodeOf(AREAS[state.area], state.at).kind !== 'lantern') return null;
+  if (!isAtLantern(state)) return null;
   const character = levelUp(state.character, stat);
   if (!character) return null;
   const gained = loadoutOf(character).maxHealth - loadoutOf(state.character).maxHealth;

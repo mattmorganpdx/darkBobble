@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { battle } from '../sim/battle';
 import V1 from './fixtures/save-v1.json';
 import V3 from './fixtures/save-v3.json';
+import V4 from './fixtures/save-v4.json';
 import { newCharacter } from './character';
+import { enterWell } from './deepwell';
+import { NO_WELL } from './place';
+import { handedOn, NO_RECORDS } from './records';
 import { enterChamber, finishChamber, newGame, travel } from './run';
 import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, VISITS_KEY, type StorageLike } from './save';
 import { done } from './test-kit';
@@ -73,7 +77,7 @@ describe('saves', () => {
   });
 
   it('from version 2 start counting deaths and turns, and get the hints', () => {
-    const { tally: _, hints: __, progress: ___, met: ____, read: _____, ...old } = { ...newGame('lampwright', 1), version: 2, kindled: [], cleared: [], shortcuts: [], bossesSlain: [], opened: [] };
+    const { tally: _, hints: __, progress: ___, met: ____, read: _____, well: ______, records: _______, ...old } = { ...newGame('lampwright', 1), version: 2, kindled: [], cleared: [], shortcuts: [], bossesSlain: [], opened: [] };
     expect(migrate(old)).toEqual({ ...newGame('lampwright', 1), progress: done({}) });
   });
 
@@ -88,8 +92,9 @@ describe('saves', () => {
       const { kindled, cleared, shortcuts, bossesSlain, opened, version, battle: fight, ...kept } = V3;
       expect(version).toBe(3);
       expect(opened).toEqual(['chapel/almonry/1:chest']);
-      const { progress, met, read, battle: now, version: is, ...rest } = state;
+      const { progress, met, read, battle: now, version: is, well, records, ...rest } = state;
       expect(rest).toEqual(kept);
+      expect([well, records]).toEqual([NO_WELL, NO_RECORDS]);
       expect(is).toBe(SAVE_VERSION);
       expect(progress).toEqual({ chapel: { kindled, cleared, shortcuts, slain: bossesSlain, opened: ['almonry:chest'] } });
       expect(read).toEqual([]);
@@ -116,6 +121,25 @@ describe('saves', () => {
     });
   });
 
+  // Written by the build before there was a Deepwell: a Votary at level 14, once dead, three turns into the Row Shelved Twice.
+  describe('from version 4', () => {
+    const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V4) }))!;
+
+    it('keep everything, with a well nobody has been down and no records', () => {
+      expect(V4.version).toBe(4);
+      expect(state).toEqual({ ...V4, version: SAVE_VERSION, well: NO_WELL, records: NO_RECORDS });
+      expect(migrate(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    });
+
+    it('play on, and may go down it, the Chandler being dead', () => {
+      expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
+      expect(enterWell(state, 0)).toBeNull();
+      const down = enterWell({ ...state, battle: null }, 0)!;
+      expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(down) }))).toEqual(down);
+      expect(handedOn(state).before).toEqual({ vigils: 1, motes: V4.character.lifetimeMotes, deaths: 1, cycles: 0 });
+    });
+  });
+
   it('may have been in an area this build does not have', () => {
     const state = { ...newGame('lampwright', 1), progress: { ...done({ kindled: ['door-lantern'] }), ...done({ cleared: ['a-room'] }, 'drained-sea') } };
     expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(state) }))).toEqual(state);
@@ -132,6 +156,8 @@ describe('saves', () => {
     ['with a tally that is not a count', JSON.stringify({ ...good, tally: { deaths: -1, turns: 0 } })],
     ['with progress that is not a list', JSON.stringify({ ...good, progress: { chapel: { kindled: 'all' } } })],
     ['with a chamber cleared that does not exist', JSON.stringify({ ...good, progress: done({ cleared: ['nowhere'] }) })],
+    ['with a run that is not one', JSON.stringify({ ...good, well: { dug: 1, lit: 0, run: { cleared: 'far' } } })],
+    ['with a record as nobody', JSON.stringify({ ...good, records: { ...NO_RECORDS, deepest: { sexton: { floor: 3, began: 0 } } } })],
     ['with somebody met who is no one', JSON.stringify({ ...good, met: { ibbot: 3 } })],
     ['at a node that does not exist', JSON.stringify({ ...good, at: 'nowhere' })],
     ['in an area named like an object method', JSON.stringify({ ...good, area: 'toString' })],

@@ -2,7 +2,7 @@
 // class and moved in ui.css.
 import type { AreaNode } from '../world/types';
 
-const FLAME = 'M0 -30 C3 -17 15 -9 13 6 C12 16 6 21 0 21 C-6 21 -12 16 -13 6 C-14 -4 -4 -12 0 -30 Z';
+export const FLAME = 'M0 -30 C3 -17 15 -9 13 6 C12 16 6 21 0 21 C-6 21 -12 16 -13 6 C-14 -4 -4 -12 0 -30 Z';
 
 /** Long enough to run off the top of any screen it hangs in. */
 const CHAIN = Array.from({ length: 30 }, (_, i) => `<ellipse cx="0" cy="${-102 - i * 13}" rx="${i % 2 ? 4 : 2}" ry="8"/>`).join('');
@@ -55,6 +55,7 @@ const ICONS: Record<AreaNode['kind'], string> = {
   merchant: `<path class="back" d="M-15 -6 H15 L18 17 H-18 Z"/><path d="M-15 -6 H15 L18 17 H-18 Z M-9 -6 C-9 -18 9 -18 9 -6"/><path class="solid" d="M0 -1 L5 5 L0 11 L-5 5 Z"/>`,
   smith: `<path class="back" d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/><path d="M-20 -8 H18 C16 0 8 1 7 5 V11 H13 V17 H-11 V11 H-5 V5 C-12 4 -19 0 -20 -8 Z"/>`,
   wanderer: `<path class="back" d="M0 -21 C12 -19 13 -6 16 17 H-16 C-13 -6 -12 -19 0 -21 Z"/><path d="M0 -21 C12 -19 13 -6 16 17 H-16 C-13 -6 -12 -19 0 -21 Z"/><path class="solid" d="M0 -14 C7 -13 7 -3 4 1 C2 3 -2 3 -4 1 C-7 -3 -7 -13 0 -14 Z"/><path d="M-6 6 C-7 10 -7 13 -8 17 M6 6 C7 10 7 13 8 17"/>`,
+  well: `<path class="back" d="M-17 -2 H17 V14 C17 19 -17 19 -17 14 Z"/><path d="M-17 -2 V14 C-17 19 17 19 17 14 V-2 M-14 -4 V-20 M14 -4 V-20 M-18 -20 H18 M-17 7 C-17 11 17 11 17 7"/><ellipse class="solid" cx="0" cy="-2" rx="17" ry="5"/><path class="rope" d="M0 -20 V-1"/>`,
   boss: `<path class="back" d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z"/><path d="M-24 30 V-6 C-24 -20 -10 -30 0 -36 C10 -30 24 -20 24 -6 V30 Z M-19 30 V-5 C-19 -16 -8 -25 0 -30 C8 -25 19 -16 19 -5 V30 M-19 0 H19 M-19 17 H19"/><path class="seam" d="M0 -29 V30"/><g class="seal"><circle cx="0" cy="8" r="8"/><path d="M-5 8 C-2 4 2 4 5 8 C2 12 -2 12 -5 8 Z"/><circle class="eyes" cx="0" cy="8" r="1.700"/></g>`,
 };
 

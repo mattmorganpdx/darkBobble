@@ -216,7 +216,13 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 ### 6.4 No end
 
 - **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb.
-- **The Deepwell.** Opens after the first boss. An endless descent of generated chambers with a Lantern every five floors. Depth is recorded. Motes found there are real. Dying loses the run's depth, not your character.
+- **The Deepwell.** Opens after the first boss, from a well-head in the Chapel and from the title. An endless descent of generated chambers, called floors, with a Lantern every five.
+  - A run begins at the top or at any Lantern already lit. You go in rested, wherever you were, and come out where you were. You may only climb out at a Lantern; a homeward wick goes up to the last one.
+  - A floor comes from the well's seed and its number. For the first twenty each five are of one area; after that two areas mix on every floor. The last before a Lantern has a **warden**: an elite, or from floor 25 perhaps a boss.
+  - The first floor has the Gloam of the middle of the area your level belongs to, a little gentler, since five floors are gone through on one rest. From there it gets harder without end, and the deeper it is, the less your level says about it.
+  - A **turn of the well** is a standing rule for the five floors to the next Lantern: one from floor 6, two at once from 61, three from 151.
+  - Dying ends the run, and the motes carried hang on that floor. Until they are fetched or lost, the next run is down the same well. Otherwise it is a new one each time.
+- **Records**: the deepest floor for each origin, and from which Lantern; the deepest in one run from the top; the most turns in one; and motes, deaths and cycles. They outlast a Vigil begun over.
 - **Lifetime motes freed** is the game's score. The counter has nine digits and stops at 999,999,999.
 
 ### 6.5 Others

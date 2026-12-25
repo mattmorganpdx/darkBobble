@@ -15,7 +15,7 @@ export const canTurn = (state: GameState, node: AreaNode): boolean => AREAS[stat
  * which hangs where it fell. Coming to the first Lantern is a rest.
  */
 export function turnVigil(state: GameState): Arrived | null {
-  if (state.battle || !canTurn(state, nodeOf(AREAS[state.area], state.at))) return null;
+  if (state.battle || state.well.run || !canTurn(state, nodeOf(AREAS[state.area], state.at))) return null;
   const area = AREAS[FIRST_AREA];
   const next: GameState = { ...state, cycle: state.cycle + 1, area: area.id, progress: {}, met: {}, lockedChests: [] };
   return { state: restAt(next, area.start).state, area, lantern: area.start, isNew: true };

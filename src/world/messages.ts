@@ -2,7 +2,7 @@
 import { rngOf, seedFrom } from '../core/rng';
 import { AREAS, WORDS } from '../data/areas';
 import { hasChamber, nodeOf } from './area';
-import type { GameState } from './types';
+import type { GameState, Message } from './types';
 
 /** A message on a wall. */
 export interface Mark {
@@ -17,19 +17,23 @@ export interface Mark {
 /** The most in one chamber. */
 export const MOST_MARKS = 2;
 
-/** The messages in a chamber: none, one or two, on different walls, and the same ones for the whole of a cycle. */
-export function marksIn(area: string, node: string, cycle: number): Mark[] {
-  if (!hasChamber(nodeOf(AREAS[area], node))) return [];
-  // A generator of its own, so that the chamber is the same whatever is written in it.
-  const rng = rngOf({ rng: seedFrom(`${area}/${node}/${cycle}/messages`) });
-  const left = (WORDS[area]?.messages ?? []).filter(({ at }) => !at || at.includes(node));
+/** None, one or two of these, on different walls. The generator is its own, so that a chamber is the same whatever is written in it. */
+export function scratched(place: string, messages: Message[], seed: string): Mark[] {
+  const rng = rngOf({ rng: seedFrom(`${seed}/messages`) });
+  const left = [...messages];
   const marks: Mark[] = [];
   const first = rng.chance(0.5);
   for (let count = rng.int(MOST_MARKS + 1); count > 0 && left.length > 0; count--) {
     const [{ id, text }] = left.splice(rng.int(left.length), 1);
-    marks.push({ id: `${area}/${id}`, text, side: (marks.length === 0) === first ? 'left' : 'right', height: rng.float() });
+    marks.push({ id: `${place}/${id}`, text, side: (marks.length === 0) === first ? 'left' : 'right', height: rng.float() });
   }
   return marks;
+}
+
+/** The messages in a chamber: the same ones for the whole of a cycle. */
+export function marksIn(area: string, node: string, cycle: number): Mark[] {
+  if (!hasChamber(nodeOf(AREAS[area], node))) return [];
+  return scratched(area, (WORDS[area]?.messages ?? []).filter(({ at }) => !at || at.includes(node)), `${area}/${node}/${cycle}`);
 }
 
 export const read = (state: GameState, { id }: Pick<Mark, 'id'>): GameState => (state.read.includes(id) ? state : { ...state, read: [...state.read, id] });
