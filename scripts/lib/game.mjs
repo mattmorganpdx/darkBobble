@@ -55,11 +55,10 @@ export async function withGame(play, { proving = false } = {}) {
         }, insets);
       }
       await page.goto(`${server.resolvedUrls.local[0]}${query}`);
-      if (options) {
-        player.mirrored = !!options.leftHanded;
-        await page.evaluate(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify(options)]);
-        if (!save) await page.reload();
-      }
+      player.mirrored = !!options?.leftHanded;
+      // How fast this machine draws is not to change what is drawn, nor hold a play up while everything is painted again.
+      await page.evaluate(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify({ quality: 'high', ...options })]);
+      if (!save) await page.reload();
       if (save) await player.replaceSave(save);
       await player.on('title');
       return player;

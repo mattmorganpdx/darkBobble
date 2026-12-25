@@ -363,7 +363,7 @@ await withGame(async ({ open, game }) => {
   const shoot = async (name, out) => {
     if (!known[name]) throw new Error(`No screen "${name}". There are: ${Object.keys(known).join(', ')}`);
     const [save, reach] = known[name];
-    const player = await open({ screen: { width, height }, save, query: `?seed=${values.seed}`, insets: values.notch ? { top: 47, bottom: 34 } : null, options: { quality: 'high', ...JSON.parse(values.options) }, touch: !values.mouse });
+    const player = await open({ screen: { width, height }, save, query: `?seed=${values.seed}`, insets: values.notch ? { top: 47, bottom: 34 } : null, options: JSON.parse(values.options), touch: !values.mouse });
     if (values.update) await player.page.evaluate(() => dispatchEvent(new CustomEvent('vigil:update-ready')));
     if (values.sight !== 'none') await (await player.page.context().newCDPSession(player.page)).send('Emulation.setEmulatedVisionDeficiency', { type: values.sight });
     await reach(player);
