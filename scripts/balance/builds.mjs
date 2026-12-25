@@ -15,6 +15,8 @@ export const BUILDS = {
   'lampwright-strap': { origin: 'lampwright', sling: { id: 'penitents-strap', plus: 0 }, levels: ['vigor'] },
   'lampwright-plus-3': { origin: 'lampwright', sling: { id: 'censer-sling', plus: 3 } },
   'lampwright-charms': { origin: 'lampwright', charms: ['last-wick', 'oil-soaked-rag'] },
+  // With what the Sexton and the Chandler always leave, as anyone has who can go down the Deepwell.
+  'past-the-chandler': { origin: 'lampwright', charms: ['last-wick', 'sextons-prop'] },
   'votary-unbind': { origin: 'votary', rites: ['unbind', 'stillness'], charms: ['drowned-bead'] },
 };
 

@@ -168,7 +168,7 @@ export const CATACOMBS: AreaDef = {
         density: 0.97,
         clump: 3,
         stone: 0,
-        missLimit: 4,
+        missLimit: 5,
         enemies: [
           { def: 'winder', depth: 0.45, place: 'centre' },
           { def: 'shelfmate', depth: 0.6, place: 'pair' },
