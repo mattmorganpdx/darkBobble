@@ -2,12 +2,14 @@
 // dying. In the style of ./run. Where the player was in the Underkeep is not touched, and is where they come out.
 import { rngOf, seedFrom } from '../core/rng';
 import { WARDEN_LOOT, WELL_LOOT, WELL_MESSAGES } from '../data/deepwell';
+import { STRETCH } from '../data/tuning-deepwell';
 import { LIFETIME_CAP } from '../data/tuning-character';
 import type { BattleState } from '../sim/types';
 import { addLifetime, loadoutOf } from './character';
 import { floorAt, floorChamber, floorId, shardsOn, underTurns } from './floors';
 import { resolveFrom, type Source } from './loot';
 import { scratched, type Mark } from './messages';
+import { counted, keepOath, NO_DEEDS, worthOf } from './oaths';
 import { hasLantern, isWellOpen, WELL, wellRemnant } from './place';
 import { measured } from './records';
 import { carriedFrom, restAt, tallied, withItems } from './run';
@@ -50,7 +52,7 @@ export function enterFloor(state: GameState): Entered | null {
   const attempts = state.attempts + 1;
   const { pitch, cure, wick } = state.character.inventory;
   return {
-    state: { ...state, attempts },
+    state: { ...state, attempts, deeds: NO_DEEDS },
     chamber: floorChamber(state.well.run!.seed, floor, remnantOn(state, floor.number)),
     loadout: underTurns(loadoutOf(state.character), floor.turns),
     carried: { ...state.carried, items: { pitch, cure, wick } },
@@ -119,7 +121,8 @@ export function finishFloor(state: GameState, battle: BattleState): FloorWon | n
     next = { ...next, records, carried: rested(next), well: { ...next.well, lit: Math.max(lit, number) } };
   }
   const slain = floor.isBoss ? floor.warden! : null;
-  return { won: { state: next, motes, reclaimed, opened: null, slain, found, locked: false }, floor: number, lantern };
+  const { state: kept, news } = keepOath(state, counted(next, worthOf(next.deeds, battle, { isBoss: floor.isBoss, unrested: ((number - 1) % STRETCH) + 1 })));
+  return { won: { state: kept, motes, reclaimed, opened: null, slain, found: [...found, ...(news?.found ?? [])], locked: false, oath: news }, floor: number, lantern };
 }
 
 /** The run is over. Everything carried is left on the floor, and the player wakes where they last rested, outside. */

@@ -1,11 +1,12 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
-import { areasOf, expectAreas, isLoaded, loadAreas, theWell } from './areas';
+import { areasOf, expectAreas, isLoaded, loadAreas, OATH_BOOK, theWell } from './areas';
 import { createAudio, type Levels } from './audio';
 import { AREAS, WORDS } from './data/areas';
+import { OATHS } from './data/oaths';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
 import { PACE } from './render/renderer';
 import { battle } from './sim/battle';
-import type { BattleState } from './sim/types';
+import type { BattleEvent, BattleState } from './sim/types';
 import { Chamber } from './ui/chamber';
 import { button, el, wait } from './ui/dom';
 import { equipmentScreen, packList, pickScreen, type Slot } from './ui/equipment';
@@ -14,6 +15,7 @@ import { hintFor, type Hint, isDue, REMNANT_HINT, seen, toggled } from './ui/hin
 import { lanternScreen, levelScreen } from './ui/lantern';
 import { MapScreen } from './ui/map';
 import { OriginScreen } from './ui/origins';
+import { oathBook } from './ui/oath-book';
 import { closingScreen, deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
 import { reach } from './ui/reach';
 import { Shell, type Screen } from './ui/shell';
@@ -31,6 +33,7 @@ import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
 import { canTurn, turnVigil } from './world/cycle';
 import { wallsOf } from './world/draws';
 import { handedOn } from './world/records';
+import { oathCost, swear, witness } from './world/oaths';
 import { die, enterChamber, finishChamber, isAtLantern, newGame, raise, rest, retreat } from './world/run';
 import { marksIn, read } from './world/messages';
 import { isWellOpen, WELL } from './world/place';
@@ -166,6 +169,7 @@ function toMap(): void {
   const below = boss && wayDown(game!, boss);
   if (below) expectAreas([below.id]);
   if (isWellOpen(game!)) expectAreas([WELL]);
+  if (AREAS[game!.area].nodes.some((n) => n.kind === 'oaths')) expectAreas([OATH_BOOK]);
   void shell.fadeTo(() => mapOf(game!));
 }
 
@@ -176,6 +180,7 @@ function menu(): void {
     el(
       'div',
       { class: 'buttons' },
+      game!.character.oath !== null && button('Your oath', () => (close(), oathSheet()), { id: 'oath' }),
       button('Records', () => (close(), void records()), { id: 'records' }),
       button('Leave to the title', () => (close(), toTitle()), { cue: 'back', id: 'quit' }),
       button('Go on', () => close(), { look: 'main', id: 'close' }),
@@ -201,12 +206,15 @@ async function enter(steps: Travelled[]): Promise<void> {
 }
 
 async function speak(steps: Travelled[]): Promise<void> {
+  const { kind } = here(steps.length > 0 ? steps[steps.length - 1].state : game!);
+  if (kind === 'oaths' && !(await canReach([OATH_BOOK]))) return;
   if (steps.length > 0) {
     audio.ui('travel');
     commit(steps[steps.length - 1].state);
     await map!.walk(steps);
   }
-  if (here(game!).kind === 'wanderer') toWanderer();
+  if (kind === 'wanderer') toWanderer();
+  else if (kind === 'oaths') toOaths();
   else toKeeper();
 }
 
@@ -250,10 +258,11 @@ function goUp(): void {
   arrive(turned, ending?.again);
 }
 
-function arrive({ state, area, isNew }: Arrived, said = WORDS[area.id].arrival): void {
+function arrive({ state, area, isNew, oath }: Arrived, said = WORDS[area.id].arrival): void {
   commit(state);
   shell.say(`${area.name}. ${nodeOf(area, state.at).name}.`);
-  toLantern(isNew ? (said ?? ['It takes. You will wake here if the dark has you.']) : ['The flame leans, and you are where it leans to.'], isNew);
+  const news = isNew ? (said ?? ['It takes. You will wake here if the dark has you.']) : ['The flame leans, and you are where it leans to.'];
+  toLantern(oath ? [...news, oathBook().newsLine(oath)] : news, isNew);
   if (isNew) void shell.settled().then(() => audio.ui('lantern'));
 }
 
@@ -327,12 +336,13 @@ function nextHint(fight: BattleState): Hint | null {
   return hint;
 }
 
-function acted(fight: BattleState): void {
-  const ends = game!.well.run ? well() : { win, goBack, fall };
-  if (fight.phase === 'playing') commit({ ...game!, battle: fight });
-  else if (fight.phase === 'won') ends.win(game!, fight);
-  else if (fight.phase === 'retreated') ends.goBack(game!, fight);
-  else ends.fall(game!, fight);
+function acted(fight: BattleState, events: BattleEvent[]): void {
+  const state = witness(game!, events);
+  const ends = state.well.run ? well() : { win, goBack, fall };
+  if (fight.phase === 'playing') commit({ ...state, battle: fight });
+  else if (fight.phase === 'won') ends.win(state, fight);
+  else if (fight.phase === 'retreated') ends.goBack(state, fight);
+  else ends.fall(state, fight);
 }
 
 function win(state: GameState, fight: BattleState): void {
@@ -344,7 +354,7 @@ function win(state: GameState, fight: BattleState): void {
   outcome = () => {
     audio.music('victory');
     if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
-    shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.`);
+    shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
     shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(won.slain ? toClosing : toMap)));
   };
 }
@@ -412,11 +422,15 @@ function pause(): void {
         button('Resume', () => close(), { look: 'main', id: 'resume' }),
         el(
           'div',
-          { class: 'pair' },
+          { class: state.character.oath === null ? 'pair' : 'pair three' },
           button('Carried', () => {
             then = () => {};
             packInChamber(state, fight);
           }, { id: 'pack' }),
+          state.character.oath !== null && button('Oath', () => {
+            then = () => {};
+            oathSheet(pause);
+          }, { id: 'oath' }),
           button('Records', () => {
             then = () => {};
             void records(pause);
@@ -648,6 +662,44 @@ function tell(said: string, what: string, change: Partial<Dealing>): void {
   shell.say(what);
   deal({ ...change, talk: [said, what] });
 }
+
+// Oaths.
+
+function toOaths(): void {
+  const { words, who } = keeperHere(game!)!;
+  const called = callOn(game!, who);
+  const said = talkOf(words, called.visits, progressIn(commit(called.state)).slain.length > 0);
+  audio.music('merchant');
+  void shell.fadeTo(() => oathsOf(said));
+}
+
+const oathsOf = (said: string[]): Screen => oathBook().oathsScreen(game!, said, { open: (id) => shell.put(oathOf(id, said)), leave: toMap });
+
+const oathOf = (id: string, said: string[]): Screen => oathBook().oathScreen(game!, id, { swear: () => void swearTo(id), back: () => shell.put(oathsOf(said)) });
+
+/** The oath sworn, to read, over whatever screen is up. `then` is what closing it does. */
+function oathSheet(then?: () => void): void {
+  const close = shell.sheet('Your oath', [...oathBook().oathSection(game!), el('div', { class: 'buttons' }, button('Close', () => close(), { cue: 'back', look: 'main', id: 'close' }))], then);
+}
+
+/** The first is free. Another is asked about first. */
+async function swearTo(id: string): Promise<void> {
+  const { oath } = game!.character;
+  if (oath !== null) {
+    const cost = plural(oathCost(game!.character), 'mote');
+    const sure = await shell.ask({ title: `Swear to ${inSentence(id)}?`, body: [`It costs ${cost}. ${OATHS[oath].name} do nothing more for you until you swear to them again, but what you have done is kept.`], yes: 'Swear', no: 'Stay as you are', mild: true });
+    if (!sure) return;
+  }
+  const sworn = swear(game!, id);
+  if (!sworn) return;
+  commit(sworn.state);
+  audio.ui('origin');
+  const what = `You are sworn to ${inSentence(id)}.${sworn.news ? ` ${oathBook().newsLine(sworn.news)}` : ''}`;
+  shell.say(what);
+  shell.put(oathsOf([keeperHere(game!)!.words.served, what]));
+}
+
+const inSentence = (id: string): string => OATHS[id].name.replace(/^The /, 'the ');
 
 // Wanderers.
 

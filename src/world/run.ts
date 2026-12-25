@@ -8,6 +8,7 @@ import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
 import { takeLoot } from './loot';
 import { atWellLantern, NO_WELL } from './place';
+import { counted, keepOath, NO_DEEDS, worthOf } from './oaths';
 import { isCleared, progressIn, withProgress } from './progress';
 import { NO_RECORDS } from './records';
 import { SAVE_VERSION } from './save';
@@ -34,6 +35,7 @@ export function newGame(origin: OriginId, seed: number): GameState {
     met: {},
     read: [],
     tally: { deaths: 0, turns: 0 },
+    deeds: NO_DEEDS,
     hints: { on: true, seen: [] },
     well: NO_WELL,
     records: NO_RECORDS,
@@ -76,7 +78,7 @@ export function enterChamber(state: GameState): Entered | null {
   const attempts = state.attempts + 1;
   const { pitch, cure, wick } = state.character.inventory;
   return {
-    state: { ...state, attempts },
+    state: { ...state, attempts, deeds: NO_DEEDS },
     chamber: chamberFor(AREAS[state.area], state.at, state.cycle, { remnant: remnantHere(state) }),
     loadout: loadoutOf(state.character),
     carried: { ...state.carried, items: { pitch, cure, wick } },
@@ -99,29 +101,25 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   // What was used is gone before what was found comes in.
   const taken = takeLoot({ ...state, character: withItems(state.character, battle) }, node, battle);
   const character = addLifetime(taken.character, freed);
-  return {
-    state: {
-      ...state,
-      character: { ...character, motes: character.motes + motes },
-      progress: withProgress(state, {
-        cleared: [...cleared, node.id],
-        shortcuts: opened ? [...shortcuts, opened.id] : shortcuts,
-        slain: slain ? [...dead, slain] : dead,
-        opened: taken.opened,
-      }),
-      carried: carriedFrom(battle),
-      remnant: reclaimed ? null : state.remnant,
-      lockedChests: taken.lockedChests,
-      tally: tallied(state, battle),
-      battle: null,
-    },
-    motes,
-    reclaimed,
-    opened,
-    slain,
-    found: taken.found,
-    locked: taken.locked,
+  const won: GameState = {
+    ...state,
+    character: { ...character, motes: character.motes + motes },
+    progress: withProgress(state, {
+      cleared: [...cleared, node.id],
+      shortcuts: opened ? [...shortcuts, opened.id] : shortcuts,
+      slain: slain ? [...dead, slain] : dead,
+      opened: taken.opened,
+    }),
+    carried: carriedFrom(battle),
+    remnant: reclaimed ? null : state.remnant,
+    lockedChests: taken.lockedChests,
+    tally: tallied(state, battle),
+    battle: null,
   };
+  // Bosses stay dead over a rest. The one just slain counts, and those before it do not.
+  const unrested = 1 + cleared.filter((id) => nodeOf(area, id).kind !== 'boss').length;
+  const { state: next, news } = keepOath(state, counted(won, worthOf(won.deeds, battle, { isBoss: slain !== null, unrested })));
+  return { state: next, motes, reclaimed, opened, slain, found: [...taken.found, ...(news?.found ?? [])], locked: taken.locked, oath: news };
 }
 
 export function carriedFrom({ player }: BattleState): GameState['carried'] {

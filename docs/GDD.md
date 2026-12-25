@@ -177,11 +177,11 @@ Charged by freeing orbs; each has a cost in charge. Equipped at a Lantern, as ma
 
 Examples: **Kindle** (load an ember orb). **Accord** (load a wild orb). **Unbind** (free every orb of the humour you tap). **Stillness** (the Gloam skip their next phase). **Lamplight** (clear fog, show the whole queue for the chamber). **Reprieve** (push the Press back two rows).
 
-Twelve in all: cheap ones to use as a habit, dear ones to save for a moment.
+Twelve in all: cheap ones to use as a habit, dear ones to save for a moment. An order gives one more (§6.5).
 
 ### 5.5 Charms
 
-Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift.
+Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift, and eleven more that only the orders give (§6.5).
 
 ### 5.6 Consumables
 
@@ -235,7 +235,18 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 
 - **Wanderers**: a handful of characters met at fixed nodes whose short stories advance when you find them again. Some sell, one reinforces slings, one teaches rites.
 - **Scratched messages**: short lines on the walls beside the field, up to two in a chamber. Tap one to read it. Some lie.
-- **Oaths** (later): pick one of several orders for a standing bonus and a task list.
+- **Oaths**: six orders, each once a trade or a habit, sworn to one at a time at a place in the Chapel. The first oath is free. To change costs half of the next level in motes, and what was done for the old one is kept.
+  - Each order has five **ranks**. Three tasks earn one, counted in chambers won while under the oath. The first takes a few chambers, the third most of a cycle's first half, the last a second cycle.
+  - Each has a **standing bonus** from the first rank, which every rank makes stronger, and gives something of its own at the third and the fifth. By itself no bonus is worth more than 12 points of win rate over an area, or against its boss.
+
+| Order | Asks for | Bonus |
+|---|---|---|
+| The Rope-Cutters | Drops | A drop hurts every Gloam, and pays more |
+| The Quiet Counters | Parries | A parry gives back health |
+| The Wick-Trimmers | Rites | A chamber begins with charge |
+| The Well-Sounders | Depth, and chambers without a rest | Each Gloam slain gives back health |
+| The Abstainers | No phials | More harm when hurt, less from a phial |
+| The Gilders | Gilt | Gilt orbs do more harm |
 
 ## 7. Presentation
 

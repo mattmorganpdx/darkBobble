@@ -155,6 +155,13 @@ function screens(game) {
   /** The first cycle whose narthex has two messages, so that both walls are in the picture. */
   const written = [...Array(99).keys()].slice(1).find((cycle) => game.marksIn('chapel', 'narthex', cycle).length === 2);
   const slain = { kindled: ['door-lantern', 'choir-lantern'], cleared: [...all, 'bell-rope', 'chandlers-door'], slain: ['chandler'], shortcuts: ['chapel-lift'] };
+  /** Sworn, with some of it done: at rank 2, and a little short of the third. */
+  const counts = { dropped: 1187, mostDropped: 24, greatDrops: 35, felled: 41 };
+  const oathed = (save, kept = counts) => kitted(save, { oath: 'rope-cutters', oaths: { 'rope-cutters': { rank: 2, counts: kept }, gilders: { rank: 1, counts: { gilt: 64, mostGilt: 7, caches: 3 } } } });
+  const hear = (then) => resume(async (p) => (await p.on('map'), await p.tap('unclaimed-stalls'), await p.tap('go'), await p.on('oaths'), await then?.(p)));
+  const page = (id) => hear(async (p) => (await p.tap(`oath-${id}`), await p.on('oath')));
+  const done = { ...counts, dropped: 1250, felled: 60 };
+  const did = (save, deeds) => ({ ...save, deeds: { ...save.deeds, ...deeds } });
   const readWall = async (p) => (await p.on('chamber'), await p.ready(), await p.readWalls());
   // The Deepwell, for somebody at the level of the second area, who has been down before.
   const been = { deepest: { lampwright: { floor: 43, began: 40 }, votary: { floor: 17, began: 0 }, wretch: { floor: 6, began: 0 } }, fromTop: 22, turns: 311, before: { vigils: 1, motes: 2_204_118, deaths: 61, cycles: 1 } };
@@ -231,6 +238,18 @@ function screens(game) {
     'map-wanderer': [pew, resume(async (p) => (await p.on('map'), await p.tap('last-pew')))],
     wanderer: [pew, calls()],
     'wanderer-given': [pew, calls((p) => p.tap('give'))],
+    'map-oaths': [choir, resume(async (p) => (await p.on('map'), await p.tap('unclaimed-stalls')))],
+    'oaths-first': [choir, hear()],
+    oaths: [oathed(choir), hear()],
+    'oath-first': [choir, page('quiet-counters')],
+    oath: [oathed(choir), page('rope-cutters')],
+    'oath-other': [oathed(choir), page('gilders')],
+    'oath-change': [oathed(withMotes(choir, 3140, 18_020)), hear(async (p) => (await p.tap('oath-well-sounders'), await p.on('oath'), await p.tap('confirm')))],
+    'oath-sworn': [oathed(withMotes(choir, 3140, 18_020)), hear(async (p) => (await p.tap('oath-well-sounders'), await p.on('oath'), await p.tap('confirm'), await p.tap('yes'), await p.on('oaths')))],
+    'oath-sheet': [oathed(choir), resume(async (p) => (await p.on('map'), await p.tap('menu'), await p.tap('oath')))],
+    'pause-oath': [begin(oathed(at('narthex', 'door-lantern'))), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause')))],
+    'victory-task': [did(nearlyWon(oathed(withMotes(at('narthex', 'door-lantern'), 55), { ...done, felled: 41, greatDrops: 30, dropped: 1198 })), { dropped: 5 }), win],
+    'victory-rank': [nearlyWon(oathed(withMotes(at('narthex', 'door-lantern', own('narthex', 412)), 55), done)), win],
     travel: [withMotes(at('choir-lantern', 'choir-stair', { ...deep, ...own('nave', 412) }), 90), async (p) => (await sitAt('choir-lantern')(p), await p.tap('travel'), await p.on('travel'))],
     message: [begin(at('narthex', 'door-lantern', { cycle: written })), resume(async (p) => (await p.on('chamber'), await p.ready()))],
     'message-read': [begin(at('narthex', 'door-lantern', { cycle: written })), resume(readWall)],

@@ -205,6 +205,93 @@ const defs: CharmDef[] = [
     description: 'Wax, whole, with no letter under it. It is worth a great deal to someone that you keep it so.',
     perks: [{ kind: 'wholeMotes', factor: 1.5 }],
     price: 1400,
+  },  // Given by the orders, at the third rank and the last (src/data/oaths.ts). They are found nowhere else.
+  {
+    id: 'hook-knife',
+    name: 'Hook Knife',
+    description: 'Sharp on the inside of the curve only. You do not push it. You lean back.',
+    perks: [{ kind: 'trigger', when: { on: 'drop', least: 8 }, gift: { give: 'pushback', rows: 1 } }],
+    price: 1200,
+  },
+  {
+    id: 'burnt-end',
+    name: 'Burnt End',
+    description: 'The end of the last rope they cut, singed so that it would not fray. It has not finished smouldering.',
+    perks: [{ kind: 'trigger', when: { on: 'drop', least: 14 }, gift: { give: 'shot', shot: 'ember' } }],
+    price: 1600,
+  },
+  {
+    id: 'ninth-bead',
+    name: 'Ninth Bead',
+    description: 'From a string of eight. You are supposed to breathe when you get to it.',
+    perks: [{ kind: 'trigger', when: { on: 'parry' }, gift: { give: 'heal', amount: 10 } }],
+    price: 1200,
+  },
+  {
+    id: 'held-breath',
+    name: 'Held Breath',
+    description: 'A stoppered bottle with nothing in it. Whoever filled it was listening very hard at the time.',
+    perks: [{ kind: 'trigger', when: { on: 'parry' }, gift: { give: 'ward' } }],
+    price: 1600,
+  },
+  // Nothing without a rite.
+  {
+    id: 'drip-pan',
+    name: 'Drip Pan',
+    description: 'What the candle loses, this keeps. It is heavier each time you are hurt, and you have stopped wondering.',
+    perks: [{ kind: 'trigger', when: { on: 'wound' }, gift: { give: 'charge', amount: 10 } }],
+    price: 1600,
+  },
+  {
+    id: 'tallowed-lead',
+    name: 'Tallowed Lead',
+    description: 'There is a hollow in the foot of it, packed with fat, to bring up a little of whatever it touches.',
+    perks: [
+      { kind: 'luck', times: 1.25 },
+      { kind: 'stat', stat: 'moteGain', times: 1.1 },
+    ],
+    price: 1200,
+  },
+  {
+    id: 'last-fathom',
+    name: 'Last Fathom',
+    description: 'Six feet of line, cut from the dry end. They always kept back enough to climb.',
+    perks: [{ kind: 'missLimit', by: 1 }],
+    price: 1600,
+  },
+  {
+    id: 'waxed-cork',
+    name: 'Waxed Cork',
+    description: 'It has been in so long that it is part of the flask. You are the better for not trying it.',
+    perks: [
+      { kind: 'stat', stat: 'maxHealth', times: 1.25 },
+      { kind: 'stat', stat: 'phialHeal', times: 0.6 },
+    ],
+    price: 1200,
+  },
+  {
+    id: 'empty-bowl',
+    name: 'Empty Bowl',
+    description: 'Scraped clean, and then scraped. Whatever strikes you finds that there is no more to be had.',
+    perks: [{ kind: 'trigger', when: { on: 'wound' }, gift: { give: 'pushback', rows: 1 } }],
+    price: 1600,
+  },
+  {
+    id: 'gilders-tip',
+    name: "Gilder's Tip",
+    description: 'A flat brush of squirrel hair, passed once over the cheek to make it cling. It will lay gold on anything.',
+    perks: [{ kind: 'trigger', when: { on: 'pop', least: 6 }, gift: { give: 'shot', shot: 'wild' } }],
+    price: 1200,
+  },
+  {
+    id: 'book-of-leaf',
+    name: 'Book of Leaf',
+    description: 'Twenty-five leaves, and tissue between. Turn a page too quickly and it is only a book of tissue.',
+    perks: [
+      { kind: 'stat', stat: 'moteGain', times: 1.2 },
+      { kind: 'humourPower', humour: 'gilt', factor: 1.2 },
+    ],
+    price: 1600,
   },
 ];
 

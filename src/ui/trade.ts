@@ -1,4 +1,4 @@
-// The two who can be dealt with: a merchant, for motes, and a smith, for shards.
+// The two who can be dealt with: a merchant, for motes, and a smith, for shards. Whoever hears oaths is in ./oath.ts.
 import { AREAS, WORDS } from '../data/areas';
 import { MAX_PLUS } from '../data/tuning-gear';
 import { nodeOf } from '../world/area';
@@ -23,7 +23,7 @@ export function talkOf({ first, again, after }: Keeper, visits: number, over: bo
 /** The one at the node stood at. */
 export function keeperHere(game: GameState): { who: string; words: Keeper } | null {
   const node = nodeOf(AREAS[game.area], game.at);
-  if (node.kind !== 'merchant' && node.kind !== 'smith') return null;
+  if (node.kind !== 'merchant' && node.kind !== 'smith' && node.kind !== 'oaths') return null;
   return { who: node.who, words: WORDS[game.area].keepers[node.who] };
 }
 

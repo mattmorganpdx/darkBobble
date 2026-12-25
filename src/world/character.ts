@@ -1,4 +1,5 @@
 import { CHARMS } from '../data/charms';
+import { OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
@@ -35,6 +36,8 @@ export function newCharacter(origin: OriginId): Character {
     equippedCharms: [...charms],
     charmSlots: CHARM_SLOTS,
     inventory: { shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0, ...goods },
+    oath: null,
+    oaths: {},
   };
 }
 
@@ -82,7 +85,13 @@ export const growth = ({ level }: Pick<Character, 'level'>): number => 1 + LEVEL
 /** How many rites can be equipped. */
 export const riteSlots = ({ stats }: Character): number => RITE_SLOTS_AT.filter((needed) => stats.attunement >= needed).length;
 
-const worn = ({ sling, equippedCharms }: Character): Array<{ id: string; perks: GearPerk[] }> => [SLINGS[sling.id], ...equippedCharms.map((charm) => CHARMS[charm])];
+/** What the oath sworn does at the rank it has come to. Nothing before the first. */
+function oathWorn({ oath, oaths }: Character): Array<{ id: string; perks: GearPerk[] }> {
+  const rank = oath === null ? 0 : oaths[oath].rank;
+  return oath === null || rank === 0 ? [] : [{ id: oath, perks: OATHS[oath].bonus[rank - 1] }];
+}
+
+const worn = (character: Character): Array<{ id: string; perks: GearPerk[] }> => [SLINGS[character.sling.id], ...character.equippedCharms.map((charm) => CHARMS[charm]), ...oathWorn(character)];
 
 /** How much rarer Fortune and what is worn make finding nothing. */
 export function luckOf(character: Character): number {

@@ -72,7 +72,7 @@ describe.each(EVERY_AREA.map((area) => [area.id, area] as const))('%s', (id, are
   it('has words for everyone and everything in it', () => {
     const { keepers, messages, door, epitaph, descent, arrival } = WORDS[id];
     for (const node of nodes) {
-      if (node.kind === 'merchant' || node.kind === 'smith') expect(node.who.startsWith(keepers[node.who]?.short), node.who).toBe(true);
+      if (node.kind === 'merchant' || node.kind === 'smith' || node.kind === 'oaths') expect(node.who.startsWith(keepers[node.who]?.short), node.who).toBe(true);
       if (node.kind === 'wanderer') expect(WANDERERS[node.who]?.stages.map((s) => `${s.at.area}/${s.at.node}`), node.who).toContain(`${id}/${node.id}`);
     }
     for (const { first, again, after } of Object.values(keepers)) expect([first, ...again, ...after].every((lines) => lines.length > 0) && again.length > 0 && after.length > 0).toBe(true);

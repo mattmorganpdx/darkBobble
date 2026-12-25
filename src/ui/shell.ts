@@ -2,7 +2,7 @@
 import { button, el, wait } from './dom';
 import { Cloth } from './cloth';
 
-export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'wanderer' | 'travel' | 'well' | 'floor' | 'chamber' | 'death' | 'victory' | 'closing' | 'descent';
+export type ScreenName = 'title' | 'origins' | 'map' | 'lantern' | 'levelup' | 'equipment' | 'pick' | 'merchant' | 'smith' | 'wanderer' | 'oaths' | 'oath' | 'travel' | 'well' | 'floor' | 'chamber' | 'death' | 'victory' | 'closing' | 'descent';
 
 export interface Screen {
   name: ScreenName;

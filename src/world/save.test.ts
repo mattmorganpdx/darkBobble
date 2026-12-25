@@ -3,11 +3,13 @@ import { battle } from '../sim/battle';
 import V1 from './fixtures/save-v1.json';
 import V3 from './fixtures/save-v3.json';
 import V4 from './fixtures/save-v4.json';
+import V5 from './fixtures/save-v5.json';
 import { newCharacter } from './character';
 import { enterWell } from './deepwell';
 import { NO_WELL } from './place';
 import { handedOn, NO_RECORDS } from './records';
 import { enterChamber, finishChamber, newGame, travel } from './run';
+import { NO_DEEDS, swear } from './oaths';
 import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, VISITS_KEY, type StorageLike } from './save';
 import { done } from './test-kit';
 import { callOn } from './wanderers';
@@ -93,7 +95,7 @@ describe('saves', () => {
       expect(version).toBe(3);
       expect(opened).toEqual(['chapel/almonry/1:chest']);
       const { progress, met, read, battle: now, version: is, well, records, ...rest } = state;
-      expect(rest).toEqual(kept);
+      expect(rest).toEqual({ ...kept, character: { ...kept.character, oath: null, oaths: {} }, deeds: NO_DEEDS });
       expect([well, records]).toEqual([NO_WELL, NO_RECORDS]);
       expect(is).toBe(SAVE_VERSION);
       expect(progress).toEqual({ chapel: { kindled, cleared, shortcuts, slain: bossesSlain, opened: ['almonry:chest'] } });
@@ -127,7 +129,7 @@ describe('saves', () => {
 
     it('keep everything, with a well nobody has been down and no records', () => {
       expect(V4.version).toBe(4);
-      expect(state).toEqual({ ...V4, version: SAVE_VERSION, well: NO_WELL, records: NO_RECORDS });
+      expect(state).toEqual({ ...V4, version: SAVE_VERSION, character: { ...V4.character, oath: null, oaths: {} }, deeds: NO_DEEDS, well: NO_WELL, records: NO_RECORDS });
       expect(migrate(JSON.parse(JSON.stringify(state)))).toEqual(state);
     });
 
@@ -138,6 +140,17 @@ describe('saves', () => {
       expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(down) }))).toEqual(down);
       expect(handedOn(state).before).toEqual({ vigils: 1, motes: V4.character.lifetimeMotes, deaths: 1, cycles: 0 });
     });
+  });
+
+  // Written by the build before there were oaths: a Votary at level 9, two turns into the seventh floor of the Deepwell.
+  it('from version 5 have sworn to nothing, and may', () => {
+    expect(V5.version).toBe(5);
+    const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V5) }))!;
+    expect(state).toEqual({ ...V5, version: SAVE_VERSION, character: { ...V5.character, oath: null, oaths: {} }, deeds: NO_DEEDS });
+    expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
+    const out = { ...state, battle: null, well: { ...state.well, run: null }, area: 'chapel', at: 'unclaimed-stalls', from: null, lastLantern: 'door-lantern' };
+    const sworn = swear(out, 'wick-trimmers')!.state;
+    expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(sworn) }))).toEqual(sworn);
   });
 
   it('may have been in an area this build does not have', () => {
@@ -153,6 +166,9 @@ describe('saves', () => {
     ['missing its character', JSON.stringify({ ...good, character: undefined })],
     ['holding a stat that is not a number', JSON.stringify({ ...good, character: { ...good.character, stats: { vigor: 'x' } } })],
     ['holding gear nobody made', JSON.stringify({ ...good, character: { ...good.character, sling: { id: 'spoon', plus: 0 } } })],
+    ['sworn to nobody there is', JSON.stringify({ ...good, character: { ...good.character, oath: 'tinkers', oaths: { tinkers: { rank: 0, counts: {} } } } })],
+    ['sworn with nothing kept of it', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders' } })],
+    ['of a rank there is not', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders', oaths: { gilders: { rank: 6, counts: {} } } } })],
     ['with a tally that is not a count', JSON.stringify({ ...good, tally: { deaths: -1, turns: 0 } })],
     ['with progress that is not a list', JSON.stringify({ ...good, progress: { chapel: { kindled: 'all' } } })],
     ['with a chamber cleared that does not exist', JSON.stringify({ ...good, progress: done({ cleared: ['nowhere'] }) })],

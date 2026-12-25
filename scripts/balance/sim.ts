@@ -1,11 +1,11 @@
 // What the balance run needs from the game, in one module for Vite to load.
 import '../../src/areas/every';
-import '../../src/areas/every';
 
 export { rngOf } from '../../src/core/rng';
 export { AREAS, areasInOrder } from '../../src/data/areas';
 export { CHARMS } from '../../src/data/charms';
 export { ENEMIES } from '../../src/data/enemies';
+export { OATHS } from '../../src/data/oaths';
 export { RITES } from '../../src/data/rites';
 export { SLINGS } from '../../src/data/slings';
 export { battle } from '../../src/sim/battle';

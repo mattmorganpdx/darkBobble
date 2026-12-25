@@ -97,6 +97,7 @@ export const CHAPEL: AreaDef = {
     { id: 'choir-lantern', kind: 'lantern', name: NAMES['choir-lantern'], x: 0.42, y: 0.51 },
     { id: 'poor-box', kind: 'merchant', name: NAMES['poor-box'], who: 'Osk the Pew-Opener', x: 0.86, y: 0.47, stock: CHAPEL_STOCK },
     { id: 'cold-forge', kind: 'smith', name: NAMES['cold-forge'], who: 'Marl, Who Mends', x: 0.1, y: 0.58 },
+    { id: 'unclaimed-stalls', kind: 'oaths', name: NAMES['unclaimed-stalls'], who: 'Averil, Who Witnesses', x: 0.93, y: 0.65 },
     {
       id: 'font',
       kind: 'chamber',
@@ -196,6 +197,7 @@ export const CHAPEL: AreaDef = {
     ['font', 'sextons-walk'],
     ['sextons-walk', 'bell-rope'],
     ['bell-rope', 'chandlers-door'],
+    ['poor-box', 'unclaimed-stalls'],
   ],
   loot: CHAPEL_LOOT,
   shortcuts: [

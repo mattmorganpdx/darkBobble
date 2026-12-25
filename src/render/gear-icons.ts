@@ -30,8 +30,8 @@ const flameShape = (ctx: Ctx, x: number, y: number, r: number): void => {
   ctx.closePath();
 };
 
-/** `accord` is a `load` of a wild shot; `load` one of ember. `vespers` is a long `still`, and `sentence` a heavy `bolt`. */
-type GlyphName = RiteEffect['kind'] | 'accord' | 'vespers' | 'sentence' | ItemKind;
+/** `accord` is a `load` of a wild shot; `load` one of ember. `compline` is a `still` of two phases and `vespers` a longer one, and `sentence` a heavy `bolt`. */
+type GlyphName = RiteEffect['kind'] | 'accord' | 'vespers' | 'compline' | 'sentence' | ItemKind;
 
 const GLYPHS: Record<GlyphName, (ctx: Ctx) => void> = {
   /** A flame standing in a cup. */
@@ -112,6 +112,18 @@ const GLYPHS: Record<GlyphName, (ctx: Ctx) => void> = {
       ctx.fill();
     }
     for (const side of [-1, 1]) line(ctx, 0.12, [[side * 0.66, -0.7], [side * 0.82, -0.3], [side * 0.8, 0.14]]);
+  },
+  /** The same with two. */
+  compline(ctx) {
+    ctx.save();
+    ctx.translate(0, -0.3);
+    ctx.scale(0.66, 0.66);
+    GLYPHS.still(ctx);
+    ctx.restore();
+    for (const x of [-0.34, 0.34]) {
+      disc(ctx, x, 0.76, 0.19);
+      ctx.fill();
+    }
   },
   /** A lantern and its rays. */
   lamplight(ctx) {
@@ -243,6 +255,7 @@ const COLOURS: Record<GlyphName, string> = {
   unbind: '#ffe08a',
   still: '#b9dcf5',
   vespers: '#b9dcf5',
+  compline: '#b9dcf5',
   lamplight: '#ffd58a',
   reprieve: '#d9e6c8',
   bolt: '#cfe4ff',
@@ -260,7 +273,7 @@ type RiteMark = Pick<EquippedRite, 'effect'>;
 const HEAVY = 6;
 function nameOf({ effect }: RiteMark): GlyphName {
   if (effect.kind === 'load' && effect.shot === 'wild') return 'accord';
-  if (effect.kind === 'still' && effect.phases > 1) return 'vespers';
+  if (effect.kind === 'still' && effect.phases > 1) return effect.phases === 2 ? 'compline' : 'vespers';
   if (effect.kind === 'bolt' && effect.power >= HEAVY) return 'sentence';
   return effect.kind;
 }

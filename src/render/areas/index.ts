@@ -13,7 +13,11 @@ const FIGURES = new Map<string, string>();
 export function enlistTheme(id: string, theme: AreaTheme): void {
   THEMES[id] = theme;
   for (const [def, art] of Object.entries(theme.portraits)) PORTRAITS.set(def, art);
-  for (const [who, figure] of Object.entries(theme.figures ?? {})) FIGURES.set(who, figure);
+  enlistFigures(theme.figures ?? {});
+}
+/** Portraits of people, by the name or id they are asked for by. */
+export function enlistFigures(figures: Record<string, string>): void {
+  for (const [who, figure] of Object.entries(figures)) FIGURES.set(who, figure);
 }
 enlistTheme('chapel', chapel);
 

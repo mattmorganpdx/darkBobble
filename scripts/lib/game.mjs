@@ -12,7 +12,7 @@ export async function loadModules() {
   const load = (path) => vite.ssrLoadModule(path);
   await load('/src/areas/every.ts');
   const [sim, ...rest] = await Promise.all(
-    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'world/deepwell', 'world/place', 'world/floors', 'world/draws', 'world/records', 'data/deepwell', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'data/oaths', 'ui/oath-words', 'world/oaths', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'world/deepwell', 'world/place', 'world/floors', 'world/draws', 'world/records', 'data/deepwell', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
   return { modules: { ...Object.assign({}, ...rest), battle: sim.battle }, close: () => vite.close() };
 }

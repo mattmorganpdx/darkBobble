@@ -7,6 +7,7 @@ import { FOUNDRY_LOOT, FOUNDRY_PRIZES, FOUNDRY_STOCK } from '../data/areas/found
 import { GARDENS_LOOT, GARDENS_PRIZES, GARDENS_STOCK } from '../data/areas/gardens/gear';
 import { THRONE_LOOT, THRONE_PRIZES, THRONE_STOCK } from '../data/areas/throne/gear';
 import { CHARMS } from '../data/charms';
+import { OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
@@ -82,8 +83,9 @@ describe('the roster', () => {
   ];
   const ids = (items: Array<Item | null>): string[] => items.flatMap((item) => (item && 'id' in item ? [item.id] : []));
 
-  it('is 9 slings, 12 rites and 24 charms, each found in one area', () => {
-    expect([SLINGS, RITES, CHARMS].map((table) => Object.keys(table).length)).toEqual([9, 12, 24]);
+  it('is 9 slings, 12 rites and 24 charms, each found in one area, and the rest each given by one order', () => {
+    const given = Object.values(OATHS).flatMap(({ rewards }) => rewards.map(({ item }) => item));
+    expect([SLINGS, RITES, CHARMS].map((table) => Object.keys(table).filter((id) => !ids(given).includes(id)).length)).toEqual([9, 12, 24]);
     const later = (loot: AreaLoot, stock: Ware[], prizes: { elite: Item; boss: Item }): string[] => ids([...loot.chest.map((e) => e.item), ...stock.map((w) => w.item), prizes.elite, prizes.boss]);
     const placed = [
       ...new Set(ids(inChapel)),
@@ -92,6 +94,7 @@ describe('the roster', () => {
       ...later(GARDENS_LOOT, GARDENS_STOCK, GARDENS_PRIZES),
       ...later(FOUNDRY_LOOT, FOUNDRY_STOCK, FOUNDRY_PRIZES),
       ...later(THRONE_LOOT, THRONE_STOCK, THRONE_PRIZES),
+      ...ids(given),
     ];
     expect(placed.sort()).toEqual([...Object.keys(SLINGS), ...Object.keys(RITES), ...Object.keys(CHARMS)].sort());
   });

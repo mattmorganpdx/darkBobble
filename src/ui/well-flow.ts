@@ -16,6 +16,7 @@ import type { GameState } from '../world/types';
 import { floorGoal, floorScreen, recordLines, recordsList, turnList, wellLanternScreen, wellScreen, type WellLanternActions } from './deepwell';
 import { button, el, wait } from './dom';
 import type { Hint } from './hints';
+import { oathBook } from './oath-book';
 import { deathScreen, TOLD_AFTER, victoryScreen } from './outcome';
 import type { Screen, Shell } from './shell';
 import { count, midway, plural, relicsTaken } from './words';
@@ -134,7 +135,7 @@ export function wellFlow(host: WellHost) {
     host.whenOver(() => {
       audio.music('victory');
       if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
-      shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.`);
+      shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
       const onward = (): void => {
         if (!lantern) return toFloor();
         broken = recordLines(lantern.records, floor.number, won.state.well.run!.turns);
