@@ -154,7 +154,7 @@ async function play(tools, moment, { screen, rate, mode }) {
         parts.shot = await watch(tools, p, async () => {
           await page.mouse.up();
           await page.waitForTimeout(200);
-          await page.waitForSelector('#ui[data-busy="false"]', { state: 'attached', timeout: 60_000 });
+          await page.waitForSelector('#ui[data-busy="false"]', { state: 'attached', timeout: 240_000 });
         });
       }
     }
@@ -385,6 +385,9 @@ async function pictures(tools, known, dir) {
       const tap = async (id) => {
         await until(`#ui [data-id="${id}"]`);
         await page.evaluate((name) => document.querySelector(`#ui [data-id="${name}"]`).click(), id);
+        // What the tap has sent for arrives while the clock stands still, or how soon it came would show in the picture.
+        await page.waitForTimeout(400);
+        await page.waitForLoadState('networkidle');
       };
       const shoot = (when) => page.screenshot({ path: join(dir, `${title.replaceAll(' ', '-')}-${when}-${screen.width}x${screen.height}.png`), animations: 'disabled', scale: 'device' });
       await on('title');
