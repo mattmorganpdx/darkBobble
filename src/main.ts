@@ -1,5 +1,5 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
-import { areasOf, expectAreas, isLoaded, loadAreas, OATH_BOOK, OPTIONS, theOptions, theWell } from './areas';
+import { areasOf, expectAreas, FAR, isLoaded, loadAreas, OATH_BOOK, OPTIONS, theFar, theOptions, theWell } from './areas';
 import { createAudio } from './audio';
 import { AREAS, WORDS } from './data/areas';
 import { OATHS } from './data/oaths';
@@ -93,7 +93,7 @@ const here = (state: GameState): AreaNode => nodeOf(AREAS[state.area], state.at)
 
 function toTitle(): void {
   audio.music('title');
-  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), options: () => void openOptions(), well: () => void toWell(toTitle), records: () => void records() }));
+  void shell.fadeTo(() => titleScreen(game, game && game.cycle > 1 && isLoaded(FAR) ? theFar().cycleNote(game.cycle) : null, { resume: () => void resume(), begin: () => void begin(), options: () => void openOptions(), well: () => void toWell(toTitle), records: () => void records() }));
 }
 
 async function begin(): Promise<void> {
@@ -179,7 +179,8 @@ function toMap(): void {
   const boss = AREAS[game!.area].nodes.find((n) => n.kind === 'boss');
   const below = boss && wayDown(game!, boss);
   if (below) expectAreas([below.id]);
-  if (isWellOpen(game!)) expectAreas([WELL]);
+  if (AREAS[game!.area].last) expectAreas([FAR]);
+  if (isWellOpen(game!)) expectAreas([WELL, FAR]);
   if (AREAS[game!.area].nodes.some((n) => n.kind === 'oaths')) expectAreas([OATH_BOOK]);
   void shell.fadeTo(() => mapOf(game!));
 }
@@ -257,14 +258,14 @@ async function toEnding(steps: Travelled[]): Promise<void> {
     commit(steps[steps.length - 1].state);
     await map!.walk(steps);
   }
-  toClosing();
+  await toClosing();
 }
 
 /** The next cycle, from the first Lantern. */
-function goUp(): void {
+async function goUp(): Promise<void> {
   const { ending } = WORDS[game!.area];
   const turned = turnVigil(game!);
-  if (!turned) return;
+  if (!turned || !(await canReach(areasOf(turned.state)))) return;
   audio.ui('travel');
   arrive(turned, ending?.again);
 }
@@ -377,16 +378,18 @@ function win(state: GameState, fight: BattleState): void {
     shell.put(victoryScreen({ chamber: node.name, won, relics }, () => {
       // There is something to lose now.
       void askToKeep();
-      leaveField(won.slain ? toClosing : toMap);
+      leaveField(won.slain ? () => void toClosing() : toMap);
     }));
   };
 }
 
-function toClosing(): void {
+async function toClosing(): Promise<void> {
   audio.music(canTurn(game!, here(game!)) ? 'title' : 'lantern');
   const below = wayDown(game!, here(game!));
   if (below) expectAreas([below.id]);
-  void shell.fadeTo(() => closingScreen(game!, below, { descend: () => void goDown([]), turn: goUp, stay: toMap }));
+  // What the next cycle changes is told here, if it can be had soon enough. To go there it must be.
+  else await Promise.race([loadAreas([FAR]).catch(() => {}), wait(TITLE_WAITS)]);
+  void shell.fadeTo(() => closingScreen(game!, below, isLoaded(FAR) ? theFar().turnNote(game!.cycle + 1) : null, { descend: () => void goDown([]), turn: () => void goUp(), stay: toMap }));
 }
 
 function goBack(state: GameState, fight: BattleState): void {
@@ -575,7 +578,8 @@ const well = (): WellFlow => (flow ??= theWell().wellFlow({
 }));
 
 async function toWell(back: () => void): Promise<void> {
-  if (await canReach([WELL])) well().toHead(back);
+  // What is worn may be from the far end, and going in works out what it does.
+  if (await canReach([WELL, FAR])) well().toHead(back);
 }
 
 /** Over whatever screen is up. `then` is what closing them does. */
@@ -618,7 +622,7 @@ function toKeeper(): void {
 
 const keeperOf = (): Screen =>
   here(game!).kind === 'smith'
-    ? smithScreen(game!, dealing, { choose: (chosen) => deal({ chosen }), reinforce: mend, leave: toMap })
+    ? smithScreen(game!, dealing, { choose: (chosen) => deal({ chosen }), reinforce: mend, infuse: (id) => void toInfuse(id), leave: toMap })
     : merchantScreen(game!, dealing, { turn: (side) => deal({ side, chosen: null }), choose: (chosen) => deal({ chosen }), buy: (ware) => void buyWare(ware), sell: (item) => void sellItem(item), leave: toMap });
 
 function deal(change: Partial<Dealing>): void {
@@ -671,6 +675,11 @@ function mend(id: string): void {
   commit(done.state);
   audio.ui('reinforce', done.sling.plus);
   tell(keeperHere(game!)!.words.served, `${slingName(done.sling)}.`, { chosen: id, fresh: id });
+}
+
+/** The smith's other work, for a sling that will take no more shards. */
+async function toInfuse(id: string): Promise<void> {
+  if (await canReach([FAR])) theFar().workLees({ shell, audio, game: () => game!, commit, back: () => deal({ chosen: id }) }, id);
 }
 
 /** Redraws after a deal is done, with what was said and what changed hands. */

@@ -45,7 +45,7 @@ function hitsOn({ state }: Turn, enemy: Enemy, { landed, freed, pierced, driven,
   }
   const near = freed.filter((f) => touches(f.at));
   const isWeak = ({ humour }: Freed): boolean => weakness !== undefined && humour === weakness;
-  const harmOf = (orbs: Freed[]): number => power * orbs.reduce((sum, f) => sum + (isWeak(f) ? WEAK_FACTOR : 1) * humourFactor(state, f.humour), 0) * all;
+  const harmOf = (orbs: Freed[]): number => power * orbs.reduce((sum, f) => sum + (isWeak(f) ? (state.rules?.weak ?? WEAK_FACTOR) : 1) * humourFactor(state, f.humour), 0) * all;
   const plate = (armour + auraOn(state, enemy).armour) * state.scale.guard;
   const whole = harmOf(near);
   const dulled = whole > 0 && plate > 0 ? Math.max(1, harmOf(near.filter(isWeak)) + Math.max(0, harmOf(near.filter((f) => !isWeak(f))) - plate)) : whole;

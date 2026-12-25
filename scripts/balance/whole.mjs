@@ -3,6 +3,7 @@
 // bot buys, mends and wears what it can (./outfit.mjs) and spends what is left on levels. ./ways.mjs has the way it takes.
 import { play } from './bots.mjs';
 import { characterOf, levelOf } from './builds.mjs';
+import { carriedOver } from './carried.mjs';
 import { dress, isMendable, shop } from './outfit.mjs';
 import { WAYS } from './ways.mjs';
 
@@ -18,10 +19,11 @@ const STUBBORN = 3;
 /**
  * Plays `areas` of them, from the top, one cycle after another. Gives back a leg for each area come to: `kill` is the
  * level its boss died at, or `null` if the run ended there. `aim` and `readsIntents` are as for `play`. If it `isBare`, all it
- * ever does with its motes is level, and it wears nothing it finds.
+ * ever does with its motes is level, and it wears nothing it finds. From a later `cycle` than the first, it begins as
+ * somebody who has just finished the one before.
  */
-export function playRun(sim, build, seed, aim, readsIntents, areas, isBare) {
-  let game = { ...sim.newGame(build.origin, seed), character: characterOf(sim, build) };
+export function playRun(sim, build, seed, aim, readsIntents, areas, isBare, cycle = 1) {
+  let game = { ...sim.newGame(build.origin, seed), character: cycle > 1 ? carriedOver(sim, build, cycle) : characterOf(sim, build), cycle };
   const legs = [];
   while (legs.length < areas) {
     const { state, leg } = playArea(sim, build, game, aim, readsIntents, isBare);
@@ -38,7 +40,7 @@ function playArea(sim, build, from, aim, readsIntents, isBare) {
   const way = WAYS[area.id];
   if (!way) throw new Error(`Nobody has said how to go down ${area.id}: see scripts/balance/ways.mjs`);
   const door = way.at(-1);
-  const leg = { area: area.id, cycle: game.cycle, enter: 0, kill: null, plus: 0, sling: '', deaths: [], chambers: 0, turns: 0, banked: 0, lost: 0 };
+  const leg = { area: area.id, cycle: game.cycle, enter: 0, kill: null, plus: 0, sling: '', deaths: [], tries: [], chambers: 0, turns: 0, banked: 0, lost: 0 };
   /** Deaths at the boss since the last level. */
   let beaten = 0;
 
@@ -82,7 +84,7 @@ function playArea(sim, build, from, aim, readsIntents, isBare) {
       mend();
     }
     while (canAfford()) {
-      const raised = sim.raise(game, levelOf(build, game.character.level - 1));
+      const raised = sim.raise(game, levelOf(build, game.character.level - 1, game.character));
       game = raised.state;
       leg.banked += raised.cost;
       beaten = 0;
@@ -144,6 +146,7 @@ function playArea(sim, build, from, aim, readsIntents, isBare) {
     const { state, chamber, loadout, carried, seed } = sim.enterChamber(game);
     const fight = play(sim, chamber, loadout, carried, seed, aim, readsIntents);
     leg.chambers++;
+    leg.tries.push({ node: to, won: fight.won });
     leg.turns += fight.turns;
     if (fight.won) {
       const won = sim.finishChamber(state, fight.state);

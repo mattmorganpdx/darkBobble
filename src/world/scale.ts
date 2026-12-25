@@ -1,5 +1,5 @@
 // How far down an area is, in numbers.
-import { CYCLE_STEP, DEPTHS, PASS_OVER, type Depth } from '../data/tuning-world';
+import { CYCLE_STEP, CYCLE_TAPER, DEPTHS, PASS_OVER, type Depth } from '../data/tuning-world';
 import type { Scale } from '../sim/types';
 import { sketchOf } from '../data/areas';
 import { levelCost } from './character';
@@ -9,8 +9,10 @@ const depthOf = ({ depth }: Pick<AreaDef, 'depth'>): Depth => DEPTHS[Math.max(1,
 
 export function scaleFor(area: Pick<AreaDef, 'depth'>, cycle: number): Scale {
   const own = depthOf(area);
-  const at = (part: keyof Scale): number => own[part] + CYCLE_STEP[part] * (cycle - 1);
-  return { health: at('health'), harm: at('harm'), guard: at('guard'), motes: at('motes') };
+  /** Steps since the first cycle. */
+  const taken = (part: keyof Scale): number => Math.min(cycle, CYCLE_TAPER.after) - 1 + CYCLE_TAPER[part] * Math.max(0, cycle - CYCLE_TAPER.after);
+  const at = (part: keyof typeof CYCLE_STEP): number => own[part] + CYCLE_STEP[part] * taken(part);
+  return { health: own.health + own.healthAgain * taken('health'), harm: at('harm'), guard: at('guard'), motes: at('motes') };
 }
 
 export const shardsAt = (area: Pick<AreaDef, 'depth'>): number => depthOf(area).shards;

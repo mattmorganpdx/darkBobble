@@ -1,10 +1,14 @@
 // The Vigil turning (GDD §6.4): the last boss is dead, and it all begins again, harder. In the style of ./run.
 import { AREAS, FIRST_AREA } from '../data/areas';
+import { CYCLES } from '../data/cycles';
 import { nodeOf } from './area';
 import { counted, keepOath } from './oaths';
 import { progressIn } from './progress';
 import { restAt } from './run';
-import type { AreaNode, Arrived, GameState } from './types';
+import type { AreaNode, Arrived, CycleChange, GameState } from './types';
+
+/** What this cycle is the first to have. None in the first, nor once everything has come. */
+export const changeOf = (cycle: number): CycleChange | undefined => CYCLES[cycle - 2];
 
 /** Whether the cycle can be ended from this boss's door: the boss is dead, and there is nothing further down. */
 export const canTurn = (state: GameState, node: AreaNode): boolean => AREAS[state.area].last === true && node.kind === 'boss' && progressIn(state).slain.includes(node.boss);

@@ -1,6 +1,7 @@
 // What gear and goods are called and do, in plain words worked out from their data. No DOM, so it can be tested in Node.
 import { CHARMS } from '../data/charms';
 import { ENEMIES } from '../data/enemies';
+import { INFUSIONS } from '../data/far';
 import { GOODS_WORDS } from '../data/goods';
 import { ORIGINS } from '../data/origins';
 import { riteLine, RITES } from '../data/rites';
@@ -78,6 +79,8 @@ function giftOf(gift: PerkGift, on: PerkTrigger['on']): string {
       return `gain ${plural(gift.amount, 'mote')}`;
     case 'heal':
       return `recover ${gift.amount} health`;
+    case 'mend':
+      return `recover ${percent(gift.share)} of your health`;
     case 'charge':
       return `gain ${gift.amount} charge`;
     case 'ward':
@@ -189,7 +192,9 @@ export function effectsOf(item: Item): string[] {
   }
 }
 
-export const slingName = ({ id, plus }: OwnedSling): string => `${SLINGS[id].name}${plus > 0 ? ` +${plus}` : ''}`;
+export const slingName = ({ id, plus, infused }: OwnedSling): string => `${SLINGS[id].name}${plus > 0 ? ` +${plus}` : ''}${infused ? `, ${INFUSIONS[infused].name.toLowerCase()}` : ''}`;
+/** What has been worked into it does, or nothing. */
+export const infusionWords = (infused: string | undefined): string => (infused ? INFUSIONS[infused].perks.map(perkWords).join(' ') : '');
 
 /** As `nameOf`, with how far a sling that is owned has been reinforced. */
 export function ownName({ sling, slings }: Character, item: Item): string {

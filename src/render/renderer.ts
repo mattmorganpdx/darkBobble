@@ -215,6 +215,7 @@ export class Renderer {
   private boonFlare: Boons = { still: 0, ward: 0, mend: 0, pitch: 0 };
   /** When the Gloam stopped, on the idle clock. */
   private stilledAt = 0;
+  private hushed = false;
   private wardSince = 0;
   private ribbons: Ribbon[] = [];
   private pouchSince = -Infinity;
@@ -322,6 +323,7 @@ export class Renderer {
     this.sling = state.loadout.sling;
     this.hand = emptyHand();
     this.boons = { ...state.boons };
+    this.hushed = state.rules?.hushed === true;
     this.boonFlare = { still: 0, ward: 0, mend: 0, pitch: 0 };
     this.stilledAt = this.idle;
     this.wardSince = this.clock;
@@ -1493,6 +1495,7 @@ export class Renderer {
       gallery,
       icons,
       stilled,
+      hushed: this.hushed,
       place: (p) => this.toScreen({ x: p.x, y: p.y - this.scroll * ROW_PITCH }),
     };
   }

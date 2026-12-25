@@ -2,7 +2,7 @@
 import { ENEMIES } from '../data/enemies';
 import { distance, shapeCells } from './grid';
 import { NO_SCALE } from './tuning';
-import type { BattleEvent, BattleState, CellRef, Enemy, EnemyAction, EnemyDef, Scale } from './types';
+import type { BattleEvent, BattleState, CellRef, Enemy, EnemyAction, EnemyDef, FightRules, Scale } from './types';
 
 export function defOf({ def }: Pick<Enemy, 'def'>): EnemyDef {
   const found = ENEMIES[def];
@@ -39,11 +39,15 @@ export function choose({ scale }: Pick<BattleState, 'scale'>, enemy: Enemy, step
 /** The health it starts with. */
 export const healthOf = (def: string, scale: Scale = NO_SCALE): number => Math.round((ENEMIES[def]?.health ?? 1) * scale.health);
 
-export function newEnemy(id: number, def: string, at: CellRef, scale: Scale = NO_SCALE): Enemy {
-  const { shape, pattern, shield } = defOf({ def });
-  const health = healthOf(def, scale);
-  const enemy: Enemy = { id, def, cells: shapeCells(at, shape), health, maxHealth: health, step: 0, phase: 0, countdown: 0, intent: pattern[0], staggered: false, ...(shield && { shielded: true as const }) };
+/** `rules` are for one that is there as the chamber begins. One called later has heard nothing. */
+export function newEnemy(id: number, def: string, at: CellRef, scale: Scale = NO_SCALE, { roused, eager = 0 }: FightRules = {}): Enemy {
+  const { shape, pattern, shield, boss, phases = [] } = defOf({ def });
+  const isRoused = !!roused && boss === true && phases.length > 0;
+  const maxHealth = healthOf(def, scale);
+  const health = isRoused ? Math.round(maxHealth * roused) : maxHealth;
+  const enemy: Enemy = { id, def, cells: shapeCells(at, shape), health, maxHealth, step: 0, phase: isRoused ? 1 : 0, countdown: 0, intent: pattern[0], staggered: false, ...(shield && { shielded: true as const }) };
   choose({ scale }, enemy, 0);
+  enemy.countdown = Math.max(1, enemy.countdown - eager);
   return enemy;
 }
 

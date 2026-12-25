@@ -34,7 +34,7 @@ const start: BattleApi['start'] = (chamber, loadout, carried, seed) => {
     phase: 'playing',
     turn: 0,
     rows: chamber.rows.map((row) => row.map((cell) => cell && { ...cell })),
-    enemies: chamber.enemies.map(({ def, at }, id) => newEnemy(id, def, at, chamber.scale)),
+    enemies: chamber.enemies.map(({ def, at }, id) => newEnemy(id, def, at, chamber.scale, chamber.rules)),
     scroll: 0,
     misses: 0,
     missLimit: chamber.missLimit,
@@ -52,6 +52,7 @@ const start: BattleApi['start'] = (chamber, loadout, carried, seed) => {
     loot: [],
     spent: [],
     scale: { ...(chamber.scale ?? NO_SCALE) },
+    ...(chamber.rules && { rules: { ...chamber.rules } }),
     rng: seed,
   };
   state.missLimit = Math.max(1, chamber.missLimit + perksOf(state, 'missLimit').reduce((sum, p) => sum + p.by, 0));

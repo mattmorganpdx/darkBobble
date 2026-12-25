@@ -5,6 +5,7 @@ import V1 from './fixtures/save-v1.json';
 import V3 from './fixtures/save-v3.json';
 import V4 from './fixtures/save-v4.json';
 import V5 from './fixtures/save-v5.json';
+import V6 from './fixtures/save-v6.json';
 import { enterChamber, newGame, travel } from './run';
 import { load, migrate, SAVE_KEY, SAVE_VERSION, type StorageLike } from './save';
 import type { GameState } from './types';
@@ -55,7 +56,7 @@ describe('a backup', () => {
     expect(readBackup(JSON.stringify(state, null, 2))).toEqual({ state });
   });
 
-  it.each([['1', V1], ['3', V3], ['4', V4], ['5', V5]])('from version %s is brought up to this one', (_, old) => {
+  it.each([['1', V1], ['3', V3], ['4', V4], ['5', V5], ['6', V6]])('from version %s is brought up to this one', (_, old) => {
     for (const text of [wrapped(old), JSON.stringify(old)]) {
       const read = readBackup(text);
       expect(read).toEqual({ state: migrate(old) });

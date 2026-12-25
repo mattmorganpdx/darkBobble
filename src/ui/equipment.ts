@@ -7,7 +7,7 @@ import { equipCharm, equipRite, equipSling, removeCharm, removeRite } from '../w
 import { GOODS, type Character, type Equipped, type GameState, type Inventory, type Item, type OwnedSling } from '../world/types';
 import { art, button, el } from './dom';
 import { itemArt, slotArt } from './gear-art';
-import { describe, effectsOf, nameOf, riteCost, slingFigures, slingName } from './gear-words';
+import { describe, effectsOf, infusionWords, nameOf, riteCost, slingFigures, slingName } from './gear-words';
 import { changeLine, heading, plate, row, type RowPress } from './pieces';
 import type { Screen } from './shell';
 import { compare, figuresOf } from './words';
@@ -25,7 +25,7 @@ const figures = (character: Character, sling: OwnedSling): HTMLElement =>
 
 export const slingRow = (character: Character, sling: OwnedSling, on?: RowPress, tag?: string): HTMLElement => {
   const item: Item = { kind: 'sling', id: sling.id };
-  return row({ icon: itemArt(item), name: slingName(sling), tag, lines: [effectsOf(item).join(' '), figures(character, sling)] }, on);
+  return row({ icon: itemArt(item), name: slingName(sling), tag, lines: [[...effectsOf(item), infusionWords(sling.infused)].join(' ').trim(), figures(character, sling)] }, on);
 };
 
 const gearRow = (item: Extract<Item, { id: string }>, on?: RowPress, tag?: string): HTMLElement =>
@@ -58,7 +58,7 @@ function slots(character: Character, on?: (slot: Slot) => RowPress): HTMLElement
 }
 
 const goodsRows = (inventory: Inventory, all: boolean): HTMLElement[] =>
-  GOODS.filter((kind) => all || inventory[kind] > 0).map((kind) => {
+  GOODS.filter((kind) => (all && kind !== 'lees') || inventory[kind] > 0).map((kind) => {
     const node = row({ icon: itemArt({ kind, count: 1 }), name: GOODS_WORDS[kind].one, lines: [GOODS_WORDS[kind].does], side: String(inventory[kind]) });
     if (inventory[kind] === 0) node.classList.add('none');
     return node;

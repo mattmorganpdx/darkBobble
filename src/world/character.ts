@@ -1,4 +1,5 @@
 import { CHARMS } from '../data/charms';
+import { INFUSIONS } from '../data/far';
 import { OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
@@ -35,7 +36,7 @@ export function newCharacter(origin: OriginId): Character {
     charms: [...charms],
     equippedCharms: [...charms],
     charmSlots: CHARM_SLOTS,
-    inventory: { shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0, ...goods },
+    inventory: { shards: 0, keys: 0, lees: 0, pitch: 0, cure: 0, wick: 0, ...goods },
     oath: null,
     oaths: {},
   };
@@ -91,7 +92,9 @@ function oathWorn({ oath, oaths }: Character): Array<{ id: string; perks: GearPe
   return oath === null || rank === 0 ? [] : [{ id: oath, perks: OATHS[oath].bonus[rank - 1] }];
 }
 
-const worn = (character: Character): Array<{ id: string; perks: GearPerk[] }> => [SLINGS[character.sling.id], ...character.equippedCharms.map((charm) => CHARMS[charm]), ...oathWorn(character)];
+const inSling = ({ id, infused }: Character['sling']): { id: string; perks: GearPerk[] } => ({ id, perks: [...SLINGS[id].perks, ...(infused ? INFUSIONS[infused].perks : [])] });
+
+const worn = (character: Character): Array<{ id: string; perks: GearPerk[] }> => [inSling(character.sling), ...character.equippedCharms.map((charm) => CHARMS[charm]), ...oathWorn(character)];
 
 /** How much rarer Fortune and what is worn make finding nothing. */
 export function luckOf(character: Character): number {

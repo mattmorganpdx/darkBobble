@@ -54,6 +54,7 @@ The Chapel is in the main chunk. Every other area is a chunk of its own, and unt
 - The Deepwell is no area, but its flow, screens and generator are a chunk that is asked for in the same way, by the id `WELL`. It draws on every area there is, a stretch of five floors at a time: `areasBelow(state)` in `src/world/draws.ts` says which.
 - The options and the backup are a chunk, `src/ui/options.ts`, asked for as `OPTIONS`. Nothing in the first chunk may import it: what must hold from the start is in `src/ui/apply.ts`.
 - `areasOf(state)` in `src/areas/index.ts` is what a saved state needs before it can go on. Whatever else comes to need more says so there.
+- The gear of the far end of the game, and the screen for lees, are a chunk, `src/areas/far.ts`, asked for as `FAR` by anybody past the first cycle, in the Deepwell, or who owns any of it. `src/data/far.ts` is always there, with the ids of all of it, so that a save can be read.
 - What is said and shown of oaths is a chunk too, `src/areas/oaths.ts`, and is asked for in the same way, as `OATH_BOOK`. Its rules are not: the world always has those.
 - `expectAreas([id])` loads what will soon be wanted, and says nothing if it cannot.
 - Without a screen, `await loadAreas([id, ...])` rejects if one cannot be had, and may be called again.
@@ -76,7 +77,10 @@ Write every enemy, and every cache of motes, **as if the area were the Chapel**,
 - **Health** also multiplies what `mend` gives back and what `explodes` does. **Harm** is strikes. **Guard** is poise and armour. **Motes** are for orbs, the slain and caches, and merchants' prices go up by the same (GDD §5.6). **Shards** multiply each lot found.
 - The first three follow what the character who enters has grown to, with the level and the sling in the table (GDD §5.1). So an enemy written for one area can be met in another. Keep it so. If health runs ahead of what a character does, an enemy that can be dropped hides it, and a **rooted** one becomes a wall. If guard runs ahead of what an orb does, by however little, a parry takes four orbs in place of three: `src/world/scale.test.ts` fails if it does.
 - What is counted in cells, rows or turns is never scaled.
-- Each cycle after the first adds `CYCLE_STEP` to all of them.
+- Each cycle after the first adds `CYCLE_STEP` to harm, guard and motes, and `healthAgain` to health, which is by depth. Past the third, `CYCLE_TAPER` has each add less.
+- **What is rooted** is worn down, not dropped: on most turns by the strike and about half an orb's worth beside it. Strikes grow with Finesse and levels alone. They are worth 0.6 of an orb to a new character and 0.25 to one at level 36, so health that keeps up with what an orb does runs ahead of what wears a rooted enemy down, and the Sexton was a wall in the second cycle. `healthAgain` follows the wear, for whoever comes to that area, and `src/world/scale.test.ts` holds it to that.
+- **Harm** stays a hair under what health has grown by. At a hair over, the fourth blow of two Gutterings killed somebody who would have stood it in the first cycle.
+- **How a clot hangs** matters more than any of this: the same Gloam at the same scale may be won once in ten times or nine. The first cycle's clots were looked at. Those of the next six are chosen by `pnpm balance --deals`, which prints `FAIR_DEALS` for `src/data/cycle-changes.ts`. Run it again when the numbers of an area, or a cycle's rules, have moved.
 - An area whose chambers give 4500 to 5200 motes in its own numbers when each is won once is worth about seven levels, with something over for merchants. `pnpm balance --area <id>` ends by saying what yours is worth.
 
 Aim for the Chapel's win rates: the first chamber gentle, ordinary ones 75 to 90% for the greedy bot, an elite 50 to 65%, the boss 20 to 35% at the level of entry and 60 to 75% five levels on.
@@ -91,7 +95,7 @@ What came out for the greedy bot, 240 games a chamber (`pnpm balance --all`), an
 | Gardens | 63 to 91% | 59% | 30% | 61% | 21 | 27 | 2 |
 | Foundry | 71 to 87% | 55% | 30% | 62% | 29 | 33 | 3 |
 | Throne | 72 to 91% | 52% | 25% | 65% | 34 | 40 | 5 |
-| Chapel, cycle 2 | | | | | 43 | 47 | 6 |
+| Chapel, cycle 2 | | | | | 43 | 46 | 1 |
 
 With `--bare`, levels and nothing else, the Chapel costs four deaths and the Chandler falls at level 6. A whole game is kinder than the chambers one by one because of charms and rites, which `DEPTHS` does not count.
 
@@ -221,6 +225,7 @@ The `throne` is marked `last` in its `AreaDef`, and has `ending` in its words. W
 | `pnpm check` | Types, the build and its size. `src/areas/areas.test.ts`: that the area has all it needs with only the Chapel beside it. `src/world/areas.test.ts`: the map, the words, the loot, the wanderers' places, and 250 clots of every chamber. `src/sim/gloam.test.ts`: random battles leave the board whole. `src/render/renderer.test.ts` and `foes.test.ts`: the screen keeps up with the sim from its events. `src/render/areas/areas.test.ts`: a portrait for every enemy in every phase, the walls and the map at three sizes. `src/audio/score.test.ts`: the music |
 | `pnpm balance --area <id>` | Win rates at the level and with the sling it is made for, and what a pass is worth. `--all` has a line for every area |
 | `pnpm balance --whole` | Whole games, with levels, gear and merchants: levels on entry and deaths by area. Say how to go down a new area in `scripts/balance/ways.mjs` |
+| `pnpm balance --whole --cycle 3` | The same from a later cycle, for somebody who has finished the one before, with how often each chamber was won. None should be under 15% |
 | `pnpm audio-check` | Every track, and every sound of an enemy's own, for loudness |
 | `pnpm shot --area <id> --all` | A picture of the map, every chamber, every person and the ending, in `shots/<id>`. Look at them |
 | `pnpm e2e` and `pnpm check:offline` | That the game still plays |

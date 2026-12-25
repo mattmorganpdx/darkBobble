@@ -127,6 +127,8 @@ export function merchantScreen(game: GameState, { talk, side, chosen, fresh }: D
 export interface SmithActions {
   choose(id: string): void;
   reinforce(id: string): void;
+  /** To work lees into a sling that will take no more shards. */
+  infuse(id: string): void;
   leave(): void;
 }
 
@@ -166,7 +168,7 @@ export function smithScreen(game: GameState, { talk, chosen, fresh }: Pick<Deali
           'div',
           { class: 'pair' },
           button('Leave', on.leave, { cue: 'back', id: 'leave' }),
-          button(cost === null ? 'Finished' : short > 0 ? `${plural(short, 'shard')} short` : [el('span', {}, 'Reinforce'), el('small', {}, plural(cost, 'shard'))], () => on.reinforce(sling.id), {
+          cost === null && character.inventory.lees + (sling.infused ? 1 : 0) > 0 ? button('Work in lees', () => on.infuse(sling.id), { look: 'main', id: 'infuse' }) : button(cost === null ? 'Finished' : short > 0 ? `${plural(short, 'shard')} short` : [el('span', {}, 'Reinforce'), el('small', {}, plural(cost, 'shard'))], () => on.reinforce(sling.id), {
             look: 'main',
             cue: 'none',
             off: cost === null || short > 0,

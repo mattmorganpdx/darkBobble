@@ -22,7 +22,7 @@ export const CHARM_SLOTS = 2;
 export const MAX_CHARM_SLOTS = 4;
 
 /** In motes, each. */
-export const GOODS_PRICE: Record<Goods, number> = { shards: 260, keys: 500, pitch: 90, cure: 120, wick: 150 };
+export const GOODS_PRICE: Record<Goods, number> = { shards: 260, keys: 500, lees: 1200, pitch: 90, cure: 120, wick: 150 };
 /** Share of its price that a merchant pays for a thing. */
 export const SELL_SHARE = 0.25;
 /** What finding gear already owned gives instead. */

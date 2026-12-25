@@ -22,6 +22,12 @@ export const GOODS_WORDS: Record<Goods, GoodsWords> = {
     does: 'Opens one locked chest, and stays in the lock.',
     description: 'Every verger carried a ring of them. The rings are easier to find than the vergers.',
   },
+  lees: {
+    one: 'Lees',
+    many: 'Lees',
+    does: 'A smith works these into a sling that will take no more shards.',
+    description: 'What settles at the bottom, when there is a bottom. It has forgotten its colour, and kept its weight.',
+  },
   pitch: {
     one: 'Pitch flask',
     many: 'Pitch flasks',

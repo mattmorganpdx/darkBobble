@@ -4,8 +4,8 @@ import { rngOf, seedFrom } from '../core/rng';
 import { areaOf } from '../data/areas';
 import { TURNS } from '../data/deepwell';
 import { ENEMIES } from '../data/enemies';
-import { BOSSES, CACHE, FLOORS_PER_AREA, FLOOR_EASE, FLOOR_GOALS, GROUPS_AT, LEAST_MISSES, MIX, MOST_ROWS, MOST_SHARE, MOST_SUNK, MOTES_PER_FLOOR, TURNS_AT, WARDENS } from '../data/tuning-deepwell';
-import { DEPTHS } from '../data/tuning-world';
+import { BOSSES, CACHE, FLOORS_PER_AREA, FLOOR_EASE, FLOOR_GOALS, GROUPS_AT, LEAST_MISSES, LEVEL_COUNTS, MIX, MOST_ROWS, MOST_SHARE, MOTES_PER_FLOOR, TURNS_AT, WARDENS } from '../data/tuning-deepwell';
+import { DEPTHS, MOST_SUNK } from '../data/tuning-world';
 import { HUMOURS, type ChamberDef, type Goal, type Humour, type Loadout, type Scale } from '../sim/types';
 import { hasChamber } from './area';
 import { chamberProblems, generateChamber } from './chamber';
@@ -43,18 +43,18 @@ export function depthOfLevel(level: number): number {
   return Math.max(1, 1 + i + (level - middles[i]) / (middles[i + 1] - middles[i]));
 }
 
-/** How far down a floor lies, in areas, for whoever began at this level. */
-export const depthOfFloor = (floor: number, level: number): number => Math.hypot(depthOfLevel(level), (floor - 1) / FLOORS_PER_AREA);
+/** How far down a floor lies, in areas, for whoever began at this level. `counts` is how much of the level goes into it. */
+export const depthOfFloor = (floor: number, level: number, counts = LEVEL_COUNTS): number => Math.hypot(1 + counts * (depthOfLevel(level) - 1), (floor - 1) / FLOORS_PER_AREA);
 
 /** What the floor alone does to the Gloam, before any turn of the well and whoever keeps it. */
 export function floorScale(floor: number, level: number): Scale {
   const depth = depthOfFloor(floor, level);
-  const at = (part: keyof Scale): number => along(DEPTHS.map((d) => d[part]), depth);
-  return { health: at('health') * FLOOR_EASE.health, harm: at('harm') * FLOOR_EASE.harm, guard: at('guard'), motes: at('motes') * (1 + MOTES_PER_FLOOR * (floor - 1)) };
+  const at = (part: keyof Scale, where = depth): number => along(DEPTHS.map((d) => d[part]), where);
+  return { health: at('health') * FLOOR_EASE.health, harm: at('harm') * FLOOR_EASE.harm, guard: at('guard'), motes: at('motes', depthOfFloor(floor, level, 1)) * (1 + MOTES_PER_FLOOR * (floor - 1)) };
 }
 
 /** Shards are found in lots as large as in the area that lies as deep, and no larger than in the last. */
-export const shardsOn = (floor: number, level: number): number => DEPTHS[Math.min(DEPTHS.length, Math.floor(depthOfFloor(floor, level))) - 1].shards;
+export const shardsOn = (floor: number, level: number): number => DEPTHS[Math.min(DEPTHS.length, Math.floor(depthOfFloor(floor, level, 1))) - 1].shards;
 
 const chambersIn = (area: AreaDef, kinds: Array<ChamberNode['kind']>): ChamberParams[] =>
   area.nodes.filter(hasChamber).filter((n) => kinds.includes(n.kind)).map((n) => ({ ...area.style, ...n.chamber }));

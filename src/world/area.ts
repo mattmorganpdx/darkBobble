@@ -1,4 +1,5 @@
 import { seedFrom } from '../core/rng';
+import { laterChamber } from '../data/cycles';
 import type { ChamberDef } from '../sim/types';
 import { generateChamber } from './chamber';
 import { scaleFor } from './scale';
@@ -19,13 +20,17 @@ export function openEdges(area: AreaDef, shortcuts: string[]): Edge[] {
   return [...area.edges, ...area.shortcuts.filter((s) => shortcuts.includes(s.id)).flatMap((s) => s.edges)];
 }
 
-/** The chamber at a node: the same one every visit within a cycle. `remnant` is the motes in a remnant lying there. */
-export function chamberFor(area: AreaDef, nodeId: string, cycle: number, options: { remnant?: number } = {}): ChamberDef {
+/**
+ * The chamber at a node: the same one every visit within a cycle. `remnant` is the motes in a remnant lying there, and `deal`
+ * asks for another clot than its own.
+ */
+export function chamberFor(area: AreaDef, nodeId: string, cycle: number, options: { remnant?: number; deal?: number } = {}): ChamberDef {
   const node = nodeOf(area, nodeId);
   if (!hasChamber(node)) throw new Error(`${nodeId} is a ${node.kind}, not a chamber`);
+  if (cycle > 1) return laterChamber()(area, node, cycle, options);
   const id = `${area.id}/${node.id}/${cycle}`;
   const scale = scaleFor(area, cycle);
   const { chamber } = node;
   const relics = chamber.relics.map((r) => (r.value === undefined ? r : { ...r, value: Math.round(r.value * scale.motes) }));
-  return { ...generateChamber(id, node.name, { ...area.style, ...chamber, relics }, seedFrom(id), options.remnant), scale };
+  return { ...generateChamber(id, node.name, { ...area.style, ...chamber, relics }, seedFrom(options.deal ? `${id}/${options.deal}` : id), options.remnant), scale };
 }

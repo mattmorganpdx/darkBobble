@@ -10,6 +10,12 @@ export const STRETCH = 5;
  * who they are.
  */
 export const FLOORS_PER_AREA = 18;
+/**
+ * How much of how far down a character belongs counts for where their first floor lies. At 1 it is their own area, and by the
+ * bots everybody dies at about the eighth floor, whatever they are. At less, whoever is stronger has a longer way to go
+ * before the well catches up with them. What the floors pay goes by all of it: nobody is to be worse off for being strong.
+ */
+export const LEVEL_COUNTS = 0.25;
 
 /**
  * What the Gloam of a floor have of what they would in an area as deep. A chamber there is come to with a Lantern a step or
@@ -27,8 +33,6 @@ export const MOST_ROWS = 12;
  * is won 81% of the time on 4 and 97% on 5 or 6. At 5 the Short Breath would come to nothing on most floors.
  */
 export const LEAST_MISSES = 4;
-/** Rows a floor may have sunk before the first shot. More would leave no time for one. */
-export const MOST_SUNK = 3;
 /** Of a clot, for each kind of feature. */
 export const MOST_SHARE = 0.4;
 

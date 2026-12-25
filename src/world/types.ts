@@ -1,6 +1,6 @@
 // The world contract (GDD §5, §6): the character, the map and the run. All plain JSON, so a `GameState` is a save.
 
-import type { BattleState, CarriedIn, ChamberDef, EnemyDef, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, Scale, ShotKind } from '../sim/types';
+import type { BattleState, CarriedIn, ChamberDef, EnemyDef, FightRules, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, Scale, ShotKind } from '../sim/types';
 
 export const STATS = ['vigor', 'might', 'finesse', 'insight', 'attunement', 'fortune'] as const;
 export type Stat = (typeof STATS)[number];
@@ -10,8 +10,8 @@ export type Stats = Record<Stat, number>;
 export const ORIGIN_IDS = ['lampwright', 'bellfounder', 'glasscutter', 'votary', 'gleaner', 'wretch'] as const;
 export type OriginId = (typeof ORIGIN_IDS)[number];
 
-/** Things that are only counted. The last three are used in battle. */
-export const GOODS = ['shards', 'keys', 'pitch', 'cure', 'wick'] as const;
+/** Things that are only counted. The last three are used in battle. Lees come from the Deepwell alone. */
+export const GOODS = ['shards', 'keys', 'lees', 'pitch', 'cure', 'wick'] as const;
 export type Goods = (typeof GOODS)[number];
 export type Inventory = Record<Goods, number>;
 
@@ -26,6 +26,8 @@ export interface OwnedSling {
   id: string;
   /** Times reinforced, 0 to `MAX_PLUS`. */
   plus: number;
+  /** What has been worked into it, by id, if anything has (`INFUSIONS` in `src/data/far.ts`). */
+  infused?: string;
 }
 
 export interface Character {
@@ -208,6 +210,14 @@ export interface CharmDef {
   price: number;
 }
 
+/** One small thing worked into a sling that can be reinforced no further (`src/data/far-gear.ts`). */
+export interface InfusionDef {
+  id: string;
+  name: string;
+  description: string;
+  perks: GearPerk[];
+}
+
 /** `src/data/origins.ts` */
 export interface OriginDef {
   name: string;
@@ -238,6 +248,8 @@ export interface Ware {
   item: Item;
   /** In motes, in the first area's numbers (`priceScale` in `src/world/scale.ts`). `priceOf(item)` if left out. */
   price?: number;
+  /** The first cycle it is for sale in. From the start, if left out. */
+  cycle?: number;
   /** How many there will ever be. No limit if left out. Gear can only be bought once whatever this says. */
   limit?: number;
 }
@@ -467,6 +479,20 @@ export interface WandererDef {
   stages: WandererStage[];
   /** When something is bought of them. */
   served?: string;
+}
+
+/** One thing a turn of the Vigil changes for good (`src/data/cycles.ts`). */
+export interface CycleChange {
+  name: string;
+  /** Exactly what it does, in one line. */
+  does: string;
+  rules: CycleRules;
+}
+export interface CycleRules extends FightRules {
+  /** Rows every clot has sunk, on top of its own. */
+  sunk?: number;
+  /** More Gloam in each ordinary chamber, from those of its area. */
+  company?: number;
 }
 
 // The Deepwell (GDD §6.4).
@@ -756,6 +782,13 @@ export interface Reinforced {
   state: GameState;
   sling: OwnedSling;
   /** In shards. */
+  cost: number;
+}
+/** Something worked into a sling, in place of whatever was there. */
+export interface Infused {
+  state: GameState;
+  sling: OwnedSling;
+  /** In lees. */
   cost: number;
 }
 export interface Bought {
