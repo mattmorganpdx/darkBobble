@@ -1,6 +1,6 @@
 // The 8/7 offset hex grid: neighbours, matching and what hangs from what.
 import { MATCH_SIZE } from './tuning';
-import { cellCentre, HUMOURS, rowLength, type Cell, type CellRef, type Humour } from './types';
+import { cellCentre, COLS, HUMOURS, rowLength, type Cell, type CellRef, type Humour } from './types';
 
 export type Rows = Array<Array<Cell | null>>;
 
@@ -66,11 +66,34 @@ export function flood<T>(rows: ReadonlyArray<readonly T[]>, from: CellRef[], pas
   return found;
 }
 
-/** Occupied cells with no path to the ceiling or to one of `anchors`, top row first. An empty cell is anything falsy. */
+/**
+ * Occupied cells with no path to the ceiling or to one of `anchors`, top row first. An empty cell is anything falsy.
+ * Asked several times a turn, and thousands of times a shot by the bots, so it makes nothing it does not return.
+ */
 export function floating(rows: ReadonlyArray<readonly unknown[]>, anchors: CellRef[] = []): CellRef[] {
-  const top = (rows[0] ?? []).flatMap((c, col) => (c ? [{ row: 0, col }] : []));
-  const held = new Set(flood(rows, [...top, ...anchors], () => true).map(cellKey));
-  return rows.flatMap((cells, row) => cells.flatMap((c, col) => (c && !held.has(cellKey({ row, col })) ? [{ row, col }] : [])));
+  const held = new Uint8Array(rows.length * 8);
+  const found: number[] = [];
+  const hold = (row: number, col: number): void => {
+    if (!inField(row, col) || !rows[row]?.[col] || held[row * 8 + col]) return;
+    held[row * 8 + col] = 1;
+    found.push(row * 8 + col);
+  };
+  for (let col = 0; col < COLS; col++) hold(0, col);
+  for (const { row, col } of anchors) hold(row, col);
+  for (let i = 0; i < found.length; i++) {
+    const row = found[i] >> 3;
+    const col = found[i] & 7;
+    const left = row % 2 === 0 ? col - 1 : col;
+    hold(row, col - 1);
+    hold(row, col + 1);
+    hold(row - 1, left);
+    hold(row - 1, left + 1);
+    hold(row + 1, left);
+    hold(row + 1, left + 1);
+  }
+  const loose: CellRef[] = [];
+  for (let row = 0; row < rows.length; row++) for (let col = 0; col < rows[row].length; col++) if (rows[row][col] && !held[row * 8 + col]) loose.push({ row, col });
+  return loose;
 }
 
 export interface Match {

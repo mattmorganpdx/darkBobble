@@ -7,7 +7,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
   {
     id: 'slag-bearer',
     name: 'Slag-Bearer',
-    health: 55,
+    health: 90,
     poise: 14,
     weakness: 'tide',
     rooted: false,
@@ -22,7 +22,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
   {
     id: 'bell-wright',
     name: 'Bell-Wright',
-    health: 65,
+    health: 105,
     poise: 16,
     weakness: 'ember',
     rooted: false,
@@ -39,7 +39,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
   {
     id: 'bellows',
     name: 'Bellows',
-    health: 45,
+    health: 70,
     poise: 14,
     weakness: 'bone',
     rooted: false,
@@ -53,7 +53,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
   {
     id: 'clapper',
     name: 'Loose Clapper',
-    health: 50,
+    health: 80,
     poise: 12,
     weakness: 'dusk',
     rooted: false,
@@ -69,7 +69,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
   {
     id: 'founder',
     name: 'The Founder',
-    health: 300,
+    health: 450,
     poise: 30,
     weakness: 'bone',
     rooted: true,
@@ -94,7 +94,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
     id: 'bell-that-eats',
     name: 'The Bell That Eats',
     boss: true,
-    health: 660,
+    health: 985,
     // Out of reach. See `toll`.
     poise: 1e6,
     weakness: 'moss',
@@ -117,7 +117,7 @@ export const FOUNDRY_ENEMIES: EnemyDef[] = [
         belowHealth: 0.66,
         pattern: [
           // For each orb of the row it swallows.
-          { kind: 'mend', amount: 6, windup: 2 },
+          { kind: 'mend', amount: 10, windup: 2 },
           { kind: 'grow', amount: 4, windup: 2 },
           { kind: 'strike', amount: 34, windup: 3 },
         ],

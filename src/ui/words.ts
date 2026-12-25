@@ -100,13 +100,18 @@ export function compare(before: Loadout, after: Loadout): Change[] {
   return changes.filter((c) => c.from !== c.to);
 }
 
-/** What one more point in a stat does, in the numbers a battle uses. Empty when rounding hides it. */
+/** What the next level does whatever it is spent on (`LEVEL_GROWTH`). Nothing, for the first of them. */
+export const nextLevel = (character: Character): Change[] => compare(loadoutOf(character), loadoutOf({ ...character, level: character.level + 1 }));
+
+/** What one more point in a stat does, in the numbers a battle uses, but for what `nextLevel` does without it. Empty when rounding hides it. */
 export function nextPoint(character: Character, stat: Stat): Change[] {
   // Asked as if the motes were there, so the screen can show what is being saved for.
   const raised = levelUp({ ...character, motes: Number.MAX_SAFE_INTEGER }, stat);
   if (!raised) return [];
   const [slots, more] = [riteSlots(character), riteSlots(raised)];
-  return [...(more > slots ? [{ label: 'Rite slots', from: String(slots), to: String(more) }] : []), ...compare(loadoutOf(character), loadoutOf(raised))];
+  const anyway = nextLevel(character);
+  const own = compare(loadoutOf(character), loadoutOf(raised)).filter(({ label, to }) => !anyway.some((c) => c.label === label && c.to === to));
+  return [...(more > slots ? [{ label: 'Rite slots', from: String(slots), to: String(more) }] : []), ...own];
 }
 
 /** Attunement needed for the next rite slot, or `null` if there are no more. */

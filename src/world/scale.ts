@@ -1,8 +1,9 @@
 // How far down an area is, in numbers.
 import { CYCLE_STEP, DEPTHS, PASS_OVER, type Depth } from '../data/tuning-world';
 import type { Scale } from '../sim/types';
+import { sketchOf } from '../data/areas';
 import { levelCost } from './character';
-import type { AreaDef } from './types';
+import type { AreaDef, GameState } from './types';
 
 const depthOf = ({ depth }: Pick<AreaDef, 'depth'>): Depth => DEPTHS[Math.max(1, Math.min(DEPTHS.length, depth)) - 1];
 
@@ -14,10 +15,19 @@ export function scaleFor(area: Pick<AreaDef, 'depth'>, cycle: number): Scale {
 
 export const shardsAt = (area: Pick<AreaDef, 'depth'>): number => depthOf(area).shards;
 
-/** The level a character comes in at and is meant to leave at. */
-export const levelsAt = (area: Pick<AreaDef, 'depth'>): { enter: number; leave: number } => {
-  const { enter, leave } = depthOf(area);
-  return { enter, leave };
+/**
+ * What a merchant's price is multiplied by: what a mote is worth in the deepest area come to this cycle. It is the same
+ * wherever they stand, or a purse filled at the bottom would buy flasks without end at the top.
+ */
+export function priceScale({ area, progress, cycle }: Pick<GameState, 'area' | 'progress' | 'cycle'>): number {
+  const depths = [area, ...Object.keys(progress)].map((id) => sketchOf(id)?.depth ?? 1);
+  return scaleFor({ depth: Math.max(...depths) }, cycle).motes;
+}
+
+/** The level a character comes in at and is meant to leave at, and the reinforcements of the sling they come with. */
+export const levelsAt = (area: Pick<AreaDef, 'depth'>): { enter: number; leave: number; plus: number } => {
+  const { enter, leave, plus } = depthOf(area);
+  return { enter, leave, plus };
 };
 
 /** Where a first pass leaves a character who comes in at `enter` and spends every mote on levels. `once` is what the chambers give, each won once. */

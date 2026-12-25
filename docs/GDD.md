@@ -148,6 +148,10 @@ Level = the sum of what you have bought. Each level costs more motes than the la
 
 Soft caps: returns fall off after 20 and again after 40, so no stat is ever useless and none is the only answer.
 
+Past level 12, **every level also adds 4% of the whole to health and to harm**, whatever stat it was spent on. The soft caps are there to spread points about, and by themselves they would make a level worth half as much at 30 as at 1. With both, five levels are worth 14 to 33% more health and harm at any depth of the first cycle, and that is about what turns a boss that wins three times in four into one that loses two times in three.
+
+**Levels and gear.** Of what a freed orb's harm grows by between the first Lantern and the Throne, about three quarters comes from levels and one quarter from the sling's reinforcement. Health comes from levels alone. Each area is made for a level and a sling (`docs/AREAS.md` §3): at depth one reinforcement does for harm about what one level does, and nothing for health. So a sling left as it was found is felt from the Archive down, and a sling mended to the last does not carry somebody who has stopped levelling. Charms and rites are not counted in this. They are the player's margin.
+
 ### 5.2 Origins
 
 Chosen at the start; only a starting spread and kit. All can become anything.
@@ -181,6 +185,8 @@ Passive, two slots to start, up to four. Examples: more health but a shorter gui
 
 ### 5.6 Consumables
 
+Prices follow the player down: a merchant anywhere asks what a mote is worth in the deepest area come to this cycle, so a flask always costs about as many chambers as it did in the Chapel. What they pay does not go up. For a sling, they pay for the shards in it as well.
+
 Phials (refilled at Lanterns), pitch flasks (burst on impact), homeward wick (return to the last Lantern with your motes), cure-all.
 
 ## 6. The world
@@ -211,11 +217,11 @@ The Underkeep is a chain of **areas**. Each is a small map of nodes: Lanterns, c
 5. **The Foundry of Bells**. Pressers, armour. Boss: **the Bell That Eats**.
 6. **The Lightless Throne**. Everything. Boss: **the First Lampwright**.
 
-Each area has its own humour of trouble, its own shapes of clot, and its own look and sound. Each is worth about seven levels the first time through. How to make one is in `docs/AREAS.md`.
+Each area has its own humour of trouble, its own shapes of clot, and its own look and sound. Each is worth about seven levels the first time through, and is meant to cost a Lampwright a handful of deaths. How to make one is in `docs/AREAS.md`.
 
 ### 6.4 No end
 
-- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb.
+- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb. The second cycle begins a little past where the first ended: its Chapel is as hard for someone who has just put out the Throne as the Catacombs were the first time.
 - **The Deepwell.** Opens after the first boss, from a well-head in the Chapel and from the title. An endless descent of generated chambers, called floors, with a Lantern every five.
   - A run begins at the top or at any Lantern already lit. You go in rested, wherever you were, and come out where you were. You may only climb out at a Lantern; a homeward wick goes up to the last one.
   - A floor comes from the well's seed and its number. For the first twenty each five are of one area; after that two areas mix on every floor. The last before a Lantern has a **warden**: an elite, or from floor 25 perhaps a boss.

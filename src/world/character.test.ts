@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LIFETIME_CAP, STAT_CAP } from '../data/tuning-character';
+import { LEVEL_GROWTH, LIFETIME_CAP, STAT_CAP } from '../data/tuning-character';
+import { DEPTHS } from '../data/tuning-world';
 import { addLifetime, effective, levelCost, levelUp, loadoutOf, newCharacter } from './character';
 import { STATS, type Character, type Stat } from './types';
 
@@ -61,6 +62,26 @@ describe('loadout', () => {
     expect(first).toBeGreaterThan(second);
     expect(second).toBeGreaterThan(third);
     expect(third).toBeGreaterThan(0);
+  });
+
+  it('gives health and harm for the level itself, once it is past the Chapel', () => {
+    const at = (level: number) => loadoutOf({ ...newCharacter('lampwright'), level });
+    expect(at(LEVEL_GROWTH.after)).toEqual(at(1));
+    const [low, high] = [at(LEVEL_GROWTH.after), at(LEVEL_GROWTH.after + 10)];
+    for (const field of ['maxHealth', 'power', 'strike'] as const) expect(Math.abs(high[field] - low[field] * (1 + 10 * LEVEL_GROWTH.each)), field).toBeLessThanOrEqual(0.5);
+    expect(Object.keys(low).filter((k) => JSON.stringify(low[k as keyof typeof low]) !== JSON.stringify(high[k as keyof typeof low]))).toEqual(['maxHealth', 'power', 'strike', 'phialHeal']);
+  });
+
+  it('keeps five levels worth having all the way down', () => {
+    const at = (level: number) => {
+      const half = (level - 1) / 2;
+      const c = newCharacter('lampwright');
+      return loadoutOf({ ...c, level, stats: { ...c.stats, vigor: 10 + Math.ceil(half), might: 10 + Math.floor(half) } });
+    };
+    for (const { enter } of DEPTHS) {
+      const [now, then] = [at(enter), at(enter + 5)];
+      expect((then.maxHealth * then.power) / (now.maxHealth * now.power), `level ${enter}`).toBeGreaterThan(1.25);
+    }
   });
 
   it('moves the fields each stat owns, and no others', () => {

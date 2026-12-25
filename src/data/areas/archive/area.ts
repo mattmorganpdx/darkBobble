@@ -182,10 +182,10 @@ export const ARCHIVE: AreaDef = {
         clump: 3,
         stone: 0,
         missLimit: 6,
-        features: [{ kind: 'fog', share: 0.2 }],
+        features: [{ kind: 'fog', share: 0.1 }],
         enemies: [
           { def: 'drowned-clerk', depth: 0.3, place: 'pair' },
-          { def: 'page-moth', depth: 0.6, place: 'pair' },
+          { def: 'page-moth', depth: 0.6, place: 'centre' },
         ],
         relics: [],
       },

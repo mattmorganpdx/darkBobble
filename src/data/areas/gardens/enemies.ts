@@ -7,7 +7,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'miller',
     name: 'Miller Moth',
-    health: 18,
+    health: 27,
     poise: 5,
     weakness: 'ember',
     rooted: false,
@@ -20,12 +20,12 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'pod',
     name: 'Pod Gone Over',
-    health: 45,
+    health: 65,
     poise: 14,
     weakness: 'gilt',
     rooted: false,
     shape: [],
-    explodes: 40,
+    explodes: 60,
     pattern: [
       { kind: 'grow', amount: 2, windup: 2 },
       { kind: 'strike', amount: 24, windup: 3 },
@@ -36,14 +36,14 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'moth-keeper',
     name: 'Moth-Keeper',
-    health: 85,
+    health: 125,
     poise: 18,
     weakness: 'dusk',
     rooted: false,
     shape: [],
     pattern: [
       { kind: 'summon', amount: 1, windup: 2, summons: 'miller' },
-      { kind: 'strike', amount: 18, windup: 3 },
+      { kind: 'strike', amount: 15, windup: 3 },
     ],
     motes: 36,
   },
@@ -51,7 +51,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'weeping-root',
     name: 'Weeping Root',
-    health: 70,
+    health: 105,
     poise: 16,
     weakness: 'tide',
     rooted: false,
@@ -62,7 +62,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     pattern: [
       { kind: 'taint', amount: 3, windup: 2 },
       { kind: 'strike', amount: 17, windup: 2 },
-      { kind: 'mend', amount: 14, windup: 2 },
+      { kind: 'mend', amount: 21, windup: 2 },
     ],
     motes: 45,
   },
@@ -70,7 +70,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'windfall',
     name: 'Windfall',
-    health: 55,
+    health: 80,
     poise: 14,
     weakness: 'bone',
     rooted: false,
@@ -92,7 +92,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
   {
     id: 'pleacher',
     name: 'The Pleacher',
-    health: 190,
+    health: 230,
     poise: 28,
     weakness: 'moss',
     rooted: true,
@@ -116,7 +116,7 @@ export const GARDENS_ENEMIES: EnemyDef[] = [
     id: 'mother-of-moths',
     name: 'Mother of Moths',
     boss: true,
-    health: 350,
+    health: 470,
     poise: 40,
     weakness: 'ember',
     rooted: true,

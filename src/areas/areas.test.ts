@@ -21,7 +21,7 @@ it('sketches.json says what the areas do. If one has changed, `pnpm test -u` wri
 /** The modules as they are when the page opens. */
 async function fresh() {
   vi.resetModules();
-  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save] = await Promise.all([
+  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save, scale] = await Promise.all([
     import('./index'),
     import('../data/areas'),
     import('../render/areas'),
@@ -31,8 +31,9 @@ async function fresh() {
     import('../world/travel'),
     import('../world/run'),
     import('../world/save'),
+    import('../world/scale'),
   ]);
-  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save };
+  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save, ...scale };
 }
 type World = Awaited<ReturnType<typeof fresh>>;
 let world: World;
@@ -63,6 +64,13 @@ describe('before anything is loaded', () => {
     expect(world.load(good)).toEqual(state);
     expect([...good.kept.keys()]).toEqual([world.SAVE_KEY]);
     expect(world.load(stored({ ...state, at: 'nowhere' }))).toBeNull();
+  });
+
+  it('asks as much in the Chapel of someone who has been to the bottom', () => {
+    const { progress } = atTheDoor();
+    expect(world.priceScale({ area: 'chapel', cycle: 1, progress })).toBe(1);
+    expect(world.priceScale({ area: 'chapel', cycle: 1, progress: { ...progress, throne: progress.chapel } })).toBe(world.priceScale({ area: 'throne', cycle: 1, progress }));
+    expect(world.priceScale({ area: 'throne', cycle: 1, progress })).toBeGreaterThan(1);
   });
 
   it('says so rather than go to an area that is not there', async () => {

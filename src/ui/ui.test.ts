@@ -10,7 +10,7 @@ import { done } from '../world/test-kit';
 import type { GameState } from '../world/types';
 import { routeTo } from './route';
 import { loadOptions, OPTIONS_KEY, saveOptions } from './storage';
-import { counter, nextPoint, relicsTaken } from './words';
+import { counter, nextLevel, nextPoint, relicsTaken } from './words';
 
 const game = (over: Partial<GameState> = {}): GameState => ({ ...newGame('lampwright', 1), ...over });
 const path = (state: GameState, to: string): string[] | undefined => routeTo(state, to)?.map((step) => step.to.id);
@@ -48,6 +48,16 @@ describe('words', () => {
     expect(nextPoint({ ...character, stats: { ...character.stats, insight: 19 } }, 'insight')).toContainEqual({ label: 'Bounces shown', from: '1', to: '2' });
     expect(nextPoint(character, 'attunement')).toEqual([{ label: 'Charge per orb', from: '1', to: '1.04' }]);
     expect(nextPoint({ ...character, stats: { ...character.stats, attunement: 15 } }, 'attunement')).toContainEqual({ label: 'Rite slots', from: '1', to: '2' });
+  });
+
+  it('says apart from that what a level does by itself, once it does anything', () => {
+    const character = newCharacter('lampwright');
+    expect(nextLevel(character)).toEqual([]);
+    const later = { ...character, level: 30 };
+    expect(nextLevel(later).map((c) => c.label)).toEqual(expect.arrayContaining(['Health', 'Freeing harm']));
+    expect(nextPoint(later, 'attunement').map((c) => c.label)).toEqual(['Charge per orb']);
+    // All of it, for a stat that adds to the same number.
+    expect(nextPoint(later, 'might')).toEqual([{ label: 'Freeing harm', from: '17', to: '19' }]);
   });
 
   it('counts relics cut loose, without the remnant', () => {

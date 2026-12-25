@@ -40,6 +40,9 @@ export const WARD_FACTOR = 0.5;
 /** Harm of a pitch flask to each enemy beside it, as a multiple of `Loadout.power`. */
 export const PITCH_POWER = 3;
 
+/** How much of the aim guide is left once it has been put out (`BattleState.snuffed`), in orb diameters: enough to see which way the sling points. */
+export const SNUFFED_GUIDE = 1.9;
+
 /** The first area in the first cycle. */
 export const NO_SCALE: Scale = { health: 1, harm: 1, guard: 1, motes: 1 };
 

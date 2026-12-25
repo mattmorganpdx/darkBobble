@@ -5,14 +5,12 @@
 // games are shared out over a Lampwright with none to five levels, since one more point of harm can be what makes a parry.
 // Without any of them, all three.
 import { availableParallelism } from 'node:os';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { runnerImport } from 'vite';
 import { play } from './balance/bots.mjs';
 import { buildNamed, characterOf, levelOf } from './balance/builds.mjs';
+import { bundleSim } from './balance/load.mjs';
 
-const load = async () => (await runnerImport(fileURLToPath(new URL('./balance/sim.ts', import.meta.url)), { configFile: false, logLevel: 'error' })).module;
 /** Games given to a worker at a time. */
 const BATCH = 25;
 const BOSS = 'chandlers-door';
@@ -34,8 +32,9 @@ async function main() {
       aim: { type: 'string', default: '0.02' },
     },
   });
-  const sim = await load();
-  const options = { games: Number(values.games), levels: Number(values.levels), aim: Number(values.aim), readsIntents: values.bot === 'parry' };
+  const bundle = await bundleSim();
+  const sim = await import(bundle);
+  const options = { bundle, games: Number(values.games), levels: Number(values.levels), aim: Number(values.aim), readsIntents: values.bot === 'parry' };
   const wanted = (table) => Object.keys(table).filter((id) => !values.only || values.only.split(',').includes(id));
   const all = !values.slings && !values.charms && !values.rites;
   console.log(`${options.games} games each, ${values.bot} bot, aim error ${options.aim} rad. Shares won, in points.\n`);
@@ -93,7 +92,7 @@ async function shares(jobs, options) {
 }
 
 async function work() {
-  const sim = await load();
+  const sim = await import(workerData.bundle);
   const { aim, readsIntents } = workerData;
   parentPort.on('message', ({ build, node, levels, of, from, to }) => {
     const kit = buildNamed(build);

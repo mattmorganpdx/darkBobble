@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { AREAS } from '../data/areas';
+import { MAX_PLUS } from '../data/tuning-gear';
 import { CHAPEL_PASS, DEPTHS } from '../data/tuning-world';
 import { NO_SCALE } from '../sim/tuning';
 import { PROVING } from '../testing/areas';
 import { chamberFor } from './area';
-import { newCharacter } from './character';
+import { loadoutOf, newCharacter } from './character';
 import { resolve } from './loot';
 import { levelAfter, scaleFor, shardsAt } from './scale';
 
@@ -31,6 +32,25 @@ describe('the way down', () => {
       expect(after - enter, `depth ${i + 1}`).toBeLessThanOrEqual(9);
       expect(Math.abs(after - leave), `depth ${i + 1}`).toBeLessThan(1);
     });
+  });
+});
+
+describe('someone who comes ready for an area', () => {
+  /** A Lampwright who has bought Vigor and Might by turns. */
+  const ready = (level: number, plus: number) => {
+    const c = newCharacter('lampwright');
+    const stats = { ...c.stats, vigor: 10 + Math.ceil((level - 1) / 2), might: 10 + Math.floor((level - 1) / 2) };
+    return loadoutOf({ ...c, level, stats, sling: { ...c.sling, plus } });
+  };
+  const fresh = ready(1, 0);
+  const last = DEPTHS[DEPTHS.length - 1];
+
+  it.each([...DEPTHS.map((d, i) => [`depth ${i + 1}`, d.enter, d.plus, scaleFor({ depth: i + 1 }, 1)] as const), ['the next cycle', last.leave, MAX_PLUS, scaleFor({ depth: 1 }, 2)] as const])('parries with as many orbs as in the Chapel, and stands as many blows: %s', (_, level, plus, scale) => {
+    const { power, maxHealth } = ready(level, plus);
+    // A hair more guard than this, and what three orbs stagger in the Chapel takes four.
+    expect(power / fresh.power).toBeGreaterThanOrEqual(scale.guard);
+    expect(power / fresh.power).toBeLessThan(scale.guard * 1.15);
+    expect(Math.abs(maxHealth / fresh.maxHealth / scale.harm - 1)).toBeLessThan(0.07);
   });
 });
 

@@ -4,7 +4,7 @@ import { isHidden } from '../sim/enemies';
 import { cellCentre, type Point } from '../sim/types';
 import { clamp01, easeInOut, easeOut, flame, flicker, font, linear, spaced, stamp, TAU, type Ctx } from './canvas';
 import type { Foe } from './foes';
-import type { IntentIcons } from './intents';
+import { markOf, type IntentIcons } from './intents';
 import { BOSS_BAR_HEIGHT } from './layout';
 import { alpha, GLASS, INK } from './palette';
 import { auraOf, offsetOf, type Gallery } from './portraits';
@@ -275,7 +275,7 @@ export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): voi
   ctx.stroke();
   const quiet = s.stilled ? 0.4 : f.staggered ? 0.45 : 1;
   ctx.globalAlpha = shown * quiet;
-  stamp(ctx, s.icons[hot ? 'hot' : 'calm'][f.intent.kind], -w / 2 + h * 0.56, 0, h * 0.8);
+  stamp(ctx, s.icons[hot ? 'hot' : 'calm'][markOf(f.def, f.intent)], -w / 2 + h * 0.56, 0, h * 0.8);
   ctx.font = font(h * 0.84, 'bold');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';

@@ -7,6 +7,7 @@ import { REGISTERED } from '../../testing/areas';
 import { shapeCells } from '../../sim/grid';
 import { cellCentre } from '../../sim/types';
 import { artOf, figureOf, themeOf } from './index';
+import { markOf } from '../intents';
 
 /** Counts what is drawn, and draws nothing. */
 let drawn = 0;
@@ -32,6 +33,15 @@ it('an area nobody has painted looks like the Chapel, and an enemy or a person l
   expect(themeOf('nowhere')).toBe(themeOf('chapel'));
   expect(themeOf('toString')).toBe(themeOf('chapel'));
   expect([artOf('nobody'), figureOf('Nobody')]).toEqual([undefined, undefined]);
+});
+
+it('marks what only one of them does with a mark of its own, and the rest by kind', () => {
+  const [sorts, scrambles] = [{ kind: 'recolour', amount: 0 }, { kind: 'recolour', amount: 4 }] as const;
+  expect([markOf('indexer', sorts), markOf('reader', sorts), markOf('ink-leech', scrambles), markOf('reader', { kind: 'grow', amount: 5 }), markOf('nobody', sorts)]).toEqual(['refile', 'rewrite', 'recolour', 'grow', 'recolour']);
+});
+
+it('draws the gold line of a parry round the clapper of the Bell, and nothing else of it', () => {
+  expect(artOf('bell-that-eats')!.outline).toEqual([ENEMIES['bell-that-eats'].shape.length]);
 });
 
 describe.each(REGISTERED.map((area) => [area.id, area] as const))('%s', (id, area) => {
