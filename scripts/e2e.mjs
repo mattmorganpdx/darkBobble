@@ -986,6 +986,18 @@ async function options({ open, game }) {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === 2);
   await player.ready();
   pass('a fine aim turned the sling from anywhere');
+
+  const { battle: upright } = await player.save();
+  const turnCard = page.locator('#turn');
+  assert.equal(await turnCard.isVisible(), false);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await turnCard.waitFor();
+  await page.setViewportSize(player.screen);
+  await turnCard.waitFor({ state: 'hidden' });
+  await player.fireAt({ x: 150, y: 520 });
+  await page.waitForFunction((t) => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === t, upright.turn + 1);
+  await player.ready();
+  pass('asked to turn a phone that was on its side, and went on after');
   assert.deepEqual(player.errors, [], 'the page had errors with the options');
 
   // Not there, and nothing is lost by it.
@@ -1068,9 +1080,16 @@ async function desk({ open, game }) {
     await page.waitForFunction((t) => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === t, n);
     await player.ready();
   };
+  // How many locks on the screen are held.
+  await page.evaluate(() => {
+    window.locks = 0;
+    const request = async () => (window.locks++, { released: false, release: async () => void window.locks-- });
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true });
+  });
   await player.tap('continue');
   await player.on('chamber');
   await player.ready();
+  await page.waitForFunction(() => window.locks === 1);
   await page.locator('.chamber .keys').waitFor();
 
   const { field, unit } = player.layout(start.battle);
@@ -1098,6 +1117,7 @@ async function desk({ open, game }) {
   assert.deepEqual(swapped.queue[0], loaded, 'S did not swap');
   await page.keyboard.press('Escape');
   await page.locator('.panel').waitFor();
+  await page.waitForFunction(() => window.locks === 0);
   await checkTargets(player, 'pause at a desk');
   const panel = await page.locator('.panel').boundingBox();
   assert.ok(panel.x >= field.x + unit * game.COLS, 'the pause panel is over the field');
@@ -1108,6 +1128,7 @@ async function desk({ open, game }) {
   await page.locator('[data-id=resume]').waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.panel').count(), 0);
+  await page.waitForFunction(() => window.locks === 1);
   assert.deepEqual((await player.save()).battle, swapped);
   pass('a chamber played with a mouse, and with keys');
 
