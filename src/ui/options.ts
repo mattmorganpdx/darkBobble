@@ -1,5 +1,5 @@
 // The options and the backup of the save, as sheets over any screen. A chunk of its own: src/areas loads it.
-import { TURN_SPEED, type Motion, type Options } from '../core/options';
+import { TURN_SPEED, type Motion, type Options, type Quality } from '../core/options';
 import type { AudioApi } from '../audio';
 import { orbSprite } from '../render/sprites';
 import { HUMOURS } from '../sim/types';
@@ -82,9 +82,14 @@ export function optionsSheet(host: OptionsHost, back: () => void = () => {}): vo
     });
 
   const motions: Array<[Motion, string]> = [['auto', 'As the device'], ['less', 'Less'], ['all', 'All']];
-  const motionChoices = motions.map(([motion, name]) => button(name, () => (options.motion = motion, changed(), tellMotion()), { id: `motion-${motion}` }));
-  const tellMotion = (): void => motions.forEach(([motion], i) => motionChoices[i].setAttribute('aria-pressed', String(options.motion === motion)));
-  tellMotion();
+  const qualities: Array<[Quality, string]> = [['auto', 'By itself'], ['high', 'Fine'], ['low', 'Light']];
+  /** One of a few, side by side. */
+  const choice = <K extends 'motion' | 'quality'>(key: K, label: string, all: Array<[Options[K], string]>): HTMLElement => {
+    const buttons = all.map(([value, name]) => button(name, () => (options[key] = value, changed(), tell()), { id: `${key}-${value}` }));
+    const tell = (): void => all.forEach(([value], i) => buttons[i].setAttribute('aria-pressed', String(options[key] === value)));
+    tell();
+    return el('div', { class: 'choice', role: 'group', 'aria-label': label }, ...buttons);
+  };
 
   const orbs = el('canvas', { class: 'orbs', role: 'img', 'aria-label': 'The six humours, as they look now' });
   const paintOrbs = (): void => {
@@ -115,9 +120,11 @@ export function optionsSheet(host: OptionsHost, back: () => void = () => {}): vo
         el('div', { class: 'sliders' }, level('master', 'All sound'), level('sfx', 'Glass and Gloam'), level('music', 'Music')),
         'vibrate' in navigator && option('vibration', 'Vibration', 'A short buzz on pops, drops and hits'),
         heading('Motion'),
-        el('div', { class: 'choice', role: 'group', 'aria-label': 'Movement' }, ...motionChoices),
+        choice('motion', 'Movement', motions),
         el('p', { class: 'about' }, 'Less: the screen does not shake, flashes are short, and banners fade.'),
         option('quick', 'Quick playback', 'What a shot does is shown faster. It does the same'),
+        choice('quality', 'How finely the field is drawn', qualities),
+        el('p', { class: 'about' }, 'How finely the field is drawn. Light runs smoother on an old phone, and is easier on the battery.'),
         heading('Aim'),
         option('fineAim', 'Fine aim', 'Drag from anywhere, and the sling turns with your finger. Slowly for a little, quickly for a lot. Lift it at the top of the screen to think again'),
         el('div', { class: 'sliders' }, slider('turnSpeed', hasKeys() ? 'How fast fine aim and the keys turn' : 'How fast fine aim turns', [TURN_SPEED.least * 100, TURN_SPEED.most * 100, 10], Math.round(options.turnSpeed * 100), (value) => (options.turnSpeed = value / 100))),

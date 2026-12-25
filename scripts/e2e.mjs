@@ -591,6 +591,28 @@ async function unreachable({ open, game }) {
   await page.unroute(chunk);
   pass('waited for a slow one, and went down when it came');
 
+  // The field itself, which the title does not wait for.
+  const field = '**/assets/chamber-*.js';
+  const atTheMap = saves.at('door-lantern', null);
+  await page.route(field, (route) => route.abort());
+  await player.replaceSave(atTheMap);
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('narthex');
+  await player.tap('go');
+  await panel(REFUSED);
+  await player.tap('no');
+  assert.deepEqual(await player.save(), atTheMap, 'the save went into a chamber there was no field for');
+  await page.unroute(field);
+  await player.replaceSave(atTheMap);
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('narthex');
+  await player.tap('go');
+  await player.on('chamber');
+  assert.equal(await player.ready(), 'playing');
+  pass('a chamber that could not be shown was not gone into');
+
   // A battle there, and a Lantern there, from a page that has not loaded it.
   const first = below.nodes.find((n) => game.hasChamber(n));
   const fighting = saves.begin(saves.inArea(below.id, first.id));
@@ -1086,6 +1108,26 @@ async function options({ open, game }) {
   await player.ready();
   pass('asked to turn a phone that was on its side, and went on after');
   assert.deepEqual(player.errors, [], 'the page had errors with the options');
+
+  // How finely the field is drawn, changed in the middle of a chamber.
+  const sharp = await open({ scale: 3, save: saves.begin(start), options: { quality: 'high' } });
+  const across = () => sharp.page.evaluate(() => document.getElementById('game').width / innerWidth);
+  await sharp.tap('continue');
+  await sharp.on('chamber');
+  await sharp.ready();
+  assert.equal(await across(), 3);
+  await sharp.tap('pause');
+  await sharp.tap('options');
+  await sharp.tap('quality-low');
+  await sharp.tap('close');
+  await sharp.tap('resume');
+  await sharp.page.waitForFunction(() => document.getElementById('game').width === innerWidth * 1.5);
+  assert.equal((await sharp.options()).quality, 'low');
+  await sharp.shoot();
+  await sharp.ready();
+  assert.deepEqual(sharp.errors, [], 'the page had errors with the field drawn light');
+  await sharp.page.context().close();
+  pass('the field drawn lighter from the next frame on');
 
   // Not there, and nothing is lost by it.
   await page.route('**/assets/options-*.js', (route) => route.abort());

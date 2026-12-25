@@ -2,7 +2,7 @@
 // game's, and lends this what it needs of it. This and all that only it uses are a chunk of their own (src/areas).
 import type { AudioApi } from '../audio';
 import { WELL_LANTERN } from '../data/deepwell';
-import { expectAreas } from '../areas';
+import { expectAreas, FIELD } from '../areas';
 import { AREAS } from '../data/areas';
 import { WELL_NAME } from '../data/well-head';
 import { battle } from '../sim/battle';
@@ -74,7 +74,7 @@ export function wellFlow(host: WellHost) {
   async function goDown(from: number): Promise<void> {
     const next = enterWell(game(), from);
     // And the area outside, which from the title may not be there yet.
-    if (!next || !(await host.canReach([next.area, ...areasBelow(next)]))) return;
+    if (!next || !(await host.canReach([next.area, FIELD, ...areasBelow(next)]))) return;
     commit(next);
     audio.ui('travel');
     if (from > 0) host.toLantern(WELL_LANTERN.begun);
@@ -90,7 +90,7 @@ export function wellFlow(host: WellHost) {
 
   /** From a Lantern: the next five floors may draw on areas that are not loaded. */
   async function goOn(): Promise<void> {
-    if (await host.canReach(areasBelow(game()))) toFloor();
+    if (await host.canReach([FIELD, ...areasBelow(game())])) toFloor();
   }
 
   function toFloor(): void {

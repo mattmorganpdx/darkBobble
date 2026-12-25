@@ -70,12 +70,12 @@
 .bar .purse { font-size: calc(18px * var(--type)); color: var(--bone); }
 .bar .purse .thing { width: 24px; height: 24px; }
 
-/* The lantern, and flames. */
+/* The lantern, and flames. They move in steps, about ten a second: smoothly, they would keep a phone drawing sixty for as long as the title or the map is up. */
 .lamp { position: relative; width: 200px; height: 320px; flex: none; }
 .lamp svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lamp .halo { position: absolute; left: 50%; top: 58%; width: 260%; aspect-ratio: 1; margin: -130% 0 0 -130%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 176, 84, 0.62), rgba(255, 128, 40, 0.22) 26%, rgba(255, 96, 20, 0.07) 48%, transparent 68%); animation: flicker 3.7s infinite; }
+.lamp .halo { position: absolute; left: 50%; top: 58%; width: 260%; aspect-ratio: 1; margin: -130% 0 0 -130%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 176, 84, 0.62), rgba(255, 128, 40, 0.22) 26%, rgba(255, 96, 20, 0.07) 48%, transparent 68%); animation: flicker 3.7s steps(4) infinite; }
 .lamp.out .halo { display: none; }
-.flame { transform-origin: 0 21px; animation: lick 1.9s ease-in-out infinite; }
+.flame { transform-origin: 0 21px; animation: lick 1.9s steps(5) infinite; }
 @keyframes lick { 0%, 100% { transform: scale(1, 1) skewX(0deg); } 22% { transform: scale(0.95, 1.07) skewX(2.5deg); } 47% { transform: scale(1.03, 0.95) skewX(-2deg); } 70% { transform: scale(0.97, 1.04) skewX(-3deg); } }
 @keyframes flicker { 0%, 100% { opacity: 0.92; } 9% { opacity: 1; } 18% { opacity: 0.84; } 31% { opacity: 0.97; } 52% { opacity: 0.88; } 60% { opacity: 1; } 78% { opacity: 0.86; } }
 
@@ -120,13 +120,13 @@
 .spot.lantern.lit { color: var(--near); }
 .spot.lantern.lit .pane { fill: #a5561a; }
 .spot.lantern.lit .spark { fill: #fff0b8; }
-.spot.lantern.lit::before { content: ''; position: absolute; inset: -26px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 166, 72, 0.5), rgba(255, 120, 40, 0.14) 45%, transparent 68%); animation: flicker 4.1s infinite; }
+.spot.lantern.lit::before { content: ''; position: absolute; inset: -26px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 166, 72, 0.5), rgba(255, 120, 40, 0.14) 45%, transparent 68%); animation: flicker 4.1s steps(4) infinite; }
 .spot.boss { width: 64px; height: 80px; margin: -46px 0 0 -32px; }
 .spot.boss .icon { inset: 0; width: 64px; height: 80px; }
 .spot.boss .back { fill: #160b0c; }
 .spot.boss:not(.done) { color: color-mix(in srgb, var(--door) 72%, #1a0e0c); }
 .spot.boss.near:not(.done) { color: var(--door); }
-.spot.boss .seam { stroke: var(--seam); stroke-width: 2.2; filter: drop-shadow(0 0 5px var(--seam)); animation: flicker 3s infinite; }
+.spot.boss .seam { stroke: var(--seam); stroke-width: 2.2; filter: drop-shadow(0 0 5px var(--seam)); animation: flicker 3s steps(4) infinite; }
 .spot.boss .seal { fill: #2a1210; }
 .spot.boss .eyes { fill: #ff7a48; }
 .spot.boss.done .seam { stroke: #000; stroke-width: 13; filter: none; animation: none; }
@@ -136,7 +136,7 @@
 
 .wisp { position: absolute; width: 30px; height: 45px; pointer-events: none; }
 .wisp svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.wisp i { position: absolute; left: 50%; top: 60%; width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 170, 80, 0.6), rgba(255, 130, 40, 0.18) 45%, transparent 70%); animation: flicker 2.9s infinite; }
+.wisp i { position: absolute; left: 50%; top: 60%; width: 74px; height: 74px; margin: -37px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 170, 80, 0.6), rgba(255, 130, 40, 0.18) 45%, transparent 70%); animation: flicker 2.9s steps(4) infinite; }
 .wisp.you { margin: -58px 0 0 -15px; }
 .wisp.remnant { width: 22px; height: 33px; right: -5px; top: -9px; }
 .wisp.remnant i { background: radial-gradient(circle, rgba(160, 220, 255, 0.75), rgba(110, 180, 230, 0.2) 45%, transparent 70%); }
@@ -157,8 +157,8 @@
 .screen.lantern .bar h1 { letter-spacing: 0.08em; font-size: calc(min(17px, 4.3vw) * var(--type)); }
 .news { min-height: 48px; margin-bottom: 14px; text-align: center; color: #cbc1b1; font-size: calc(17px * var(--type)); }
 .hang .banner { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 0 16px; animation: herald 4.2s both; pointer-events: none; }
-.kindling .lamp .halo { animation: catch 2.2s ease-out both, flicker 3.7s 2.2s infinite; }
-.kindling .lamp .flame { animation: rise 1.3s ease-out both, lick 1.9s 1.3s ease-in-out infinite; }
+.kindling .lamp .halo { animation: catch 2.2s ease-out both, flicker 3.7s 2.2s steps(4) infinite; }
+.kindling .lamp .flame { animation: rise 1.3s ease-out both, lick 1.9s 1.3s steps(5) infinite; }
 @keyframes catch { 0% { opacity: 0; transform: scale(0.2); } 45% { opacity: 1; transform: scale(1.5); } 100% { opacity: 0.92; transform: scale(1); } }
 @keyframes rise { 0% { transform: scale(0.1); } 60% { transform: scale(1.1, 1.3); } 100% { transform: scale(1); } }
 @keyframes herald { 0% { opacity: 0; letter-spacing: 0.08em; } 18%, 72% { opacity: 1; } 100% { opacity: 0; letter-spacing: 0.17em; visibility: hidden; } }

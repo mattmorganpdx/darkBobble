@@ -2,6 +2,7 @@
 import type { AudioApi } from '../audio';
 import type { Options } from '../core/options';
 import { look } from '../render/look';
+import { setQuality } from '../render/quality';
 
 /** How much faster events are played back when the player would have it quick. */
 const QUICK = 1.6;
@@ -11,6 +12,7 @@ const less = matchMedia('(prefers-reduced-motion: reduce)');
 export function applyOptions(options: Options, audio: AudioApi): void {
   audio.setLevels(options.levels);
   look.calm = options.motion === 'auto' ? less.matches : options.motion === 'less';
+  setQuality(options.quality);
   look.haptics = options.vibration;
   look.pace = options.quick ? QUICK : 1;
   look.bold = options.boldOrbs;

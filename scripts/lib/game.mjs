@@ -55,11 +55,10 @@ export async function withGame(play, { proving = false } = {}) {
         }, insets);
       }
       await page.goto(`${server.resolvedUrls.local[0]}${query}`);
-      if (options) {
-        player.mirrored = !!options.leftHanded;
-        await page.evaluate(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify(options)]);
-        if (!save) await page.reload();
-      }
+      player.mirrored = !!options?.leftHanded;
+      // How fast this machine draws is not to change what is drawn, nor hold a play up while everything is painted again.
+      await page.evaluate(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify({ quality: 'high', ...options })]);
+      if (!save) await page.reload();
       if (save) await player.replaceSave(save);
       await player.on('title');
       return player;
@@ -174,6 +173,13 @@ export class Player {
    * @param {(after: object, events: object[]) => number} worth
    */
   async shoot(worth = freed) {
+    const best = await this.bestShot(worth);
+    await this.fireAt(best.point);
+    return best.after;
+  }
+
+  /** Where to let go for the shot that comes out best by `worth`, and the battle after it. */
+  async bestShot(worth = freed) {
     const { battle, aimAt } = this.game;
     const { battle: state } = await this.save();
     const { width } = this.screen;
@@ -192,8 +198,7 @@ export class Player {
       const score = worth(after, events);
       if (!best || score > best.score) best = { point, score, after };
     }
-    await this.fireAt(best.point);
-    return best.after;
+    return best;
   }
 }
 
