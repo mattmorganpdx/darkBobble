@@ -79,7 +79,20 @@ Write every enemy, and every cache of motes, **as if the area were the Chapel**,
 
 Aim for the Chapel's win rates: the first chamber gentle, ordinary ones 75 to 90% for the greedy bot, an elite 50 to 65%, the boss 20 to 35% at the level of entry and 60 to 75% five levels on.
 
-RESULTS
+What came out for the greedy bot, 240 games a chamber (`pnpm balance --all`), and for a Lampwright on 40 whole games who buys, mends and wears what is found (`pnpm balance --whole`, medians):
+
+| Area | Ordinary | Elite | Boss | Five levels on | Level on entry | At the kill | Deaths |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Chapel | 68 to 84% | 60% | 28% | 71% | 1 | 3 | 2 |
+| Catacombs | 72 to 95% | 52% | 29% | 71% | 6 | 15 | 4 |
+| Archive | 70 to 86% | 57% | 19% | 63% | 16 | 20 | 1 |
+| Gardens | 63 to 91% | 59% | 30% | 61% | 21 | 27 | 2 |
+| Foundry | 71 to 87% | 55% | 30% | 62% | 29 | 33 | 3 |
+| Throne | 72 to 91% | 52% | 25% | 65% | 34 | 40 | 5 |
+| Chapel, cycle 2 | | | | | 43 | 47 | 6 |
+
+With `--bare`, levels and nothing else, the Chapel costs four deaths and the Chandler falls at level 6. A whole game is kinder than the chambers one by one because of charms and rites, which `DEPTHS` does not count.
+
 The bots know what a player knows. What fog hides is hidden from them, curse frightens them more the more of it there is, and a shot strays by as much more as the aim guide shows less of its way. So fog, `shears` and `snuff` cost them something, and a low miss limit costs more beside either.
 
 If a whole area is off by the same amount, change its line in `DEPTHS` rather than bend every enemy.

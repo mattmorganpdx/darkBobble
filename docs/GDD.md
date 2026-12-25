@@ -221,7 +221,7 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 
 ### 6.4 No end
 
-- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb. The second cycle begins a little past where the first ended: its Chapel is as hard for someone who has just put out the Throne as the Catacombs were the first time.
+- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb. The second cycle begins a little past where the first ended: its Chapel costs someone who has just come up from the Throne about as many deaths as the Throne did.
 - **The Deepwell.** Opens after the first boss, from a well-head in the Chapel and from the title. An endless descent of generated chambers, called floors, with a Lantern every five.
   - A run begins at the top or at any Lantern already lit. You go in rested, wherever you were, and come out where you were. You may only climb out at a Lantern; a homeward wick goes up to the last one.
   - A floor comes from the well's seed and its number. For the first twenty each five are of one area; after that two areas mix on every floor. The last before a Lantern has a **warden**: an elite, or from floor 25 perhaps a boss.
