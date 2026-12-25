@@ -2,9 +2,9 @@
 // be sensible, not clever: it wears what does most for anybody, and puts its shards into the sling in its hand.
 
 /** Best first, for anyone who shoots and is shot at (`pnpm balance:gear --charms`). What is not here is not worn. */
-const CHARMS = ['last-wick', 'cracked-mask', 'ossuary-tooth', 'plumb-weight', 'sextons-prop', 'knotted-cord', 'drowned-bead', 'mourners-hood', 'listening-horn', 'oil-soaked-rag'];
+export const CHARMS = ['last-wick', 'cracked-mask', 'ossuary-tooth', 'plumb-weight', 'sextons-prop', 'knotted-cord', 'drowned-bead', 'mourners-hood', 'listening-horn', 'oil-soaked-rag'];
 /** The same, for rites (`--rites`). Those that made no difference are left out. */
-const RITES = ['vespers', 'rebuke', 'sentence', 'salve', 'shutter', 'unbind', 'accord', 'kindle', 'stillness'];
+export const RITES = ['vespers', 'rebuke', 'sentence', 'salve', 'shutter', 'unbind', 'accord', 'kindle', 'stillness'];
 /** A sling must do this much more than the one in hand to be worth learning. */
 const BETTER = 1.1;
 /** Orbs freed beside a Gloam on a good turn, for each shot that touches it. */

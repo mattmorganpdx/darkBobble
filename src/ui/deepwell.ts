@@ -1,16 +1,17 @@
 // The Deepwell's screens: the head of the well, the card between floors, its Lanterns, and the records.
 import { sketchOf } from '../data/areas';
 import { WALLS } from '../data/deepwell';
+import { MILESTONES, passed } from '../data/milestones';
 import { WELL_NAME } from '../data/well-head';
 import { ENEMIES } from '../data/enemies';
 import { ORIGINS } from '../data/origins';
 import { STRETCH } from '../data/tuning-deepwell';
 import { LIFETIME_CAP } from '../data/tuning-character';
-import { canBeginAt, floorOf } from '../world/deepwell';
+import { canBeginAt, floorOf, longWay } from '../world/deepwell';
 import { floorName, turnsAt } from '../world/floors';
 import { hasLantern, wellRemnant } from '../world/place';
 import { deepestOf, inAll } from '../world/records';
-import { ORIGIN_IDS, type Floor, type GameState, type Reached, type RecordKind, type WellTurn } from '../world/types';
+import { ORIGIN_IDS, type Floor, type GameState, type Reached, type RecordKind, type Records, type WellTurn } from '../world/types';
 import { flameArt, iconArt, lanternArt, MENU } from './art';
 import { art, button, el } from './dom';
 import { PACK } from './gear-art';
@@ -30,6 +31,21 @@ export const cameFrom = ({ began }: Reached): string => (began === 0 ? 'from the
 export function recordLines(kinds: RecordKind[], floor: number, turns: number): string[] {
   const deeper = kinds.includes('fromTop') ? `Floor ${count(floor)}, all the way from the top. No one of yours has done it before.` : kinds.includes('deepest') ? `Floor ${count(floor)}. You had not been so deep.` : null;
   return [...(deeper ? [deeper] : []), ...(!deeper && kinds.includes('turns') ? [`${plural(turns, 'turn')} in one descent. You had not lasted so long.`] : [])];
+}
+
+const deepestIn = (records: Records): number => deepestOf(records)?.floor ?? 0;
+
+/** What to say of the marks passed between one state and the next: only the deepest, if there are several. */
+export function milestoneLines(before: Pick<GameState, 'records'>, after: Pick<GameState, 'records'>): string[] {
+  const now = passed(deepestIn(after.records));
+  const last = now.at(-1);
+  return last && now.length > passed(deepestIn(before.records)).length ? [`${last.title}. That is you, from floor ${count(last.floor)}. There is a mark on the rim for it.`] : [];
+}
+
+/** What a long run is worth, once it is worth anything. */
+function longWayLine(game: Pick<GameState, 'well'>): string | null {
+  const more = Math.round(100 * (longWay(game) - 1));
+  return more > 0 ? `The long way down: ${count(more)}% more motes, until you come up.` : null;
 }
 
 const underFloor = (floor: number): string => `Lantern Under Floor ${count(floor)}`;
@@ -63,7 +79,7 @@ export function wellScreen(game: GameState, began: number, on: HeadActions): Scr
       'div',
       { class: 'screen well' },
       plate(WELL_NAME),
-      el('div', { class: 'hang' }, art(wellArt(lit / STRETCH))),
+      el('div', { class: 'hang' }, art(wellArt(lit / STRETCH, passed(deepestIn(game.records)).length))),
       el(
         'section',
         { class: 'card' },
@@ -153,6 +169,7 @@ export function floorScreen(game: GameState, on: FloorActions): Screen {
         el('h2', {}, warden ? `Kept by ${ENEMIES[warden].name.replace(/^The /, 'the ')}` : (sketchOf(host)?.name.replace(/^The (.*)$/, 'Under the $1') ?? floorName(number))),
         el('p', {}, walls[number % walls.length]),
         lost?.floor === number && el('p', { class: 'pale' }, `Your remnant hangs here: ${plural(lost.motes, 'mote')}.`),
+        longWayLine(game) && el('p', { class: 'pale' }, longWayLine(game)),
         turns.length > 0 && el('div', { class: `turning ${isNew ? 'fresh' : ''}` }, el('p', { class: 'kind' }, isNew ? 'The well turns' : 'The turn of the well'), turnList(turns)),
         canGoBack ? el('div', { class: 'pair' }, button(cleared === 0 ? 'Climb out' : 'Back', on.back, { cue: 'back', id: 'back' }), enter) : enter,
       ),
@@ -204,6 +221,8 @@ export function recordsList(game: GameState): HTMLElement {
   const deepest = deepestOf(records);
   const all = inAll(game);
   const { lifetimeMotes } = character;
+  const titles = passed(deepestIn(records));
+  const next = MILESTONES[titles.length];
   return el(
     'div',
     { class: 'records scrolls' },
@@ -214,6 +233,7 @@ export function recordsList(game: GameState): HTMLElement {
       el('b', { 'aria-label': count(lifetimeMotes) }, counter(lifetimeMotes)),
       lifetimeMotes >= LIFETIME_CAP && el('small', { class: 'full' }, 'Nine wheels, and every one at nine. It does not go further. You did.'),
       all.vigils > 1 && el('small', {}, `${counter(all.motes)} over ${count(all.vigils)} Vigils`),
+      titles.length > 0 && el('p', { class: 'renown' }, titles.at(-1)!.title),
     ),
     el(
       'dl',
@@ -224,6 +244,8 @@ export function recordsList(game: GameState): HTMLElement {
       line('Deaths', count(all.deaths)),
       line('Cycles turned', count(all.cycles)),
     ),
+    heading('Cut in the rim', titles.length > 0 ? `${titles.length} of ${MILESTONES.length}` : undefined),
+    el('ul', { class: 'marks' }, ...titles.map(({ floor, title, mark }) => el('li', {}, el('b', {}, title), el('small', {}, `Floor ${count(floor)}. ${mark}`))), !!next && el('li', { class: 'none' }, el('small', {}, `Nothing yet, for floor ${count(next.floor)}.`))),
     heading('Deepest, by origin'),
     el('dl', {}, ...ORIGIN_IDS.map((id) => line(ORIGINS[id].name, records.deepest[id] ? count(records.deepest[id].floor) : '–', records.deepest[id] ? cameFrom(records.deepest[id]) : ''))),
   );

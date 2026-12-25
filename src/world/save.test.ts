@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { CHARMS } from '../data/charms';
+import { RITES } from '../data/rites';
+import { SLINGS } from '../data/slings';
 import { battle } from '../sim/battle';
 import V1 from './fixtures/save-v1.json';
 import V3 from './fixtures/save-v3.json';
 import V4 from './fixtures/save-v4.json';
 import V5 from './fixtures/save-v5.json';
+import V6 from './fixtures/save-v6.json';
 import { newCharacter } from './character';
 import { enterWell } from './deepwell';
 import { NO_WELL } from './place';
@@ -95,7 +99,7 @@ describe('saves', () => {
       expect(version).toBe(3);
       expect(opened).toEqual(['chapel/almonry/1:chest']);
       const { progress, met, read, battle: now, version: is, well, records, ...rest } = state;
-      expect(rest).toEqual({ ...kept, character: { ...kept.character, oath: null, oaths: {} }, deeds: NO_DEEDS });
+      expect(rest).toEqual({ ...kept, character: { ...kept.character, inventory: { ...kept.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS });
       expect([well, records]).toEqual([NO_WELL, NO_RECORDS]);
       expect(is).toBe(SAVE_VERSION);
       expect(progress).toEqual({ chapel: { kindled, cleared, shortcuts, slain: bossesSlain, opened: ['almonry:chest'] } });
@@ -129,7 +133,7 @@ describe('saves', () => {
 
     it('keep everything, with a well nobody has been down and no records', () => {
       expect(V4.version).toBe(4);
-      expect(state).toEqual({ ...V4, version: SAVE_VERSION, character: { ...V4.character, oath: null, oaths: {} }, deeds: NO_DEEDS, well: NO_WELL, records: NO_RECORDS });
+      expect(state).toEqual({ ...V4, version: SAVE_VERSION, character: { ...V4.character, inventory: { ...V4.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS, well: NO_WELL, records: NO_RECORDS });
       expect(migrate(JSON.parse(JSON.stringify(state)))).toEqual(state);
     });
 
@@ -146,11 +150,38 @@ describe('saves', () => {
   it('from version 5 have sworn to nothing, and may', () => {
     expect(V5.version).toBe(5);
     const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V5) }))!;
-    expect(state).toEqual({ ...V5, version: SAVE_VERSION, character: { ...V5.character, oath: null, oaths: {} }, deeds: NO_DEEDS });
+    expect(state).toEqual({ ...V5, version: SAVE_VERSION, character: { ...V5.character, inventory: { ...V5.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS });
     expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
     const out = { ...state, battle: null, well: { ...state.well, run: null }, area: 'chapel', at: 'unclaimed-stalls', from: null, lastLantern: 'door-lantern' };
     const sworn = swear(out, 'wick-trimmers')!.state;
     expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(sworn) }))).toEqual(sworn);
+  });
+
+  // Written by the build before there were lees, or any change in a cycle but its numbers: a Lampwright in the second, sworn, two
+  // turns into the Listing Nave.
+  it('from version 6 have no lees, finish the battle they were in as it began, and find the next changed', () => {
+    expect(V6.version).toBe(6);
+    const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V6) }))!;
+    expect(state).toEqual({ ...V6, version: SAVE_VERSION, character: { ...V6.character, inventory: { ...V6.character.inventory, lees: 0 } } });
+    const entered = enterChamber({ ...state, battle: null })!;
+    // So that the game knows it for the chamber the player is in.
+    expect(entered.chamber.id).toBe(state.battle!.chamber);
+    expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
+    expect(state.battle!.scale.health).toBe(8.7);
+    expect([entered.chamber.sunk, entered.chamber.scale!.health]).toEqual([1, 7.4]);
+  });
+
+  it('keep what has been worked into a sling, and gear of the far end that is not loaded', () => {
+    const { character, ...rest } = newGame('lampwright', 1);
+    const state = { ...rest, character: { ...character, sling: { id: 'windlass', plus: 10, infused: 'heavy' }, charms: ['ballast'], rites: ['long-watch'], inventory: { ...character.inventory, lees: 4 } } };
+    const gone = { SLINGS: SLINGS.windlass, CHARMS: CHARMS.ballast, RITES: RITES['long-watch'] };
+    delete SLINGS.windlass;
+    delete CHARMS.ballast;
+    delete RITES['long-watch'];
+    expect(load(fakeStorage({ [SAVE_KEY]: JSON.stringify(state) }))).toEqual(state);
+    Object.assign(SLINGS, { windlass: gone.SLINGS });
+    Object.assign(CHARMS, { ballast: gone.CHARMS });
+    Object.assign(RITES, { 'long-watch': gone.RITES });
   });
 
   it('may have been in an area this build does not have', () => {
@@ -166,6 +197,7 @@ describe('saves', () => {
     ['missing its character', JSON.stringify({ ...good, character: undefined })],
     ['holding a stat that is not a number', JSON.stringify({ ...good, character: { ...good.character, stats: { vigor: 'x' } } })],
     ['holding gear nobody made', JSON.stringify({ ...good, character: { ...good.character, sling: { id: 'spoon', plus: 0 } } })],
+    ['with something in the sling that nobody makes', JSON.stringify({ ...good, character: { ...good.character, sling: { id: 'censer-sling', plus: 10, infused: 'gravel' } } })],
     ['sworn to nobody there is', JSON.stringify({ ...good, character: { ...good.character, oath: 'tinkers', oaths: { tinkers: { rank: 0, counts: {} } } } })],
     ['sworn with nothing kept of it', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders' } })],
     ['of a rank there is not', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders', oaths: { gilders: { rank: 6, counts: {} } } } })],

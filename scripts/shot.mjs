@@ -207,6 +207,39 @@ function screens(game) {
     'records-full': [full(outside), records],
     'records-none': [midway, records],
   };
+  // The far end: somebody who has turned the Vigil, and been deep.
+  const old = { level: 58, stats: { vigor: 38, might: 38, finesse: 12, insight: 14, attunement: 14, fortune: 11 }, sling: { id: 'censer-sling', plus: 10, infused: 'warm' }, slings: [{ id: 'windlass', plus: 3 }], charms: ['last-wick', 'cracked-mask', 'heel-of-bread', 'counted-stone'], equippedCharms: ['last-wick', 'heel-of-bread'], rites: ['rebuke', 'long-watch'], equippedRites: ['long-watch'], inventory: { shards: 31, pitch: 2, cure: 1, wick: 1, lees: 7 }, oath: 'gilders', oaths: { gilders: { rank: 3, counts: { gilt: 900 } } } };
+  const farther = { ...been, deepest: { ...been.deepest, lampwright: { floor: 112, began: 0 } }, fromTop: 112 };
+  const turnedTo = (cycle, over = {}) => ({ ...kitted(withMotes(at('choir-lantern', 'choir-stair', deep), 18_240, 4_120_906), old), cycle, records: farther, ...over });
+  const deepUnder = (cleared, began = 0) => ({ ...saves.inWell({ ...turnedTo(3), well: { ...outside.well, lit: 110 } }, cleared, began) });
+  const spoiled = (() => {
+    const state = nearlyWon(deepUnder(54));
+    const { warden } = game.floorOf(state);
+    // The first roll that leaves gear as well as lees.
+    const roll = [...Array(99).keys()].find((n) => game.takeSpoils(state, 55, warden, n).found.length > 1);
+    state.battle.loot = [{ source: 'slain', enemy: warden, roll }];
+    return state;
+  })();
+  const ended = (cycle) => ({ ...saves.inArea('throne', 'seat', { kindled: ['stair-lantern', 'last-lantern'], cleared: ['seat'], slain: ['first-lampwright'] }), cycle, tally: { deaths: 44, turns: 6120 } });
+  const toCard = async (p) => (await p.tap('card'), await p.page.locator('.shared img').waitFor());
+  const far = {
+    'title-cycle': [turnedTo(3), async () => {}],
+    'title-cycle-late': [turnedTo(9), async () => {}],
+    'closing-turn': [ended(2), resume(async (p) => (await p.on('map'), await p.tap('seat'), await p.tap('go'), await p.on('closing'), await p.page.waitForTimeout(1200)))],
+    'closing-turn-late': [ended(8), resume(async (p) => (await p.on('map'), await p.tap('seat'), await p.tap('go'), await p.on('closing'), await p.page.waitForTimeout(1200)))],
+    'merchant-cycle': [turnedTo(7), speak('poor-box', async (p) => (await p.tap('ware-door-wedge'), await p.page.locator('[data-id=ware-door-wedge]').scrollIntoViewIfNeeded()))],
+    'smith-full': [turnedTo(2), speak('cold-forge')],
+    infuse: [turnedTo(2), speak('cold-forge', async (p) => (await p.tap('infuse'), await p.on('infuse'), await p.tap('lees-heavy')))],
+    'infuse-done': [turnedTo(2), speak('cold-forge', async (p) => (await p.tap('infuse'), await p.on('infuse'), await p.tap('lees-heavy'), await p.tap('confirm')))],
+    'chamber-hushed': [begin({ ...kitted(at('nave', 'narthex', { cleared: ['narthex'] }), old), cycle: 3 }), resume(async (p) => (await p.on('chamber'), await p.ready()))],
+    'well-spoils': [spoiled, win],
+    'floor-long': [deepUnder(52), goTo('floor')],
+    'well-marks': [{ ...turnedTo(3), well: { ...outside.well, lit: 110 } }, look],
+    'well-milestone': [{ ...nearlyWon(deepUnder(24)), records: been.deepest && { ...been, deepest: { lampwright: { floor: 24, began: 0 } } } }, async (p) => (await win(p), await p.tap('onward'), await p.on('lantern'))],
+    'records-marks': [turnedTo(3), records],
+    card: [turnedTo(3), async (p) => (await records(p), await toCard(p))],
+    'card-death': [nearlyLost(deepUnder(112)), async (p) => (await lose(p), await toCard(p))],
+  };
   return {
     title: [midway, async () => {}],
     'title-first': [null, async () => {}],
@@ -314,6 +347,7 @@ function screens(game) {
       async (p) => (await win(p), await p.tap('onward'), await p.on(game.areaBelow('chapel') ? 'descent' : 'closing')),
     ],
     ...well,
+    ...far,
     'hint-aim': hinted(begin(taught('narthex', 'door-lantern')), 'Drag to aim'),
     'hint-intent': hinted(begin(taught('nave', 'narthex')), 'The tag at its foot', ['aim']),
     'hint-parry': hinted(atHand(begin(taught('nave', 'narthex'))), 'It acts after', ['aim', 'intent']),

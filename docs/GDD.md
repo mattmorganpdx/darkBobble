@@ -169,7 +169,9 @@ A sling changes how a shot behaves, not just a number. Each scales with one or t
 
 Examples: **Censer-sling** (plain, balanced). **Bell-hammer** (the shot shatters the first orb it touches and lodges behind it; the Press counts double). **Needle** (weak, fast; a crit pierces, or bites deeper where there is no room behind). **Votive Staff** (rites charge faster; weak strike). **Twin Thurible** (fires the current and next orb together in a narrow V). **Long Ladle** (throws over the front row).
 
-Nine in all, and every stat has one that grows with it. The full lists of slings, rites and charms are `src/data/{slings,rites,charms}.ts`; where each is found is in `src/data/areas/*-gear.ts`.
+**Lees.** A sling at +10 takes no more shards. A smith can then work lees into it, which only wardens deep in the Deepwell leave: one of six small things to a sling (a little more harm, a longer guide, some health as a chamber begins), and another in its place whenever there are lees for it. What was there before is lost.
+
+Nine in all, and every stat has one that grows with it. The Deepwell has two more (§6.4). The full lists of slings, rites and charms are `src/data/{slings,rites,charms}.ts`; where each is found is in `src/data/areas/*-gear.ts`.
 
 ### 5.4 Rites (spells)
 
@@ -177,11 +179,11 @@ Charged by freeing orbs; each has a cost in charge. Equipped at a Lantern, as ma
 
 Examples: **Kindle** (load an ember orb). **Accord** (load a wild orb). **Unbind** (free every orb of the humour you tap). **Stillness** (the Gloam skip their next phase). **Lamplight** (clear fog, show the whole queue for the chamber). **Reprieve** (push the Press back two rows).
 
-Twelve in all: cheap ones to use as a habit, dear ones to save for a moment. An order gives one more (§6.5).
+Twelve in all: cheap ones to use as a habit, dear ones to save for a moment. An order gives one more (§6.5), and the Deepwell three (§6.4).
 
 ### 5.5 Charms
 
-Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift, and eleven more that only the orders give (§6.5).
+Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift, and eleven more that only the orders give (§6.5), eight that only the Deepwell does, and six that are for sale once the Vigil has turned (§6.4).
 
 ### 5.6 Consumables
 
@@ -221,14 +223,30 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 
 ### 6.4 No end
 
-- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, intents get faster, new chamber modifiers appear, and each cycle adds things that did not exist before (enemy variants, charms, sling infusions) up to cycle 7; after that only numbers climb. The second cycle begins a little past where the first ended: its Chapel costs someone who has just come up from the Throne about as many deaths as the Throne did.
+- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, and each cycle up to the seventh changes one thing for good and puts one new charm on Osk's shelf, which answers it. After that only numbers climb, and the game says so. The second cycle begins a little past where the first ended. By the bots, an area costs one to three deaths in it, and the Throne ten; in the seventh they cost up to fifteen, and the Throne twenty.
+
+| Cycle | Changed for good | For sale at the Poor-Box |
+|---:|---|---|
+| 2 | Every clot has sunk a row | Door-wedge |
+| 3 | No countdown is shown until it is at 1 | Twice-shy |
+| 4 | The first act of every Gloam comes a turn sooner | Primed Taper |
+| 5 | One more Gloam in every ordinary chamber | Passing Bell |
+| 6 | A weakness does half as much again, not double | Blank Bead |
+| 7 | Bosses begin in their second phase, a fifth of their health gone | Counterweight |
+
+  - The title and the card at the end of a cycle say what the change is. None of it is so in the Deepwell, which goes by level.
+  - The clots of cycles 2 to 7 are dealt by the bots, so that none is a wall (`FAIR_DEALS` in `src/data/cycle-changes.ts`). From the eighth they are those of the seventh.
 - **The Deepwell.** Opens after the first boss, from a well-head in the Chapel and from the title. An endless descent of generated chambers, called floors, with a Lantern every five.
   - A run begins at the top or at any Lantern already lit. You go in rested, wherever you were, and come out where you were. You may only climb out at a Lantern; a homeward wick goes up to the last one.
   - A floor comes from the well's seed and its number. For the first twenty each five are of one area; after that two areas mix on every floor. The last before a Lantern has a **warden**: an elite, or from floor 25 perhaps a boss.
-  - The first floor has the Gloam of the middle of the area your level belongs to, a little gentler, since five floors are gone through on one rest. From there it gets harder without end, and the deeper it is, the less your level says about it.
+  - Only a quarter of what a level puts somebody further down counts toward how hard the first floor is, so a stronger character has a longer way to go before the well catches up with them. What the floors pay goes by all of it. From the first floor it gets harder without end, and the deeper it is, the less your level says about it.
   - A **turn of the well** is a standing rule for the five floors to the next Lantern: one from floor 6, two at once from 61, three from 151.
+  - **Wardens leave what is found nowhere else**: from floor 10 perhaps a sling, a rite or a charm of the well's own, and never one that is owned. There are five depths of it, at 10, 25, 50, 100 and 200. From floor 25 every warden leaves lees as well (§5.3), and more the deeper they are.
+  - **The long way down**: each floor won since the run began makes motes from orbs and the slain worth 2% more, up to double, until the run ends. So a run from the top has something that one from a Lantern has not, and it goes past more wardens.
   - Dying ends the run, and the motes carried hang on that floor. Until they are fetched or lost, the next run is down the same well. Otherwise it is a new one each time.
 - **Records**: the deepest floor for each origin, and from which Lantern; the deepest in one run from the top; the most turns in one; and motes, deaths and cycles. They outlast a Vigil begun over.
+- **Milestones**, at floors 25, 50, 100, 250, 500 and 1000: a title on the records and a mark cut in the rim of the well. They are for show. They go by the deepest floor there has been, so they are records too.
+- **The card**: a picture of origin, level, deepest floor, title, lifetime motes, cycle and oath, made from the records or after a death in the well. The phone's own way of sharing sends it, or it is saved. The game sends nothing.
 - **Lifetime motes freed** is the game's score. The counter has nine digits and stops at 999,999,999.
 
 ### 6.5 Others

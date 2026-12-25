@@ -19,6 +19,7 @@ export interface Victory {
   relics: Partial<Record<RelicKind, number>>;
 }
 
+/** One that is `minor` gives up its place on a small screen. */
 const row = (name: string, value: string, look = ''): HTMLElement => el('div', { class: look }, el('dt', {}, name), el('dd', {}, value));
 
 /** Each thing found, by name: where, and what it does or what was given in its place. */
@@ -83,9 +84,9 @@ export interface ClosingActions {
 
 /**
  * After a boss: what became of it, how the Vigil has gone so far, and the way down, to `below` if there is anything there. The
- * area stays open. After the last boss it is the ending, and the way back to the top.
+ * area stays open. After the last boss it is the ending, and the way back to the top, with a `note` of what that will change.
  */
-export function closingScreen({ area, character, tally, cycle }: GameState, below: AreaSketch | null, on: ClosingActions): Screen {
+export function closingScreen({ area, character, tally, cycle }: GameState, below: AreaSketch | null, note: HTMLElement | null, on: ClosingActions): Screen {
   const { epitaph, descent, ending } = WORDS[area];
   const end = below ? undefined : ending;
   const onward = (label: string, note: string, go: () => void, id: string): HTMLElement =>
@@ -106,11 +107,12 @@ export function closingScreen({ area, character, tally, cycle }: GameState, belo
           {},
           row('Motes freed, in all', count(character.lifetimeMotes), 'gold'),
           row('Deaths', count(tally.deaths)),
-          row('Turns', count(tally.turns)),
-          row('Level', count(character.level)),
+          row('Turns', count(tally.turns), end && 'minor'),
+          row('Level', count(character.level), end && 'minor'),
           !!end && row('Cycle', count(cycle)),
         ),
         el('p', { class: 'dim' }, end?.turn ?? descent.after),
+        !!end && note,
         below
           ? onward('Descend', below.name, on.descend, 'descend')
           : end
@@ -124,8 +126,8 @@ export function closingScreen({ area, character, tally, cycle }: GameState, belo
 /** A record broken, said quietly. */
 export const recordNote = (line: string): HTMLElement => el('p', { class: 'record' }, line);
 
-/** `hint` is a first-time hint to put under the rest, and `records` what the run came to that none had before. */
-export function deathScreen(chamber: string, { remnant, lost }: Died, hint: string | null, onward: () => void, records: string[] = []): Screen {
+/** `hint` is a first-time hint to put under the rest, `records` what the run came to that none had before, and `also` something more to press. */
+export function deathScreen(chamber: string, { remnant, lost }: Died, hint: string | null, onward: () => void, records: string[] = [], also: HTMLElement | null = null): Screen {
   return {
     name: 'death',
     el: el(
@@ -141,6 +143,7 @@ export function deathScreen(chamber: string, { remnant, lost }: Died, hint: stri
         lost > 0 && el('p', { class: 'dim' }, `The ${plural(lost, 'mote')} you left before are gone for good.`),
         ...records.map(recordNote),
         hint && el('p', { class: 'lesson' }, hint),
+        also,
         button('Wake', onward, { look: 'main', cue: 'none', id: 'onward' }),
       ),
     ),

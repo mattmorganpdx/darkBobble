@@ -25,6 +25,8 @@ export interface FoeStage {
   icons: IntentIcons;
   /** A rite has stopped them all: nothing moves and no countdown matters. */
   stilled: boolean;
+  /** A countdown is not shown until it is at 1 (`FightRules.hushed`). */
+  hushed: boolean;
   /** Board space to screen, at the scroll now shown. */
   place(p: Point): Point;
 }
@@ -280,7 +282,7 @@ export function drawTag(s: FoeStage, f: Foe, parry: boolean, above: number): voi
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = hot ? '#2a0a04' : s.stilled ? '#c3ccd4' : parry ? '#ff9a5e' : INK.bone;
-  ctx.fillText(String(f.countdown), w / 2 - h * 0.5, h * 0.06);
+  ctx.fillText(s.hushed && f.countdown > 1 ? '?' : String(f.countdown), w / 2 - h * 0.5, h * 0.06);
   ctx.textBaseline = 'alphabetic';
   ctx.restore();
 }

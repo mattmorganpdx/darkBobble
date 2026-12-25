@@ -13,11 +13,12 @@ import { floorId, floorName } from '../world/floors';
 import type { Mark } from '../world/messages';
 import { atWellLantern } from '../world/place';
 import type { GameState } from '../world/types';
-import { floorGoal, floorScreen, recordLines, recordsList, turnList, wellLanternScreen, wellScreen, type WellLanternActions } from './deepwell';
+import { floorGoal, floorScreen, milestoneLines, recordLines, recordsList, turnList, wellLanternScreen, wellScreen, type WellLanternActions } from './deepwell';
 import { button, el, wait } from './dom';
 import type { Hint } from './hints';
 import { oathBook } from './oath-book';
 import { deathScreen, TOLD_AFTER, victoryScreen } from './outcome';
+import { shareSheet } from './share-card';
 import type { Screen, Shell } from './shell';
 import { count, midway, plural, relicsTaken } from './words';
 
@@ -138,7 +139,7 @@ export function wellFlow(host: WellHost) {
       shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
       const onward = (): void => {
         if (!lantern) return toFloor();
-        broken = recordLines(lantern.records, floor.number, won.state.well.run!.turns);
+        broken = [...recordLines(lantern.records, floor.number, won.state.well.run!.turns), ...milestoneLines(state, won.state)];
         host.toLantern(lantern.isNew ? WELL_LANTERN.kindled : WELL_LANTERN.again, lantern.isNew);
         if (lantern.isNew) void shell.settled().then(() => audio.ui('lantern'));
       };
@@ -152,12 +153,12 @@ export function wellFlow(host: WellHost) {
     commit(died.state);
     const hint = died.remnant ? host.remnantHint() : null;
     const place = `${midway(WELL_NAME)}, on floor ${count(died.floor)}`;
-    const lines = recordLines(died.records, died.floor, state.well.run!.turns + fight.turn);
+    const lines = [...recordLines(died.records, died.floor, state.well.run!.turns + fight.turn), ...milestoneLines(state, died.state)];
     host.whenOver(() => {
       audio.music('death');
       shell.say(`The light fails. ${died.remnant ? `${plural(died.remnant.motes, 'mote')} left in ${place}.` : ''} ${lines.join(' ')}`);
       const woken = ['You wake where the light was last kept.', 'The well is as deep as it was.'];
-      shell.put(deathScreen(place, died, hint?.text ?? null, () => host.leaveField(() => host.toLantern(woken)), lines));
+      shell.put(deathScreen(place, died, hint?.text ?? null, () => host.leaveField(() => host.toLantern(woken)), lines, button('Your card', () => void shareSheet(shell, died.state), { id: 'card' })));
     });
   }
 
@@ -165,7 +166,7 @@ export function wellFlow(host: WellHost) {
     const back = retreatInWell(state, fight);
     if (!back) return;
     commit(back.state);
-    broken = recordLines(back.records, state.well.run!.cleared + 1, state.well.run!.turns + fight.turn);
+    broken = [...recordLines(back.records, state.well.run!.cleared + 1, state.well.run!.turns + fight.turn), ...milestoneLines(state, back.state)];
     host.whenOver(() => host.leaveField(() => (back.lantern === null ? host.toMap() : host.toLantern(WELL_LANTERN.wick))));
   }
 
@@ -179,7 +180,12 @@ export function wellFlow(host: WellHost) {
 
   /** Over whatever screen is up. `then` is what closing it does. */
   function records(then?: () => void): void {
-    const close = shell.sheet('Records', [el('h2', {}, 'Records'), recordsList(game()), el('div', { class: 'buttons' }, button('Close', () => close(), { cue: 'back', look: 'main', id: 'close' }))], then);
+    let after = then;
+    const card = (): void => {
+      after = undefined;
+      void shareSheet(shell, game(), () => records(then));
+    };
+    const close = shell.sheet('Records', [el('h2', {}, 'Records'), recordsList(game()), el('div', { class: 'buttons pair' }, button('Your card', card, { id: 'card' }), button('Close', () => close(), { cue: 'back', look: 'main', id: 'close' }))], () => after?.());
   }
 
   /** The words a death would be paid for with, before it is asked for. */

@@ -7,6 +7,8 @@ import { FOUNDRY_LOOT, FOUNDRY_PRIZES, FOUNDRY_STOCK } from '../data/areas/found
 import { GARDENS_LOOT, GARDENS_PRIZES, GARDENS_STOCK } from '../data/areas/gardens/gear';
 import { THRONE_LOOT, THRONE_PRIZES, THRONE_STOCK } from '../data/areas/throne/gear';
 import { CHARMS } from '../data/charms';
+import { CYCLES, LATER } from '../data/cycles';
+import { BANDS } from '../data/tuning-spoils';
 import { OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
@@ -33,7 +35,7 @@ const game = (at: string, character: Partial<Character> = {}, over: Partial<Game
   const state = newGame('lampwright', 42);
   return freeze({ ...state, at, ...over, character: { ...state.character, ...character } });
 };
-const pockets = (over: Partial<Character['inventory']>): Character['inventory'] => ({ shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0, ...over });
+const pockets = (over: Partial<Character['inventory']>): Character['inventory'] => ({ shards: 0, keys: 0, pitch: 0, cure: 0, wick: 0, lees: 0, ...over });
 const LANTERN = 'door-lantern';
 const MERCHANT = 'poor-box';
 const SMITH = 'cold-forge';
@@ -83,8 +85,11 @@ describe('the roster', () => {
   ];
   const ids = (items: Array<Item | null>): string[] => items.flatMap((item) => (item && 'id' in item ? [item.id] : []));
 
-  it('is 9 slings, 12 rites and 24 charms, each found in one area, and the rest each given by one order', () => {
-    const given = Object.values(OATHS).flatMap(({ rewards }) => rewards.map(({ item }) => item));
+  it('is 9 slings, 12 rites and 24 charms, each found in one area, and the rest each from one order, one depth of the well or one cycle', () => {
+    const again = Object.values(LATER).flat();
+    // One for each change, and no two in the same cycle.
+    expect(again.map((w) => w.cycle)).toEqual(CYCLES.map((_, i) => i + 2));
+    const given = [...Object.values(OATHS).flatMap(({ rewards }) => rewards.map(({ item }) => item)), ...BANDS.flatMap((band) => band.gear), ...again.map((w) => w.item)];
     expect([SLINGS, RITES, CHARMS].map((table) => Object.keys(table).filter((id) => !ids(given).includes(id)).length)).toEqual([9, 12, 24]);
     const later = (loot: AreaLoot, stock: Ware[], prizes: { elite: Item; boss: Item }): string[] => ids([...loot.chest.map((e) => e.item), ...stock.map((w) => w.item), prizes.elite, prizes.boss]);
     const placed = [
@@ -233,6 +238,16 @@ describe('the merchant', () => {
     expect(buy(game(MERCHANT, { motes: 10 }), 'pitch')).toBeNull();
     expect(buy(game(LANTERN, { motes: 5000 }), 'pitch')).toBeNull();
     expect(offers(game(LANTERN))).toEqual([]);
+  });
+
+  it('has one thing more each time the Vigil has turned', () => {
+    const forSale = (cycle: number) => offers(game(MERCHANT, {}, { cycle })).map((o) => o.ware.id);
+    const first = forSale(1);
+    expect(first).not.toContain('door-wedge');
+    expect(buy(game(MERCHANT, { motes: 1e6 }), 'door-wedge')).toBeNull();
+    for (const cycle of [2, 3, 4, 5, 6, 7]) expect(forSale(cycle).length, String(cycle)).toBe(first.length + cycle - 1);
+    expect(forSale(8)).toEqual(forSale(7));
+    expect(buy(game(MERCHANT, { motes: 1e6 }, { cycle: 2 }), 'door-wedge')!.state.character.charms).toContain('door-wedge');
   });
 
   it('runs out of what is limited, and sells gear once', () => {

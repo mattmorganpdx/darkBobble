@@ -2,6 +2,7 @@
 // every function leaves the state it was given alone, and `null` means it is not allowed.
 import { AREAS } from '../data/areas';
 import { CHARMS } from '../data/charms';
+import { LATER } from '../data/cycles';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
 import { GOODS_PRICE, MAX_PLUS, SELL_SHARE } from '../data/tuning-gear';
@@ -127,8 +128,14 @@ const asked = (price: number, scale: number): number => (scale === 1 ? price : M
 
 const soldKey = (state: GameState, ware: Ware): string => `${state.area}/${state.at}/${ware.id}`;
 
+function merchantStock(state: GameState): Ware[] | undefined {
+  const later = LATER[`${state.area}/${state.at}`] ?? [];
+  const stock = standingAt(state, 'merchant')?.stock;
+  return stock && [...stock, ...later.filter(({ cycle = 1 }) => state.cycle >= cycle)];
+}
+
 /** What is for sale here, by a merchant or by a wanderer. */
-const stockHere = (state: GameState): Ware[] => standingAt(state, 'merchant')?.stock ?? (standingAt(state, 'wanderer') && wandererAt(state)?.stage.sells) ?? [];
+const stockHere = (state: GameState): Ware[] => merchantStock(state) ?? (standingAt(state, 'wanderer') && wandererAt(state)?.stage.sells) ?? [];
 
 /** What there is to buy here, as it stands. Empty when there is nothing. */
 export function offers(state: GameState): Offer[] {

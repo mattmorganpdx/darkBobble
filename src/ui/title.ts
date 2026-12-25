@@ -19,7 +19,8 @@ export interface TitleActions {
 /** Where somebody has got to. It wants nothing loaded. */
 export const placeOf = (saved: GameState): string => (saved.well.run ? `${WELL_NAME}, floor ${count(saved.well.run.cleared + 1)}` : sketchOf(saved.area)!.name);
 
-export function titleScreen(saved: GameState | null, on: TitleActions): Screen {
+/** `note` is about the cycle, if there is anything to say of it. */
+export function titleScreen(saved: GameState | null, note: HTMLElement | null, on: TitleActions): Screen {
   return {
     name: 'title',
     cloth: true,
@@ -36,6 +37,7 @@ export function titleScreen(saved: GameState | null, on: TitleActions): Screen {
           el('small', {}, 'Motes freed'),
           el('b', {}, counter(saved.character.lifetimeMotes)),
         ),
+      note,
       el(
         'div',
         { class: 'buttons' },

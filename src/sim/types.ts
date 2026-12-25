@@ -73,6 +73,18 @@ export interface Scale {
   motes: number;
 }
 
+/** What a later cycle changes in every fight (`src/data/cycles.ts`). What is left out is as it always was. */
+export interface FightRules {
+  /** What a weakness multiplies freeing harm by, in place of `WEAK_FACTOR`. */
+  weak?: number;
+  /** Turns taken off the wait before an enemy's first act. It never goes under 1. */
+  eager?: number;
+  /** Bosses begin in their second phase, with this share of their health. */
+  roused?: number;
+  /** No countdown is shown until it is at 1. Only the screen knows. */
+  hushed?: true;
+}
+
 /** An enemy as data (`src/data/areas/<id>/enemies.ts`). */
 export interface EnemyDef {
   id: string;
@@ -215,6 +227,8 @@ export type PerkGift =
   /** Motes, before `Loadout.moteGain`. */
   | { give: 'motes'; amount: number }
   | { give: 'heal'; amount: number }
+  /** The same, as a share of maximum health. */
+  | { give: 'mend'; share: number }
   /** Nothing without a rite equipped. */
   | { give: 'charge'; amount: number }
   /** The next strike is halved. */
@@ -326,6 +340,7 @@ export interface ChamberDef {
   sunk?: number;
   /** All 1 if left out. */
   scale?: Scale;
+  rules?: FightRules;
 }
 
 export interface PlayerState {
@@ -398,6 +413,8 @@ export interface BattleState {
   /** Indices into `loadout.perks` of once-a-chamber perks that have gone off. */
   spent: number[];
   scale: Scale;
+  /** Left out when there are none. */
+  rules?: FightRules;
   /** The aim guide has been put out, until the next turn is taken. */
   snuffed?: true;
   /** Seeded generator state (`src/core/rng.ts`). */

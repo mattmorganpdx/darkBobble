@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AREAS, WORDS } from '../data/areas';
-import { CYCLE_STEP } from '../data/tuning-world';
+import { CYCLES } from '../data/cycles';
+import { CYCLE_STEP, DEPTHS } from '../data/tuning-world';
 import { battle } from '../sim/battle';
+import { defOf } from '../sim/enemies';
 import { EVERY_AREA, PROVING, REGISTERED } from '../testing/areas';
-import { chamberFor, nodeOf } from './area';
-import { canTurn, turnVigil } from './cycle';
+import { chamberFor, hasChamber, nodeOf } from './area';
+import { rulesIn } from './later';
+import { canTurn, changeOf, turnVigil } from './cycle';
+import { loadoutOf } from './character';
 import { progressIn } from './progress';
 import { die, enterChamber, finishChamber, newGame, rest, travel } from './run';
 import { load, save, SAVE_KEY } from './save';
@@ -125,12 +129,13 @@ describe('the next cycle', () => {
       for (const node of area.nodes.filter((n) => 'chamber' in n)) {
         const [was, is] = [1, 2].map((cycle) => chamberFor(area, node.id, cycle));
         expect(is.rows, node.id).not.toEqual(was.rows);
-        for (const part of ['health', 'harm', 'guard', 'motes'] as const) expect(is.scale![part]).toBeCloseTo(was.scale![part] + CYCLE_STEP[part]);
+        for (const part of ['harm', 'guard', 'motes'] as const) expect(is.scale![part]).toBeCloseTo(was.scale![part] + CYCLE_STEP[part]);
+        expect(is.scale!.health).toBeCloseTo(was.scale!.health + DEPTHS[area.depth - 1].healthAgain);
       }
     }
     const entered = enterChamber(travel(next, 'narthex')!.state)!;
     expect(entered.chamber.id).toBe('chapel/narthex/2');
-    expect(battle.start(entered.chamber, entered.loadout, entered.carried, entered.seed).scale.health).toBeCloseTo(1 + CYCLE_STEP.health);
+    expect(battle.start(entered.chamber, entered.loadout, entered.carried, entered.seed).scale.health).toBeCloseTo(1 + DEPTHS[0].healthAgain);
   });
 
   it('has its bosses, chests and doors back, and nobody who knows you', () => {
@@ -165,5 +170,49 @@ describe('the next cycle', () => {
   it('can itself be ended, and the one after', () => {
     const again = slay({ ...atTheEnd(last), cycle: 2 }).state;
     expect(turnVigil(again)!.state.cycle).toBe(3);
+  });
+});
+
+describe('what each cycle changes for good', () => {
+  /** A boss with phases to it, met alone in the cycle asked for. */
+  const boss = bossOf(AREAS.chapel);
+  const begun = (node: string, cycle: number) => {
+    const { character } = newGame('lampwright', 1);
+    const loadout = loadoutOf(character);
+    const chamber = chamberFor(AREAS.chapel, node, cycle);
+    return { chamber, state: battle.start(chamber, loadout, { health: loadout.maxHealth, phials: 3, curse: 0 }, 7) };
+  };
+
+  it('is one thing a cycle from the second to the seventh, and after that nothing new', () => {
+    expect(changeOf(1)).toBeUndefined();
+    expect([2, 3, 4, 5, 6, 7].map((cycle) => changeOf(cycle)?.name)).toEqual(CYCLES.map((c) => c.name));
+    expect(changeOf(8)).toBeUndefined();
+    expect(rulesIn(1)).toEqual({});
+    expect(rulesIn(9)).toEqual(rulesIn(7));
+    expect(Object.keys(rulesIn(7)).sort()).toEqual(CYCLES.flatMap((c) => Object.keys(c.rules)).sort());
+  });
+
+  it('leaves the first cycle with no rules at all', () => {
+    for (const area of REGISTERED) for (const node of area.nodes.filter(hasChamber)) expect(chamberFor(area, node.id, 1).rules, node.id).toBeUndefined();
+    expect('rules' in begun(boss.id, 1).state).toBe(false);
+  });
+
+  it('sinks every clot a row, but never past what may be sunk', () => {
+    expect(chamberFor(AREAS.chapel, 'nave', 1).sunk).toBeUndefined();
+    for (const area of REGISTERED) for (const node of area.nodes.filter(hasChamber)) expect(chamberFor(area, node.id, 2).sunk, node.id).toBe(Math.min(3, (node.chamber.sunk ?? 0) + 1));
+  });
+
+  it('has each Gloam act a turn sooner the first time, and as ever after that', () => {
+    const [was, is] = [3, 4].map((cycle) => begun('nave', cycle).state.enemies.map((e) => [e.def, e.countdown]));
+    expect(is).toEqual(was.map(([def, countdown]) => [def, Math.max(1, (countdown as number) - 1)]));
+    expect(begun('nave', 4).state.enemies[0].intent.windup).toBe(begun('nave', 3).state.enemies[0].intent.windup);
+  });
+
+  it('begins a boss in its second phase with a fifth of its health gone, and nobody else', () => {
+    const [before, after] = [6, 7].map((cycle) => begun(boss.id, cycle).state.enemies[0]);
+    expect([before.phase, after.phase]).toEqual([0, 1]);
+    expect([before.health, after.health / after.maxHealth]).toEqual([before.maxHealth, expect.closeTo(0.8)]);
+    expect(after.intent.kind).toBe(defOf(after).phases![0].pattern[0].kind);
+    expect(begun('sextons-walk', 7).state.enemies.every((e) => e.phase === 0)).toBe(true);
   });
 });

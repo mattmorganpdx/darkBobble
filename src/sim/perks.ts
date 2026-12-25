@@ -39,6 +39,8 @@ function give(turn: Turn, gift: PerkGift, due: Due): boolean {
     }
     case 'heal':
       return heal(turn, gift.amount, 'perk');
+    case 'mend':
+      return heal(turn, Math.max(1, Math.round(state.player.maxHealth * gift.share)), 'perk');
     case 'charge':
       return addCharge(turn, gift.amount);
     case 'ward':

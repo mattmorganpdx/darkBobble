@@ -3,6 +3,7 @@
 import { rngOf, seedFrom } from '../core/rng';
 import { WARDEN_LOOT, WELL_LOOT, WELL_MESSAGES } from '../data/deepwell';
 import { STRETCH } from '../data/tuning-deepwell';
+import { LONG_WAY } from '../data/tuning-spoils';
 import { LIFETIME_CAP } from '../data/tuning-character';
 import type { BattleState } from '../sim/types';
 import { addLifetime, loadoutOf } from './character';
@@ -13,6 +14,7 @@ import { counted, keepOath, NO_DEEDS, worthOf } from './oaths';
 import { hasLantern, isWellOpen, WELL, wellRemnant } from './place';
 import { measured } from './records';
 import { carriedFrom, restAt, tallied, withItems } from './run';
+import { takeSpoils } from './spoils';
 import type { AreaLoot, Carried, Character, Entered, Floor, FloorWon, Found, GameState, WellDeath, WellRetreat } from './types';
 
 const rested = ({ character }: GameState): Carried => ({ health: loadoutOf(character).maxHealth, phials: character.phialsMax, curse: 0 });
@@ -45,16 +47,20 @@ const remnantOn = (state: GameState, floor: number): number => {
   return remnant?.floor === floor ? remnant.motes : 0;
 };
 
+/** What motes from orbs and the slain are multiplied by, for all the floors won since the run began. It ends with the run. */
+export const longWay = ({ well: { run } }: Pick<GameState, 'well'>): number => 1 + (run ? Math.min(LONG_WAY.most, LONG_WAY.each * (run.cleared - run.began)) : 0);
+
 /** As `enterChamber`, for the next floor down. */
 export function enterFloor(state: GameState): Entered | null {
   const floor = floorOf(state);
   if (state.battle || !floor) return null;
   const attempts = state.attempts + 1;
   const { pitch, cure, wick } = state.character.inventory;
+  const loadout = underTurns(loadoutOf(state.character), floor.turns);
   return {
     state: { ...state, attempts, deeds: NO_DEEDS },
     chamber: floorChamber(state.well.run!.seed, floor, remnantOn(state, floor.number)),
-    loadout: underTurns(loadoutOf(state.character), floor.turns),
+    loadout: { ...loadout, moteGain: loadout.moteGain * longWay(state) },
     carried: { ...state.carried, items: { pitch, cure, wick } },
     seed: seedFrom(`${state.seed}/${attempts}`),
   };
@@ -94,7 +100,10 @@ function takeWellLoot(state: GameState, { number, warden }: Floor, battle: Battl
     character = resolved.character;
     if (resolved.found) found.push(resolved.found);
   }
-  return { character, found };
+  const last = warden && battle.loot.find((roll) => roll.enemy === warden);
+  if (!last) return { character, found };
+  const spoils = takeSpoils({ character, seed: state.seed }, number, warden, last.roll);
+  return { character: spoils.character, found: [...found, ...spoils.found] };
 }
 
 /** On the last floor before a Lantern, the player goes on to it and sits down, which is a rest. */

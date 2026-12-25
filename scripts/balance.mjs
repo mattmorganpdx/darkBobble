@@ -2,14 +2,18 @@
 //   pnpm balance [--area chapel] [--games 200] [--node nave,font] [--levels 5] [--plus 2] [--cycle 1] [--aim 0.02] [--build bellfounder]
 //   pnpm balance --all [--games 200] [--only chapel,archive] [--cycle 1] [--aim 0.02] [--build bellfounder]
 //   pnpm balance --deepwell [--games 40] [--levels 8,22,36,60] [--plus 3,8,9,10] [--began 0] [--build a,b] [--aim 0.02]
-//   pnpm balance --whole [--games 50] [--areas 6] [--aim 0.02] [--build bellfounder]
+//   pnpm balance --whole [--games 50] [--areas 6] [--cycle 1] [--aim 0.02] [--build bellfounder]
+//   pnpm balance --deals [--cycle 5] [--only foundry]
 // By itself it plays every chamber of an area alone, entered at full health, and says what a pass of it is worth in levels.
 // `--all` does that for every area and prints a line for each, with its boss again five levels on.
 // `--whole` plays whole games, from a new one to the last boss's death (scripts/balance/whole.mjs). `--areas 8` goes on
-// into the first two of the next cycle, and `--areas 1` stops with the Chandler. With
+// into the first two of the next cycle, and `--areas 1` stops with the Chandler. `--cycle 3` begins in the third, as
+// somebody who has finished the second (`carriedOver`), and says of each chamber how often it was won when it was tried. With
 // `--bare` nothing found is worn and nothing is bought or mended: levels only.
 // `--deepwell` plays runs of the Deepwell from its first floor, or from the Lantern under floor `--began`, until they die:
 // each origin at each level, with a sling reinforced as many times as `--plus` has in the same place (scripts/balance/deepwell.mjs).
+// `--deals` finds a fair clot for every chamber of the later cycles, or of one, and prints the table for src/data/cycle-changes.ts
+// (scripts/balance/deals.mjs). To be run again whenever anything it depends on has moved.
 // `--aim` is the standard deviation of a shot from where it was meant, in radians; 0 never misses. That is for a shot the
 // aim guide shows the whole way of. Bots know no more than a player would: see scripts/balance/honest.mjs.
 // `--bot greedy` plays only the one that does not read intents, four times as fast.
@@ -24,6 +28,7 @@ import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { play } from './balance/bots.mjs';
 import { buildNamed, characterOf, levelOf } from './balance/builds.mjs';
+import { CYCLES, dealFor } from './balance/deals.mjs';
 import { playWell } from './balance/deepwell.mjs';
 import { bundleSim } from './balance/load.mjs';
 import { playRun } from './balance/whole.mjs';
@@ -45,6 +50,7 @@ async function main() {
       all: { type: 'boolean', default: false },
       whole: { type: 'boolean', default: false },
       deepwell: { type: 'boolean', default: false },
+      deals: { type: 'boolean', default: false },
       began: { type: 'string', default: '0' },
       games: { type: 'string' },
       areas: { type: 'string', default: '6' },
@@ -52,7 +58,7 @@ async function main() {
       node: { type: 'string' },
       levels: { type: 'string' },
       plus: { type: 'string' },
-      cycle: { type: 'string', default: '1' },
+      cycle: { type: 'string' },
       aim: { type: 'string', default: '0.02' },
       area: { type: 'string', default: 'chapel' },
       build: { type: 'string' },
@@ -68,12 +74,13 @@ async function main() {
   const bundle = await bundleSim();
   const sim = await import(bundle);
   const number = (text) => (text === undefined ? undefined : Number(text));
-  const options = { bundle, games: Number(values.games ?? (values.whole ? 50 : values.deepwell ? 40 : 200)), cycle: Number(values.cycle), aim: Number(values.aim), build, bare: values.bare, oath: values.oath };
+  const options = { bundle, games: Number(values.games ?? (values.whole ? 50 : values.deepwell ? 40 : 200)), cycle: Number(values.cycle ?? 1), aim: Number(values.aim), build, bare: values.bare, oath: values.oath };
   const areaNamed = (id) => {
     if (!Object.hasOwn(sim.AREAS, id)) throw new Error(`No area called ${id}. There are: ${Object.keys(sim.AREAS).join(', ')}`);
     return sim.AREAS[id];
   };
-  if (values.deepwell) await deepwell(sim, options, values);
+  if (values.deals) await deals(sim, options, values.cycle ? [Number(values.cycle)] : CYCLES, values.only?.split(','));
+  else if (values.deepwell) await deepwell(sim, options, values);
   else if (values.whole) await wholeRuns(sim, options, Number(values.areas));
   else if (values.all) await everyArea(sim, options, values.only ? values.only.split(',').map(areaNamed) : sim.areasInOrder().map(({ id }) => sim.AREAS[id]));
   else await chambers(sim, options, areaNamed(values.area), { levels: number(values.levels), plus: number(values.plus) }, values.node?.split(','));
@@ -162,6 +169,7 @@ async function wholeRuns(sim, options, areas) {
   const spread = (all) => (all.length ? `${median(all)} (${quantile(all, 0.25)} to ${quantile(all, 0.75)})` : '-');
 
   console.log(`${options.build}: ${options.games} whole games a bot, aim error ${options.aim} rad. Medians, with the middle half in brackets.\n`);
+  if (options.cycle > 1) chambersTried(runs.flat(), areas);
   runs.forEach((games, i) => {
     console.log(`**${BOTS[i]}**\n`);
     console.log('| Area | Boss slain | Level on entry | Level at the kill | Sling on entry | Deaths | Chambers | Turns | Motes on levels | Motes lost |');
@@ -185,6 +193,22 @@ async function wholeRuns(sim, options, areas) {
     });
     console.log('');
   });
+}
+
+/** How often each chamber was won for each time it was tried, by both bots, the hardest first. A game that goes badly is in it more often. */
+function chambersTried(games, areas) {
+  console.log('| Area | Tries | Won | The three hardest | Under 15% |');
+  console.log('|---|---:|---:|---|---|');
+  for (let n = 0; n < areas; n++) {
+    const legs = games.flatMap((legs) => (legs[n] ? [legs[n]] : []));
+    const tries = legs.flatMap((leg) => leg.tries);
+    if (tries.length === 0) continue;
+    const share = (all) => (100 * wonBy(all)) / all.length;
+    const nodes = Object.entries(Object.groupBy(tries, (t) => t.node)).map(([node, all]) => ({ node, won: share(all), of: all.length })).sort((a, b) => a.won - b.won);
+    const told = ({ node, won, of }) => `${node} ${Math.round(won)}% of ${of}`;
+    console.log(`| ${legs[0].area}, cycle ${legs[0].cycle} | ${tries.length} | ${Math.round(share(tries))}% | ${nodes.slice(0, 3).map(told).join(', ')} | ${nodes.filter((x) => x.won < 15).map((x) => x.node).join(', ') || '-'} |`);
+  }
+  console.log('');
 }
 
 async function deepwell(sim, options, { levels = '8,22,36,60', plus = '3,8,9,10', began, build }) {
@@ -239,6 +263,18 @@ async function deepwell(sim, options, { levels = '8,22,36,60', plus = '3,8,9,10'
   console.log(`\nLost to: ${['health', 'vigil', ''].map((cause) => `${cause || 'time'} ${lost.filter((f) => f.cause === cause).length}`).join(', ')}.`);
 }
 
+async function deals(sim, options, cycles, only) {
+  const areas = sim.areasInOrder().filter(({ id }) => !only || only.includes(id));
+  const jobs = cycles.flatMap((cycle) => areas.flatMap(({ id }) => sim.AREAS[id].nodes.filter((n) => n.chamber).map((n) => ({ dealt: true, area: id, node: n.id, kind: n.kind, cycle }))));
+  const results = (await runJobs(jobs, { ...options, games: 1 }, 1)).map(([best]) => best);
+  // Only what has been asked for: the numbers for the other cycles are to be kept.
+  for (const [place, found] of Object.entries(Object.groupBy(jobs.map((job, i) => ({ ...job, ...results[i] })), ({ area, node }) => `${area}/${node}`)).sort()) {
+    if (found.some(({ deal }) => deal > 0)) console.log(`  '${place}': [${found.map(({ deal }) => deal).join(', ')}],`);
+  }
+  const unfair = jobs.flatMap(({ area, node, cycle }, i) => (results[i].off > 0 ? [`${area}/${node}/${cycle} ${Math.round(100 * results[i].share)}%`] : []));
+  console.log(`\n${jobs.length} chambers, ${results.filter((r) => r.deal > 0).length} dealt again. None was fair, and this was the nearest: ${unfair.join(', ') || 'nowhere'}.`);
+}
+
 /** What each job came to, in order: its games shared out and played on every core, with the same seeds for all. */
 async function runJobs(jobs, options, batch = BATCH) {
   const { games } = options;
@@ -280,12 +316,12 @@ async function work() {
       return told;
     };
   };
-  const wholePlayer = ({ areas, bot }) => (seed) => playRun(sim, build, seed, aim, bot === 'parry', areas, bare);
+  const wholePlayer = ({ areas, bot }) => (seed) => playRun(sim, build, seed, aim, bot === 'parry', areas, bare, cycle);
 
   const wellPlayer = ({ of, bot, well }) => (seed) => playWell(sim, buildNamed(of), seed, well, aim, bot === 'parry');
 
   parentPort.on('message', ({ job, of, from, to }) => {
-    const playOne = job.well ? wellPlayer(job) : job.whole ? wholePlayer(job) : chamberPlayer(job);
+    const playOne = job.dealt ? () => dealFor(sim, build, job, aim) : job.well ? wellPlayer(job) : job.whole ? wholePlayer(job) : chamberPlayer(job);
     parentPort.postMessage({ of, from, played: Array.from({ length: to - from }, (_, i) => playOne(seedOf(from + i))) });
   });
   parentPort.postMessage(null);

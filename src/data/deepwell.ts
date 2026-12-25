@@ -19,7 +19,7 @@ export const TURNS: WellTurn[] = [
   { id: 'old-glass', name: 'Old Glass', does: 'One orb in eight comes up wild. The Gloam are harder to stagger.', rules: { loadout: [{ stat: 'wildChance', add: 0.125 }], scale: { guard: 1.5 } } },
 ];
 
-/** Goods only. Slings, rites and charms belong to the areas, and are found there. */
+/** Goods only. The slings, rites and charms of the areas are found there, and the well's own are left by its wardens (./tuning-spoils). */
 export const WELL_LOOT: AreaLoot = {
   chest: [
     { weight: 5, item: { kind: 'shards', count: 2 } },

@@ -508,6 +508,10 @@ describe('perks that go off', () => {
     it('heal, and nothing at full health', () => {
       expect(eventOf(pop({ give: 'heal', amount: 15 }, (s) => (s.player.health = 50)).events, 'heal')).toMatchObject({ amount: 15, health: 65, source: 'perk' });
       expect(fired(pop({ give: 'heal', amount: 15 }).events)).toBe(0);
+      // The same by the share of what there could be.
+      const mended = pop({ give: 'mend', share: 0.06 }, (s) => (s.player.health = 50));
+      expect(eventOf(mended.events, 'heal')).toMatchObject({ amount: Math.round(mended.state.player.maxHealth * 0.06), source: 'perk' });
+      expect(fired(pop({ give: 'mend', share: 0.06 }).events)).toBe(0);
     });
     it('charge, and nothing without a rite', () => {
       const rites: EquippedRite[] = [{ id: 'test', cost: 9, effect: { kind: 'ward' } }];
@@ -800,4 +804,14 @@ describe('properties, with every kind of gear', { timeout: 120_000 }, () => {
     for (const kind of ['perk', 'boon', 'item', 'loot', 'charge', ...EFFECTS.map((e) => e.kind)]) expect(seen, kind).toContain(kind);
     if (shot === 'shatter' || shot === 'needle' || shot === 'lob') expect(beyond).toBeGreaterThan(0);
   });
+});
+
+it('a weakness does as much as the chamber has it do, and double if it does not say', () => {
+  const hurt = (rules?: { weak: number }) => {
+    const state = begin(rowsOf('mm0m.ttt'), { enemies: [{ def: foe({ weakness: 'moss', health: 500 }), at: at(0, 2) }], loadout: { power: 10, strike: 0 } });
+    if (rules) state.rules = rules;
+    return all(shoot(state, orb('moss'), at(1, 0)), 'hurt').filter((e) => e.source === 'free').reduce((sum, e) => sum + e.amount, 0);
+  };
+  expect(hurt()).toBeGreaterThan(0);
+  expect(hurt({ weak: 1.5 })).toBe(hurt() * 0.75);
 });

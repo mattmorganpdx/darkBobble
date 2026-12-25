@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AREAS } from '../data/areas';
 import { TURNS } from '../data/deepwell';
 import { ENEMIES } from '../data/enemies';
-import { FLOOR_EASE, LEAST_MISSES, MIX, MOST_SUNK, STRETCH, TURNS_AT } from '../data/tuning-deepwell';
+import { FLOOR_EASE, LEAST_MISSES, MIX, STRETCH, TURNS_AT } from '../data/tuning-deepwell';
+import { MOST_SUNK } from '../data/tuning-world';
 import { DEPTHS } from '../data/tuning-world';
 import { battle } from '../sim/battle';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
@@ -137,12 +138,18 @@ describe('the turns of the well', () => {
 });
 
 describe('how hard a floor is', () => {
-  it('begins as in the middle of the area the character belongs to', () => {
+  it('pays as the middle of the area the character belongs to, and begins well short of it', () => {
     DEPTHS.forEach(({ enter, leave, health, harm, guard, motes }, i) => {
       const middle = (enter + leave) / 2;
       expect(depthOfLevel(middle)).toBeCloseTo(i + 1);
       const scale = floorScale(1, middle);
-      for (const [part, value] of Object.entries({ health: health * FLOOR_EASE.health, harm: harm * FLOOR_EASE.harm, guard, motes })) expect(scale[part as keyof typeof scale]).toBeCloseTo(value);
+      expect(scale.motes).toBeCloseTo(motes);
+      // In the first area there is nothing to be ahead of.
+      const least = i === 0 ? 1 : 0.2;
+      for (const [part, value] of Object.entries({ health: health * FLOOR_EASE.health, harm: harm * FLOOR_EASE.harm, guard })) {
+        expect(scale[part as keyof typeof scale]).toBeLessThanOrEqual(value + 1e-9);
+        expect(scale[part as keyof typeof scale]).toBeGreaterThan(value * least - 1e-9);
+      }
     });
     expect(depthOfLevel(1)).toBe(1);
     expect(depthOfLevel(60)).toBeGreaterThan(DEPTHS.length);

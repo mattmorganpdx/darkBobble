@@ -17,11 +17,12 @@ describe('the way down', () => {
   });
 
   it('only ever gets harder and pays better, from one area to the next and over into the next cycle', () => {
-    const all = [1, 2, 3].flatMap((cycle) => DEPTHS.map((_, i) => scaleFor({ depth: i + 1 }, cycle)));
-    for (const part of ['health', 'harm', 'guard', 'motes'] as const) {
-      const numbers = all.map((scale) => scale[part]);
-      expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
-    }
+    const cycles = [1, 2, 3, 4, 5, 6, 7, 8].map((cycle) => DEPTHS.map((_, i) => scaleFor({ depth: i + 1 }, cycle)));
+    const isRising = (numbers: number[]) => expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+    for (const part of ['harm', 'guard', 'motes'] as const) isRising(cycles.flat().map((scale) => scale[part]));
+    // Health goes by what each area was written for, so it is only to be set beside its own, and its neighbours in the cycle.
+    for (const cycle of cycles) isRising(cycle.map((scale) => scale.health));
+    DEPTHS.forEach((_, i) => isRising(cycles.map((cycle) => cycle[i].health)));
   });
 
   it('is worth six to nine levels an area on a first pass, each beginning where the last left off', () => {
@@ -51,6 +52,33 @@ describe('someone who comes ready for an area', () => {
     expect(power / fresh.power).toBeGreaterThanOrEqual(scale.guard);
     expect(power / fresh.power).toBeLessThan(scale.guard * 1.15);
     expect(Math.abs(maxHealth / fresh.maxHealth / scale.harm - 1)).toBeLessThan(0.07);
+  });
+});
+
+describe('what is rooted, a cycle on', () => {
+  /** The level a Lampwright comes to each area at in the second cycle and the third, by `pnpm balance --whole`. */
+  const AGAIN = [[43, 49, 55, 62, 66, 69], [76, 81]];
+  const ready = (level: number, plus: number) => {
+    const c = newCharacter('lampwright');
+    const stats = { ...c.stats, vigor: 10 + Math.ceil((level - 1) / 2), might: 10 + Math.floor((level - 1) / 2) };
+    return loadoutOf({ ...c, level, stats, sling: { ...c.sling, plus } });
+  };
+  /** What it loses on a turn, as a rule: it cannot be dropped, so it is the strike, and half an orb freed beside it. */
+  const wear = (level: number, plus: number) => {
+    const { power, strike } = ready(level, plus);
+    return power / 2 + strike;
+  };
+  it.each(AGAIN.flatMap((levels, i) => levels.map((level, depth) => [i + 2, depth + 1, level] as const)))('is worn down in about as many turns as in the first: cycle %i, depth %i', (cycle, depth, level) => {
+    const { enter, plus } = DEPTHS[depth - 1];
+    const turns = (at: number, scale: number) => scale / at;
+    const was = turns(wear(enter, plus), scaleFor({ depth }, 1).health);
+    const is = turns(wear(level, MAX_PLUS), scaleFor({ depth }, cycle).health);
+    // A little more, for the charms and rites nobody had on first coming there.
+    expect(is / was).toBeGreaterThan(0.85);
+    expect(is / was).toBeLessThan(1.25);
+  });
+  it.each(AGAIN.flatMap((levels, i) => levels.map((level, depth) => [i + 2, depth + 1, level] as const)))('strikes no harder than a character has grown to bear: cycle %i, depth %i', (cycle, depth, level) => {
+    expect(ready(level, MAX_PLUS).maxHealth / ready(1, 0).maxHealth).toBeGreaterThanOrEqual(scaleFor({ depth }, cycle).harm);
   });
 });
 

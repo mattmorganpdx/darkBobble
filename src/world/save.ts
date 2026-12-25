@@ -2,6 +2,7 @@
 
 import { sketchOf } from '../data/areas';
 import { CHARMS } from '../data/charms';
+import { FAR_IDS } from '../data/far';
 import { OATH_RANKS, OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
@@ -26,6 +27,12 @@ const withOaths = (old: Raw): Raw => ({
   ...old,
   character: isRecord(old.character) && { ...old.character, oath: null, oaths: {} },
   deeds: NO_DEEDS,
+});
+
+/** To the first version with lees: nobody has any. */
+const withLees = (old: Raw): Raw => ({
+  ...old,
+  character: isRecord(old.character) && { ...old.character, inventory: isRecord(old.character.inventory) && { ...old.character.inventory, lees: 0 } },
 });
 
 /** `MIGRATIONS[n]` turns a version n save into version n + 1. `visits` is what was under `VISITS_KEY`, parsed. */
@@ -87,6 +94,7 @@ const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
   // Version 4 had no Deepwell, and forgot each Vigil when the next began.
   4: (old) => ({ ...old, well: { dug: 0, lit: 0, run: null }, records: { deepest: {}, fromTop: 0, turns: 0, before: { vigils: 0, motes: 0, deaths: 0, cycles: 0 } } }),
   5: withOaths,
+  6: withLees,
 };
 /** What this build writes: one past the last there is a way up from. */
 export const SAVE_VERSION = Object.keys(MIGRATIONS).length;
@@ -157,7 +165,9 @@ const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isF
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
 
 const isIdOf = (table: object) => (v: unknown): boolean => typeof v === 'string' && Object.hasOwn(table, v);
-const isSling = (v: unknown): boolean => isRecord(v) && isIdOf(SLINGS)(v.id) && isCount(v.plus);
+/** Or of something at the far end of the game, which may not be loaded yet. */
+const isGearOf = (table: object, far: string[]) => (v: unknown): boolean => isIdOf(table)(v) || far.includes(v as string);
+const isSling = (v: unknown): boolean => isRecord(v) && isGearOf(SLINGS, FAR_IDS.slings)(v.id) && isCount(v.plus) && (v.infused === undefined || FAR_IDS.infusions.includes(v.infused as string));
 
 /** What the character owns and wears. */
 function isGear(c: Raw): boolean {
@@ -166,8 +176,8 @@ function isGear(c: Raw): boolean {
     isSling(sling) &&
     Array.isArray(slings) &&
     slings.every(isSling) &&
-    [rites, equippedRites].every((ids) => Array.isArray(ids) && ids.every(isIdOf(RITES))) &&
-    [charms, equippedCharms].every((ids) => Array.isArray(ids) && ids.every(isIdOf(CHARMS))) &&
+    [rites, equippedRites].every((ids) => Array.isArray(ids) && ids.every(isGearOf(RITES, FAR_IDS.rites))) &&
+    [charms, equippedCharms].every((ids) => Array.isArray(ids) && ids.every(isGearOf(CHARMS, FAR_IDS.charms))) &&
     isCount(c.charmSlots) &&
     isRecord(inventory) &&
     GOODS.every((kind) => isCount(inventory[kind]))

@@ -129,7 +129,8 @@ function bestTurn(state, sim, readsIntents) {
   }
   // Earlier turns win ties, as the sort is stable.
   turns.sort((a, b) => b.score - a.score);
-  if (readsIntents) {
+  // Nor when a Gloam will act, where the cycle has it that they do not show it (`FightRules.hushed`).
+  if (readsIntents && !state.rules?.hushed) {
     for (const turn of turns.slice(0, LOOK_PAST)) turn.score += SCORE.setUp * bestParry(turn.after, sim);
     turns.sort((a, b) => b.score - a.score);
   }

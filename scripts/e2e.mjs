@@ -1,5 +1,5 @@
 // Plays the built game from the title to the grave and back, by touch, in headless Chrome. Software rendering only.
-// Usage: pnpm e2e [run|turned|unreachable|deepwell|options|desk|below]
+// Usage: pnpm e2e [run|turned|far|unreachable|deepwell|options|desk|below]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { makeSaves, withGame } from './lib/game.mjs';
@@ -444,7 +444,94 @@ async function turned({ open, game }) {
   const { battle } = await player.save();
   assert.ok(battle.scale.health > 3, 'the second cycle is no harder than the first');
   assert.deepEqual(player.errors, [], 'the page had errors at the end');
+  assert.equal(battle.pressed, 1, 'the roof has not settled in the second cycle');
   pass('the last boss slain, the ending read, and the second cycle begun');
+}
+
+/** The far end: what a warden leaves, lees worked into a sling, what a cycle brings for sale, and the card. On the smallest phone. */
+async function far({ open, game }) {
+  const saves = makeSaves(game);
+  const full = { sling: { id: 'censer-sling', plus: 10 }, level: 60, inventory: { lees: 2 } };
+  const rich = saves.withMotes(saves.kitted(saves.pastTheChandler({ lit: 50 }), full), 60_000, 2_000_000);
+  // The warden of floor 55, with a roll that leaves gear as well as lees.
+  const near = saves.nearlyWon({ ...saves.inWell({ ...rich, cycle: 2 }, 54, 50) });
+  const { warden } = game.floorOf(near);
+  const roll = [...Array(99).keys()].find((n) => game.takeSpoils(near, 55, warden, n).found.length > 1);
+  near.battle.loot = [{ source: 'slain', enemy: warden, roll }];
+  const player = await open({ screen: { width: 360, height: 640 }, scale: 1, save: near });
+  const { page } = player;
+  await page.locator('.turned', { hasText: 'Cycle 2' }).waitFor();
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await playToEnd(player), 'won');
+  await page.locator('[data-id=onward]').waitFor();
+  await checkTargets(player, 'a warden’s spoils at 360x640');
+  const [gear] = game.takeSpoils(near, 55, warden, roll).found;
+  await page.locator('.found', { hasText: game.nameOf(gear.item) }).waitFor();
+  await page.locator('.found', { hasText: 'Lees' }).waitFor();
+  await player.tap('onward');
+  await player.on('lantern');
+  await page.locator('.record', { hasText: 'Rope’s End' }).waitFor();
+  const { character } = await player.save();
+  assert.equal(character.inventory.lees, 3);
+  assert.ok([...character.charms, ...character.rites, ...character.slings.map((s) => s.id)].includes(gear.item.id), 'what the warden left is not in the hand');
+  pass('a warden left gear and lees, and there is a mark on the rim');
+
+  await player.replaceSave({ ...saves.withMotes(saves.kitted(saves.at('choir-lantern', 'choir-stair', { cleared: ['narthex', 'nave', 'choir-stair'], kindled: ['door-lantern', 'choir-lantern'] }), { ...full, inventory: { lees: 3 } }), 60_000, 2_000_000), cycle: 2 });
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('cold-forge');
+  await player.tap('go');
+  await player.on('smith');
+  await player.tap('infuse');
+  await player.on('infuse');
+  await checkTargets(player, 'lees at 360x640');
+  await player.tap('lees-bitter');
+  await player.tap('confirm');
+  await page.locator('[data-id=lees-bitter]', { hasText: 'In it now' }).waitFor();
+  const worked = (await player.save()).character;
+  assert.deepEqual([worked.sling, worked.inventory.lees], [{ id: 'censer-sling', plus: 10, infused: 'bitter' }, 0]);
+  await player.tap('back');
+  await player.on('smith');
+  await player.tap('leave');
+  await player.on('map');
+  await player.tap('poor-box');
+  await player.tap('go');
+  await player.on('merchant');
+  await player.tap('ware-door-wedge');
+  await player.tap('confirm');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).character.charms.includes('door-wedge'));
+  assert.equal(await page.locator('[data-id=ware-twice-shy]').count(), 0, 'what the third cycle brings is for sale in the second');
+  await player.tap('leave');
+  await player.on('map');
+  pass('lees worked into a sling, and the second cycle’s charm bought');
+
+  // From the title straight to the well, before anything has asked for the gear in hand.
+  const bare = await player.save();
+  await player.replaceSave({ ...bare, well: { ...bare.well, lit: 5 } });
+  await player.tap('well');
+  await player.on('well');
+  await player.tap('top');
+  await player.tap('go');
+  await player.on('floor');
+  await player.tap('back');
+  await player.on('map');
+  pass('down the well from the title with lees in the sling');
+
+  await player.tap('menu');
+  await player.tap('records');
+  await player.tap('card');
+  await page.locator('.shared img').waitFor();
+  await checkTargets(player, 'the card at 360x640');
+  // Without a way to share a file, it is saved.
+  const [download] = await Promise.all([page.waitForEvent('download'), player.tap('send')]);
+  const picture = await readFile(await download.path());
+  assert.deepEqual([download.suggestedFilename(), picture.subarray(1, 4).toString(), picture.readUInt32BE(16), picture.readUInt32BE(20)], ['ashen-vigil.png', 'PNG', 1080, 1350]);
+  await player.tap('close');
+  await page.locator('.records').waitFor();
+  await player.tap('close');
+  assert.deepEqual(player.errors, [], 'the page had errors at the far end');
+  pass('the card made from the records, and saved as a picture');
 }
 
 /** An area whose chunk is slow, or does not come: nothing is lost, and the player stays where they are until it does. */
@@ -1483,7 +1570,7 @@ async function run({ open, game }) {
 
 const started = Date.now();
 try {
-  const plays = { run, turned, unreachable, deepwell, options, desk, below };
+  const plays = { run, turned, far, unreachable, deepwell, options, desk, below };
   const [only] = process.argv.slice(2).filter((a) => a !== '--');
   for (const [name, play] of Object.entries(plays)) if (!only || only === name) await withGame(play, { proving: play === below });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);

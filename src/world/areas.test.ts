@@ -9,6 +9,7 @@ import { WANDERERS } from '../data/wanderers';
 import { isTrait } from '../sim/traits';
 import { chambersOf, EVERY_AREA, REGISTERED } from '../testing/areas';
 import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
+import { rulesIn } from './later';
 import { chamberProblems } from './chamber';
 import { priceOf } from './gear';
 import { floating, neighbours } from './grid';
@@ -122,15 +123,19 @@ describe('every chamber', { timeout: 240_000 }, () => {
   it.each(chambersOf(EVERY_AREA))(`%s is sound for ${SEEDS} seeds, with a remnant in it and without`, (_, area, id) => {
     const node = nodeOf(area, id);
     if (!hasChamber(node)) throw new Error(id);
-    for (let cycle = 1; cycle <= SEEDS; cycle++) {
-      const plain = chamberFor(area, id, cycle);
+    for (let deal = 1; deal <= SEEDS; deal++) {
+      const cycle = 1 + (deal % 8);
+      const plain = chamberFor(area, id, cycle, { deal });
       expect(chamberProblems(plain), plain.id).toEqual([]);
       expect(plain.rows).toHaveLength(node.chamber.rows);
       expect(plain.humours).toEqual(node.chamber.humours);
       const enemies = node.chamber.enemies.flatMap((e) => (e.place === 'pair' ? [e.def, e.def] : [e.def]));
-      expect(plain.enemies.map((e) => e.def)).toEqual(enemies);
+      expect(plain.enemies.map((e) => e.def).slice(0, enemies.length)).toEqual(enemies);
+      // Nobody goes alone, once a cycle has said so.
+      const strays = plain.enemies.length - enemies.length;
+      expect(strays === 0 || (strays === 1 && rulesIn(cycle).company === 1 && (node.kind === 'chamber' || node.kind === 'treasure')), plain.id).toBe(true);
 
-      const marked = chamberFor(area, id, cycle, { remnant: 777 });
+      const marked = chamberFor(area, id, cycle, { deal, remnant: 777 });
       expect(chamberProblems(marked), `${plain.id} with a remnant`).toEqual([]);
       const changed = marked.rows.flatMap((row, r) => row.flatMap((cell, c) => (JSON.stringify(cell) === JSON.stringify(plain.rows[r][c]) ? [] : [{ r, cell }])));
       expect(changed).toEqual([{ r: expect.any(Number), cell: { kind: 'relic', relic: 'remnant', value: 777 } }]);
@@ -143,7 +148,8 @@ describe('every chamber', { timeout: 240_000 }, () => {
     const node = nodeOf(area, id);
     // There is not that much to a low ceiling.
     if (hasChamber(node) && (node.chamber.outline ?? area.style?.outline) === 'lowCeiling') return;
-    for (let cycle = 1; cycle <= 50; cycle++) expect(bestDrop(chamberFor(area, id, cycle)), `${id} ${cycle}`).toBeGreaterThanOrEqual(10);
+    for (let cycle = 1; cycle <= 7; cycle++) expect(bestDrop(chamberFor(area, id, cycle)), `${id} ${cycle}`).toBeGreaterThanOrEqual(10);
+    for (let deal = 1; deal <= 50; deal++) expect(bestDrop(chamberFor(area, id, 1, { deal })), `${id}, deal ${deal}`).toBeGreaterThanOrEqual(10);
   });
 });
 

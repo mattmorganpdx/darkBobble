@@ -12,7 +12,7 @@ const MOST_FLOORS = 1000;
  */
 export function playWell(sim, build, seed, { level, plus, began = 0 }, aim, readsIntents) {
   const character = characterOf(sim, build);
-  for (; character.level < level; character.level++) character.stats[levelOf(build, character.level - 1)]++;
+  for (; character.level < level; character.level++) character.stats[levelOf(build, character.level - 1, character)]++;
   character.sling = { ...character.sling, plus };
   const fresh = sim.newGame(build.origin, seed);
   // The boards are up, and the Lantern to begin at is lit.
@@ -27,7 +27,7 @@ export function playWell(sim, build, seed, { level, plus, began = 0 }, aim, read
     const won = sim.finishFloor(state, fight.state);
     game = won.won.state;
     if (!won.lantern) continue;
-    for (let raised = game; raised; raised = sim.raise(game, levelOf(build, game.character.level - 1))?.state) game = raised;
+    for (let raised = game; raised; raised = sim.raise(game, levelOf(build, game.character.level - 1, game.character))?.state) game = raised;
   }
   return { floors, level: game.character.level };
 }

@@ -17,6 +17,8 @@ export const BUILDS = {
   'lampwright-charms': { origin: 'lampwright', charms: ['last-wick', 'oil-soaked-rag'] },
   // With what the Sexton and the Chandler always leave, as anyone has who can go down the Deepwell.
   'past-the-chandler': { origin: 'lampwright', charms: ['last-wick', 'sextons-prop'] },
+  // What a Lampwright has by the end of the first cycle that is of use in the Deepwell.
+  'cycle-1-gear': { origin: 'lampwright', charms: ['last-wick', 'plumb-weight'], rites: ['kindle'] },
   'votary-unbind': { origin: 'votary', rites: ['unbind', 'stillness'], charms: ['drowned-bead'] },
 };
 
@@ -47,8 +49,14 @@ export function buildNamed(name) {
   }
 }
 
-/** The stat a build buys `n`th, from 0. */
-export const levelOf = ({ levels = ['vigor', 'might'] }, n) => levels[n % levels.length];
+/** The stat a build buys `n`th, from 0. Given the character, one that can go no higher is passed over for whatever is lowest. */
+export function levelOf({ levels = ['vigor', 'might'] }, n, character) {
+  const stat = levels[n % levels.length];
+  if (!character || character.stats[stat] < STAT_CAP) return stat;
+  return levels.find((s) => character.stats[s] < STAT_CAP) ?? Object.entries(character.stats).sort((a, b) => a[1] - b[1])[0][0];
+}
+/** As in src/data/tuning-character.ts. */
+const STAT_CAP = 99;
 
 /** `oath` is `ID:RANK`, or nothing. */
 export function characterOf(sim, { origin, sling, rites, charms }, oath) {
