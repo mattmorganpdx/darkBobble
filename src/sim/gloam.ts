@@ -168,11 +168,7 @@ export function gloamPhase(turn: Turn): void {
       choose(state, enemy, enemy.step + 1);
     }
     if (enemy.health > 0) events.push(intentOf(enemy));
-    if (state.player.health <= 0) {
-      // Those still to come never get their turn, and a state at rest has nobody staggered in it.
-      for (const other of living(state)) other.staggered = false;
-      return;
-    }
+    if (state.player.health <= 0) return;
     if (moves && !staggered && enemy.health > 0 && state.turn % moves === 0) creep(turn, enemy);
     settlePerks(turn);
   }

@@ -10,15 +10,17 @@ import { CHARMS } from '../data/charms';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
-import { DUPLICATE_SHARDS, MAX_PLUS, PLUS_WORTH, RITE_SLOTS_AT, SELL_SHARE } from '../data/tuning-gear';
+import { DUPLICATE_SHARDS, GOODS_PRICE, MAX_PLUS, PLUS_WORTH, RITE_SLOTS_AT, SELL_SHARE } from '../data/tuning-gear';
 import { battle } from '../sim/battle';
 import { CHARGE_MAX } from '../sim/tuning';
 import { SHOT_KINDS, type LootRoll } from '../sim/types';
 import { RITE_RULES } from '../sim/rites';
 import { loadoutOf, luckOf, newCharacter, riteSlots } from './character';
-import { buy, canSell, equipCharm, equipRite, equipSling, offers, priceOf, reinforce, reinforceCost, removeCharm, removeRite, sell, unlock } from './gear';
+import { buy, canSell, equipCharm, equipRite, equipSling, offers, priceOf, reinforce, reinforceCost, removeCharm, removeRite, sell, sellPrice, unlock } from './gear';
 import { resolve } from './loot';
 import { die, enterChamber, finishChamber, newGame, rest, retreat, travel } from './run';
+import { scaleFor } from './scale';
+import { done } from './test-kit';
 import { ORIGIN_IDS, STATS, type AreaDef, type AreaLoot, type Character, type GameState, type Item, type Ware } from './types';
 
 const freeze = <T>(v: T): T => {
@@ -250,6 +252,27 @@ describe('the merchant', () => {
     const refused: Item[] = [{ kind: 'cure', count: 3 }, { kind: 'cure', count: -1 }, { kind: 'charm', id: 'last-wick' }, { kind: 'sling', id: 'censer-sling' }, { kind: 'rite', id: 'kindle' }];
     for (const item of refused) expect([canSell(state.character, item), sell(state, item)]).toEqual([false, null]);
     expect(sell(game(LANTERN, { inventory: pockets({ cure: 2 }) }), cures)).toBeNull();
+  });
+
+  it('pays for the shards a smith has put into a sling, at the same share', () => {
+    const hammer: Item = { kind: 'sling', id: 'bell-hammer' };
+    const paid = (plus: number) => sell(game(MERCHANT, { slings: [{ id: 'bell-hammer', plus }] }), hammer)!.gained;
+    const spent = SLINGS['bell-hammer'].reinforce.slice(0, 4).reduce((sum, shards) => sum + shards, 0);
+    expect(paid(0)).toBe(sellPrice(hammer));
+    expect(paid(4)).toBe(Math.floor(SELL_SHARE * (priceOf(hammer) + spent * GOODS_PRICE.shards)));
+    // What the screen says before is what is paid.
+    expect(sellPrice({ ...hammer, plus: 4 })).toBe(paid(4));
+  });
+
+  it('asks more of someone who has been further down, wherever they buy', () => {
+    const price = (over: Partial<GameState>) => offers(game(MERCHANT, {}, over)).find((o) => o.ware.id === 'pitch')!.price;
+    const plain = priceOf({ kind: 'pitch', count: 1 });
+    const been = (area: string) => ({ progress: { ...done({ kindled: [LANTERN] }), ...done({ kindled: [AREAS[area].start] }, area) } });
+    expect(price({})).toBe(plain);
+    expect(Math.abs(price(been('archive')) - plain * scaleFor(AREAS.archive, 1).motes)).toBeLessThanOrEqual(5);
+    expect(price(been('throne'))).toBeGreaterThan(price(been('archive')));
+    // The next cycle's Chapel pays more than this one's Throne, and so asks more.
+    expect(price({ cycle: 2 })).toBeGreaterThan(price(been('throne')));
   });
 });
 

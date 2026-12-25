@@ -119,6 +119,6 @@ export const CHAPEL_ENEMIES: EnemyDef[] = [
         ],
       },
     ],
-    motes: 1500,
+    motes: 2200,
   },
 ];

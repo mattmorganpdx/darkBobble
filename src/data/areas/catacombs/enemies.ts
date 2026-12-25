@@ -5,7 +5,7 @@ import type { EnemyDef } from '../../../sim/types';
 const TWIN: Omit<EnemyDef, 'id' | 'pattern' | 'phases'> = {
   name: 'The Ossuary Twins',
   boss: true,
-  health: 425,
+  health: 300,
   poise: 26,
   rooted: true,
   shape: [
@@ -23,7 +23,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
   {
     id: 'shelfmate',
     name: 'Shelfmate',
-    health: 45,
+    health: 55,
     poise: 8,
     weakness: 'moss',
     rooted: false,
@@ -36,7 +36,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
   {
     id: 'leadlined',
     name: 'Leadlined',
-    health: 70,
+    health: 85,
     poise: 14,
     weakness: 'ember',
     rooted: false,
@@ -53,7 +53,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
   {
     id: 'waller',
     name: 'The Waller',
-    health: 60,
+    health: 70,
     poise: 16,
     weakness: 'tide',
     rooted: false,
@@ -68,25 +68,25 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
   {
     id: 'winder',
     name: 'Sheet Winder',
-    health: 50,
+    health: 60,
     poise: 12,
     weakness: 'dusk',
     rooted: false,
     shape: [],
     aura: { reach: 2.6, armour: 6 },
-    pattern: [{ kind: 'mend', amount: 28, windup: 3 }],
+    pattern: [{ kind: 'mend', amount: 35, windup: 3 }],
     motes: 60,
   },
   // Teaches that a Gloam can be of use: broken where it hangs, it takes its neighbours, chains and lead and all.
   {
     id: 'fat-jar',
     name: 'Jar of Fat',
-    health: 24,
+    health: 29,
     poise: 12,
     weakness: 'gilt',
     rooted: false,
     shape: [],
-    explodes: 60,
+    explodes: 70,
     pattern: [{ kind: 'strike', amount: 12, windup: 4 }],
     motes: 25,
   },
@@ -94,7 +94,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
   {
     id: 'pall-bearer',
     name: 'The Pall-Bearer',
-    health: 225,
+    health: 175,
     poise: 28,
     weakness: 'dusk',
     rooted: true,
@@ -118,22 +118,22 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     id: 'ossuary-elder',
     weakness: 'moss',
     pattern: [
-      { kind: 'strike', amount: 22, windup: 4 },
-      { kind: 'mend', amount: 20, windup: 4 },
+      { kind: 'strike', amount: 35, windup: 4 },
+      { kind: 'mend', amount: 24, windup: 4 },
     ],
     phases: [
       {
         belowHealth: 0.66,
         pattern: [
           { kind: 'grow', amount: 3, windup: 4 },
-          { kind: 'strike', amount: 26, windup: 4 },
-          { kind: 'mend', amount: 24, windup: 4 },
+          { kind: 'strike', amount: 42, windup: 4 },
+          { kind: 'mend', amount: 29, windup: 4 },
         ],
       },
       {
         belowHealth: 0.33,
         pattern: [
-          { kind: 'strike', amount: 30, windup: 4 },
+          { kind: 'strike', amount: 47, windup: 4 },
           { kind: 'grow', amount: 3, windup: 4 },
         ],
       },
@@ -145,14 +145,14 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
     weakness: 'dusk',
     pattern: [
       { kind: 'grow', amount: 3, windup: 4 },
-      { kind: 'strike', amount: 20, windup: 4 },
+      { kind: 'strike', amount: 33, windup: 4 },
     ],
     phases: [
       {
         belowHealth: 0.66,
         pattern: [
-          { kind: 'strike', amount: 24, windup: 4 },
-          { kind: 'mend', amount: 24, windup: 4 },
+          { kind: 'strike', amount: 39, windup: 4 },
+          { kind: 'mend', amount: 29, windup: 4 },
           { kind: 'grow', amount: 3, windup: 4 },
         ],
       },
@@ -160,7 +160,7 @@ export const CATACOMBS_ENEMIES: EnemyDef[] = [
         belowHealth: 0.33,
         pattern: [
           { kind: 'grow', amount: 3, windup: 4 },
-          { kind: 'strike', amount: 26, windup: 4 },
+          { kind: 'strike', amount: 42, windup: 4 },
         ],
       },
     ],

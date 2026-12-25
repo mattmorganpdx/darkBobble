@@ -68,7 +68,7 @@ describe('words for gear', () => {
     expect(kitOf('gleaner').map(nameOf)).toEqual(["Pauper's Cradle", "Beggar's Cup"]);
     expect(sellable(newCharacter('gleaner'))).toEqual([]);
     const character = { ...newCharacter('gleaner'), slings: [{ id: 'bell-hammer', plus: 0 }], equippedCharms: [] };
-    expect(sellable({ ...character, inventory: { ...character.inventory, keys: 2 } })).toEqual([{ kind: 'sling', id: 'bell-hammer' }, { kind: 'charm', id: 'beggars-cup' }, { kind: 'keys', count: 1 }]);
+    expect(sellable({ ...character, inventory: { ...character.inventory, keys: 2 } })).toEqual([{ kind: 'sling', id: 'bell-hammer', plus: 0 }, { kind: 'charm', id: 'beggars-cup' }, { kind: 'keys', count: 1 }]);
   });
 });
 

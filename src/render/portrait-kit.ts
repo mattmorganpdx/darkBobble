@@ -117,4 +117,6 @@ export interface PortraitArt {
   reach: Point;
   /** The light it gives off, behind it. */
   aura: LightName;
+  /** For one that only a part of it can be parried by: which of its cells the gold line goes round, by their place in `Enemy.cells`. All of them, if left out. */
+  outline?: number[];
 }

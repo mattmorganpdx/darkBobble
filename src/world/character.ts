@@ -5,6 +5,7 @@ import { SLINGS } from '../data/slings';
 import {
   GUIDE_BOUNCES_AT,
   LEVEL_COST,
+  LEVEL_GROWTH,
   LIFETIME_CAP,
   PHIAL_SHARE,
   QUEUE_DEPTH_AT,
@@ -75,6 +76,9 @@ export function effective(stat: number): number {
   return total;
 }
 
+/** What the levels themselves have made of health and harm (`LEVEL_GROWTH`). */
+export const growth = ({ level }: Pick<Character, 'level'>): number => 1 + LEVEL_GROWTH.each * Math.max(0, level - LEVEL_GROWTH.after);
+
 /** How many rites can be equipped. */
 export const riteSlots = ({ stats }: Character): number => RITE_SLOTS_AT.filter((needed) => stats.attunement >= needed).length;
 
@@ -86,8 +90,8 @@ export function luckOf(character: Character): number {
   return perks.reduce((luck, p) => (p.kind === 'luck' ? luck * p.times : luck), Math.max(LUCK.least, LUCK.at10 + LUCK.perPoint * (effective(character.stats.fortune) - 10)));
 }
 
-/** One kind of a sling's harm: its own, what the stats add, and what the smith has. */
-function harmOf({ stats, sling }: Character, kind: 'power' | 'strike'): number {
+/** One kind of a sling's harm: its own, what the stats and the levels add, and what the smith has. */
+function harmOf({ stats, level, sling }: Character, kind: 'power' | 'strike'): number {
   const def = SLINGS[sling.id];
   const { at10, perPoint } = SCALING[kind];
   let harm = at10 * def[kind];
@@ -95,7 +99,7 @@ function harmOf({ stats, sling }: Character, kind: 'power' | 'strike'): number {
     const grade = def.scaling[kind][stat];
     if (grade) harm += perPoint * GRADE_WORTH[grade] * (effective(stats[stat]) - 10);
   }
-  return Math.max(0, harm) * (1 + PLUS_WORTH * sling.plus);
+  return Math.max(0, harm) * growth({ level }) * (1 + PLUS_WORTH * sling.plus);
 }
 
 /** Everything the character is and carries, as a battle sees it. */
@@ -110,9 +114,9 @@ export function loadoutOf(character: Character): Loadout {
     const times = changes.reduce((all, { times = 1 }) => all * times, value);
     return Math.max(0, changes.reduce((sum, { add = 0 }) => sum + add, times));
   };
-  const scaled = (field: keyof typeof SCALING, stat: number): number => tuned(field, Math.max(0, SCALING[field].at10 + SCALING[field].perPoint * (effective(stat) - 10)));
+  const scaled = (field: keyof typeof SCALING, stat: number, times = 1): number => tuned(field, times * Math.max(0, SCALING[field].at10 + SCALING[field].perPoint * (effective(stat) - 10)));
   const stepsPassed = (thresholds: number[]): number => thresholds.filter((t) => insight >= t).length;
-  const maxHealth = Math.max(1, Math.round(scaled('maxHealth', vigor)));
+  const maxHealth = Math.max(1, Math.round(scaled('maxHealth', vigor, growth(character))));
   return {
     maxHealth,
     power: Math.round(tuned('power', harmOf(character, 'power'))),

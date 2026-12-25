@@ -99,6 +99,8 @@ function press({ state, events, popped, broken, dropped, slain, fell }: Turn, mi
 
 function finish(state: BattleState, phase: 'won' | 'lost' | 'retreated', cause: Extract<BattleEvent, { kind: 'end' }>['cause'], events: BattleEvent[]): BattleEvent[] {
   state.phase = phase;
+  // The Gloam phase that would have seen to it may never have come, and a state at rest has nobody staggered in it.
+  for (const enemy of living(state)) enemy.staggered = false;
   events.push({ kind: 'end', phase, cause });
   return events;
 }

@@ -22,7 +22,7 @@ import {
 import { ENEMIES } from '../data/enemies';
 import { cellAt, cellKey, lowestRow, neighbours, place, type Rows } from '../sim/grid';
 import { canCast } from '../sim/rites';
-import { PLAIN_SLING, TWIN_SPREAD } from '../sim/tuning';
+import { PLAIN_SLING, SNUFFED_GUIDE, TWIN_SPREAD } from '../sim/tuning';
 import type { Mark } from '../world/messages';
 import { showAct, type ActStage } from './acts';
 import { themeOf } from './areas';
@@ -149,8 +149,6 @@ const vignette = (colour: string): HTMLCanvasElement =>
 const VIGNETTES = { blood: vignette('#a8120a'), curse: vignette('#5a1a96') };
 
 const sameShot = (a: Shot | null | undefined, b: Shot | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-/** How much of the aim guide is left once it has been put out, in orb diameters: enough to see which way the sling points. */
-const SNUFFED_GUIDE = 1.9;
 const guideOf = ({ snuffed, loadout }: BattleState): number => (snuffed ? Math.min(SNUFFED_GUIDE, loadout.guideLength) : loadout.guideLength);
 /** Whether each rite would come to anything, if there were charge for it. */
 const worthOf = (state: BattleState): boolean[] => state.loadout.rites.map((rite, slot) => canCast({ ...state, charge: rite.cost }, slot));

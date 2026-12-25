@@ -62,23 +62,40 @@ The Chapel is in the main chunk. Every other area is a chunk of its own, and unt
 
 Write every enemy, and every cache of motes, **as if the area were the Chapel**, met by the character who enters it. `src/data/tuning-world.ts` multiplies them by the area's `depth`:
 
-| Depth | Levels | Health | Harm | Guard | Motes | Shards |
-|---:|---|---:|---:|---:|---:|---:|
-| 1 | 1 to 8 | 1 | 1 | 1 | 1 | 1 |
-| 2 | 8 to 15 | 1.5 | 1.25 | 1.2 | 2.4 | 1 |
-| 3 | 15 to 22 | 2.1 | 1.4 | 1.5 | 4.5 | 2 |
-| 4 | 22 to 29 | 2.7 | 1.6 | 1.8 | 7.2 | 2 |
-| 5 | 29 to 36 | 3.2 | 1.7 | 2.1 | 10.5 | 3 |
-| 6 | 36 to 43 | 3.7 | 1.85 | 2.4 | 14.5 | 3 |
+| Depth | Levels | Sling | Health | Harm | Guard | Motes | Shards |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | 1 to 8 | +0 | 1 | 1 | 1 | 1 | 1 |
+| 2 | 8 to 15 | +3 | 1.5 | 1.25 | 1.4 | 3 | 1 |
+| 3 | 15 to 22 | +6 | 2.5 | 1.65 | 2.3 | 5.6 | 2 |
+| 4 | 22 to 29 | +8 | 4 | 2.35 | 3.7 | 9 | 2 |
+| 5 | 29 to 36 | +9 | 5.4 | 2.95 | 5.4 | 13 | 3 |
+| 6 | 36 to 43 | +9 | 6.4 | 3.6 | 6.9 | 18 | 3 |
 
-- **Health** also multiplies what `mend` gives back and what `explodes` does. **Harm** is strikes. **Guard** is poise and armour. **Motes** are for orbs, the slain and caches. **Shards** multiply each lot found.
+- **Health** also multiplies what `mend` gives back and what `explodes` does. **Harm** is strikes. **Guard** is poise and armour. **Motes** are for orbs, the slain and caches, and merchants' prices go up by the same (GDD §5.6). **Shards** multiply each lot found.
+- The first three follow what the character who enters has grown to, with the level and the sling in the table (GDD §5.1). So an enemy written for one area can be met in another. Keep it so. If health runs ahead of what a character does, an enemy that can be dropped hides it, and a **rooted** one becomes a wall. If guard runs ahead of what an orb does, by however little, a parry takes four orbs in place of three: `src/world/scale.test.ts` fails if it does.
 - What is counted in cells, rows or turns is never scaled.
 - Each cycle after the first adds `CYCLE_STEP` to all of them.
-- An area whose chambers give about what the Chapel's do, 4500 motes in its own numbers when each is won once, is worth seven levels. `pnpm balance --area <id>` ends by saying what yours is worth.
+- An area whose chambers give 4500 to 5200 motes in its own numbers when each is won once is worth about seven levels, with something over for merchants. `pnpm balance --area <id>` ends by saying what yours is worth.
 
 Aim for the Chapel's win rates: the first chamber gentle, ordinary ones 75 to 90% for the greedy bot, an elite 50 to 65%, the boss 20 to 35% at the level of entry and 60 to 75% five levels on.
 
-The health and harm factors are first guesses at what a character will have grown to. No area has been played at depth 2 or below. If a whole area is off by the same amount, say so rather than bend every enemy.
+What came out for the greedy bot, 240 games a chamber (`pnpm balance --all`), and for a Lampwright on 40 whole games who buys, mends and wears what is found (`pnpm balance --whole`, medians):
+
+| Area | Ordinary | Elite | Boss | Five levels on | Level on entry | At the kill | Deaths |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Chapel | 68 to 84% | 60% | 28% | 71% | 1 | 3 | 2 |
+| Catacombs | 72 to 95% | 52% | 29% | 71% | 6 | 15 | 4 |
+| Archive | 70 to 86% | 57% | 19% | 63% | 16 | 20 | 1 |
+| Gardens | 63 to 91% | 59% | 30% | 61% | 21 | 27 | 2 |
+| Foundry | 71 to 87% | 55% | 30% | 62% | 29 | 33 | 3 |
+| Throne | 72 to 91% | 52% | 25% | 65% | 34 | 40 | 5 |
+| Chapel, cycle 2 | | | | | 43 | 47 | 6 |
+
+With `--bare`, levels and nothing else, the Chapel costs four deaths and the Chandler falls at level 6. A whole game is kinder than the chambers one by one because of charms and rites, which `DEPTHS` does not count.
+
+The bots know what a player knows. What fog hides is hidden from them, curse frightens them more the more of it there is, and a shot strays by as much more as the aim guide shows less of its way. So fog, `shears` and `snuff` cost them something, and a low miss limit costs more beside either.
+
+If a whole area is off by the same amount, change its line in `DEPTHS` rather than bend every enemy.
 
 ## 4. What an enemy can be
 
@@ -200,7 +217,8 @@ The `throne` is marked `last` in its `AreaDef`, and has `ending` in its words. W
 | Run | It checks, for every registered area by itself |
 |---|---|
 | `pnpm check` | Types, the build and its size. `src/areas/areas.test.ts`: that the area has all it needs with only the Chapel beside it. `src/world/areas.test.ts`: the map, the words, the loot, the wanderers' places, and 250 clots of every chamber. `src/sim/gloam.test.ts`: random battles leave the board whole. `src/render/renderer.test.ts` and `foes.test.ts`: the screen keeps up with the sim from its events. `src/render/areas/areas.test.ts`: a portrait for every enemy in every phase, the walls and the map at three sizes. `src/audio/score.test.ts`: the music |
-| `pnpm balance --area <id>` | Win rates at the level it is made for, and what a pass is worth |
+| `pnpm balance --area <id>` | Win rates at the level and with the sling it is made for, and what a pass is worth. `--all` has a line for every area |
+| `pnpm balance --whole` | Whole games, with levels, gear and merchants: levels on entry and deaths by area. Say how to go down a new area in `scripts/balance/ways.mjs` |
 | `pnpm audio-check` | Every track, and every sound of an enemy's own, for loudness |
 | `pnpm shot --area <id> --all` | A picture of the map, every chamber, every person and the ending, in `shots/<id>`. Look at them |
 | `pnpm e2e` and `pnpm check:offline` | That the game still plays |

@@ -1,5 +1,6 @@
 // The mark over a Gloam that says what it does next, one glyph for each kind of action, drawn in a box from -1 to 1.
-import type { ActionKind } from '../sim/types';
+import { ENEMIES } from '../data/enemies';
+import type { ActionKind, EnemyAction } from '../sim/types';
 import { diamond, sprite, TAU, type Ctx } from './canvas';
 
 const line = (ctx: Ctx, width: number, points: Array<[number, number]>): void => {
@@ -9,7 +10,16 @@ const line = (ctx: Ctx, width: number, points: Array<[number, number]>): void =>
   ctx.stroke();
 };
 
-const GLYPHS: Record<ActionKind, (ctx: Ctx) => void> = {
+/** Traits that make something of their own out of an action with an `amount` of 0, and have a mark of their own for it. */
+const OWN_MARKS = ['refile', 'rewrite'] as const;
+type Mark = ActionKind | (typeof OWN_MARKS)[number];
+
+/** The mark for what this enemy means to do. */
+export function markOf(def: string, { kind, amount }: Pick<EnemyAction, 'kind' | 'amount'>): Mark {
+  return (amount === 0 && OWN_MARKS.find((mark) => ENEMIES[def]?.traits?.includes(mark))) || kind;
+}
+
+const GLYPHS: Record<Mark, (ctx: Ctx) => void> = {
   /** Three claw marks. */
   strike(ctx) {
     for (const [x, long] of [[-0.56, 0.72], [0, 0.95], [0.56, 0.72]]) {
@@ -126,9 +136,24 @@ const GLYPHS: Record<ActionKind, (ctx: Ctx) => void> = {
     diamond(ctx, 0, 0, 0.26);
     ctx.fill();
   },
+  /** Put in order, the shortest first. */
+  refile(ctx) {
+    ctx.lineCap = 'butt';
+    [0.42, 0.9, 1.38, 1.86].forEach((long, i) => line(ctx, 0.32, [[-0.93, -0.75 + i * 0.5], [-0.93 + long, -0.75 + i * 0.5]]));
+  },
+  /** A nib, and the line it is on. */
+  rewrite(ctx) {
+    ctx.beginPath();
+    for (const [x, y] of [[-0.5, 0.5], [-0.3, -0.2], [0.5, -1], [0.95, -0.55], [0.15, 0.25]]) ctx.lineTo(x, y);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'destination-out';
+    line(ctx, 0.12, [[-0.5, 0.5], [0.1, -0.12]]);
+    ctx.globalCompositeOperation = 'source-over';
+    line(ctx, 0.22, [[-0.9, 0.86], [0.9, 0.86]]);
+  },
 };
 
-export const INTENT_COLOURS: Record<ActionKind, string> = {
+export const INTENT_COLOURS: Record<Mark, string> = {
   strike: '#ff8f5e',
   press: '#e0d2ba',
   petrify: '#bdb6aa',
@@ -139,18 +164,20 @@ export const INTENT_COLOURS: Record<ActionKind, string> = {
   summon: '#ff9d7a',
   snatch: '#ffd97e',
   recolour: '#9fd8ff',
+  refile: '#9fd8ff',
+  rewrite: '#9fd8ff',
 };
 
 export interface IntentIcons {
   /** In its own colour, for a dark tag. */
-  calm: Record<ActionKind, HTMLCanvasElement>;
+  calm: Record<Mark, HTMLCanvasElement>;
   /** Dark, for the bright tag of an action about to land. */
-  hot: Record<ActionKind, HTMLCanvasElement>;
+  hot: Record<Mark, HTMLCanvasElement>;
 }
 
 export function makeIntentIcons(px: number): IntentIcons {
-  const kinds = Object.keys(GLYPHS) as ActionKind[];
-  const set = (colourOf: (k: ActionKind) => string) =>
+  const kinds = Object.keys(GLYPHS) as Mark[];
+  const set = (colourOf: (k: Mark) => string) =>
     Object.fromEntries(
       kinds.map((k) => [
         k,
@@ -161,6 +188,6 @@ export function makeIntentIcons(px: number): IntentIcons {
           GLYPHS[k](ctx);
         }),
       ]),
-    ) as Record<ActionKind, HTMLCanvasElement>;
+    ) as Record<Mark, HTMLCanvasElement>;
   return { calm: set((k) => INTENT_COLOURS[k]), hot: set(() => '#2a0a04') };
 }

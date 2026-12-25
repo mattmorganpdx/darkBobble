@@ -16,7 +16,11 @@ export type Goods = (typeof GOODS)[number];
 export type Inventory = Record<Goods, number>;
 
 /** Anything that can be found, bought or sold. */
-export type Item = { kind: 'sling' | 'rite' | 'charm'; id: string } | { kind: Goods; count: number };
+export type Item =
+  /** `plus` is for one that is owned: times reinforced. */
+  | { kind: 'sling'; id: string; plus?: number }
+  | { kind: 'rite' | 'charm'; id: string }
+  | { kind: Goods; count: number };
 
 export interface OwnedSling {
   id: string;
@@ -133,7 +137,7 @@ export interface Ware {
   /** Unique at its node. */
   id: string;
   item: Item;
-  /** In motes. `priceOf(item)` if left out. */
+  /** In motes, in the first area's numbers (`priceScale` in `src/world/scale.ts`). `priceOf(item)` if left out. */
   price?: number;
   /** How many there will ever be. No limit if left out. Gear can only be bought once whatever this says. */
   limit?: number;

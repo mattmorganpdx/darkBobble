@@ -4,6 +4,8 @@
 // best turn without it by more than the thing is worth keeping for. What answers a blow waits for one that the turn it
 // has picked will not parry.
 
+import { HIDDEN } from './honest.mjs';
+
 /** What a turn has to be better by, for each point of charge spent on it. Nothing, once the bar is nearly full. */
 const PER_CHARGE = 0.15;
 const PITCH_WORTH = 9;
@@ -22,7 +24,7 @@ export const foreseen = (loadout) => (loadout.sling.shot === 'needle' ? loadout 
 export function aimsOf(state, slot, sim) {
   const { kind } = state.loadout.rites[slot].effect;
   const what = ({ row, col }) => (kind === 'unbind' ? state.rows[row][col].humour : kind === 'bolt' ? state.rows[row][col].id : `${row},${col}`);
-  return [...new Map(sim.riteTargets(state, slot).map((at) => [what(at), at])).values()];
+  return [...new Map(sim.riteTargets(state, slot).map((at) => [what(at), at])).entries()].filter(([it]) => it !== HIDDEN).map(([, at]) => at);
 }
 
 export function ritesInPlaceOfAShot(state, sim) {
@@ -36,16 +38,17 @@ const lowestRow = ({ rows, scroll }) => rows.findLastIndex((row) => row.some(Boo
 
 /**
  * Does everything worth doing before the turn, and returns the turn to take. `think(state)` gives the best turn there is
- * and its `score` and `events`; `copy(state)` a state safe to play on.
+ * and its `score` and `events`; `copy(state)` a state safe to play on; `seen(state)` what the player can see of it.
  */
-export function prepare(state, sim, think, copy) {
+export function prepare(state, sim, thinkOf, copy, seen) {
   const { act } = sim.battle;
+  const think = (s) => thinkOf(seen(s));
   let turn = think(state);
   const slots = state.loadout.rites.map((rite, slot) => ({ ...rite, slot }));
   const cast = (slot, target) => act(state, { kind: 'rite', slot, target }).length > 0;
   /** Uses something if the best turn that follows is better by more than `price`. */
   const tryOut = (command, price) => {
-    const trial = copy(state);
+    const trial = copy(seen(state));
     if (act(trial, command).length === 0) return;
     const after = think(trial);
     if (after.score <= turn.score + price) return;
@@ -77,6 +80,8 @@ export function prepare(state, sim, think, copy) {
         break;
     }
   }
+  // Only once it is all lost: until then a Lantern does as much for nothing.
+  if (state.player.hollowed && state.items.cure > 0 && act(state, { kind: 'item', item: 'cure' }).length > 0) turn = think(state);
   if (state.items.pitch > 0 && state.boons.pitch === 0) tryOut({ kind: 'item', item: 'pitch' }, PITCH_WORTH);
 
   const isAnswered = (enemy) => turn.events.some((e) => (e.kind === 'stagger' || e.kind === 'slain') && e.enemy === enemy.id);

@@ -13,6 +13,13 @@ export const SOFT_CAPS = [
   { upTo: Infinity, worth: 0.2 },
 ];
 
+/**
+ * What every level past `after` adds to health and to harm, whatever stat it was spent on, as a share of what they come
+ * to without it. The soft caps are there to spread points about; without this they would also make a level worth less and
+ * less to somebody who had spread them, just as the Gloam begin to take more.
+ */
+export const LEVEL_GROWTH = { after: 12, each: 0.04 };
+
 /** Value at a stat of 10, and the change per full-worth point either side. */
 export const SCALING = {
   maxHealth: { at10: 100, perPoint: 6 },

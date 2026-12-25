@@ -12,7 +12,7 @@ const ANSWERS: Record<RiteEffect['kind'], EnemyAction> = {
   reprieve: { kind: 'press', amount: 1, windup: 2 },
   bolt: { kind: 'strike', amount: 28, windup: 2 },
   ward: { kind: 'petrify', amount: 3, windup: 2 },
-  mend: { kind: 'mend', amount: 40, windup: 2 },
+  mend: { kind: 'mend', amount: 70, windup: 2 },
   absolve: { kind: 'taint', amount: 3, windup: 2 },
 };
 

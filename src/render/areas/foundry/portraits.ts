@@ -419,5 +419,5 @@ export const portraits: Record<string, PortraitArt> = {
   bellows: { paint: bellows, reach: ONE, aura: 'red' },
   clapper: { paint: clapper, reach: ONE, aura: 'gold' },
   founder: { paint: founder, reach: { x: 1.5, y: 0.933 }, aura: 'warm' },
-  'bell-that-eats': { paint: bell, reach: { x: 3, y: 2.232 }, aura: 'red' },
+  'bell-that-eats': { paint: bell, reach: { x: 3, y: 2.232 }, aura: 'red', outline: [18] },
 };

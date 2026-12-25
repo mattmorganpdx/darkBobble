@@ -8,7 +8,7 @@ import { art, button, el } from './dom';
 import type { Screen } from './shell';
 import { canCross } from './travel';
 import { vitals } from './vitals';
-import { count, nextPoint, nextRiteSlot, STAT_WORDS } from './words';
+import { count, nextLevel, nextPoint, nextRiteSlot, STAT_WORDS, type Change } from './words';
 
 export interface LanternActions {
   rest(): void;
@@ -70,6 +70,8 @@ export interface LevelActions {
 export function levelScreen({ character }: GameState, chosen: Stat, raised: Stat | null, on: LevelActions): Screen {
   const cost = levelCost(character.level);
   const short = cost - character.motes;
+  const told = (changes: Change[]) => changes.flatMap(({ label, from, to }, i) => [i > 0 && el('i', {}, ' · '), `${label} ${from} → `, el('b', {}, to)]);
+  const anyway = nextLevel(character);
   const rows = STATS.map((stat) => {
     const { name, does } = STAT_WORDS[stat];
     const changes = nextPoint(character, stat);
@@ -77,7 +79,7 @@ export function levelScreen({ character }: GameState, chosen: Stat, raised: Stat
     const effect = el(
       'small',
       {},
-      ...changes.flatMap(({ label, from, to }, i) => [i > 0 && el('i', {}, ' · '), `${label} ${from} → `, el('b', {}, to)]),
+      ...told(changes),
       changes.length === 0 && 'Too fine a change to show',
       // Said until it is the very next point, when the change itself is shown.
       slotAt !== null && slotAt > character.stats[stat] + 1 && ` · Next rite slot at ${slotAt}`,
@@ -98,7 +100,7 @@ export function levelScreen({ character }: GameState, chosen: Stat, raised: Stat
       'div',
       { class: 'screen levelup' },
       el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, 'Level up'))),
-      el('div', { class: 'stats scrolls' }, ...rows),
+      el('div', { class: 'stats scrolls' }, anyway.length > 0 && el('p', { class: 'anyway' }, el('em', {}, 'Any level'), ' ', ...told(anyway)), ...rows),
       el(
         'section',
         { class: 'card' },

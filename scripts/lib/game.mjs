@@ -208,12 +208,13 @@ export function makeSaves(game) {
   /** In the Chapel, with the first Lantern lit. What an area keeps may be given with the rest. */
   const at = (node, from, { kindled = ['door-lantern'], cleared = [], shortcuts = [], slain = [], opened = [], ...over } = {}) =>
     progressed({ ...newGame('lampwright', 7), at: node, from, ...over }, { kindled, cleared, shortcuts, slain, opened });
-  /** Come to a place in any area by the shortest way, at the level the area is made for, with nothing on and no hints. */
+  /** Come to a place in any area by the shortest way, at the level and with the sling the area is made for, with nothing on and no hints. */
   const inArea = (area, node, { kindled = [], cleared = [], shortcuts = [], slain = [], opened = [], progress = {}, ...over } = {}) => {
     const { start, edges } = game.AREAS[area];
     const state = newGame('lampwright', 7);
     const { character } = state;
     for (character.level = 1; character.level < game.levelsAt(game.AREAS[area]).enter; character.level++) character.stats[character.level % 2 ? 'vigor' : 'might']++;
+    character.sling = { ...character.sling, plus: game.levelsAt(game.AREAS[area]).plus };
     const from = edges.flatMap(([a, b]) => (b === node ? [a] : a === node ? [b] : []))[0];
     const { maxHealth } = game.loadoutOf(character);
     return progressed(

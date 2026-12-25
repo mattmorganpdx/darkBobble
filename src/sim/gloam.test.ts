@@ -181,6 +181,16 @@ describe('the parry', () => {
     expect(state.phase).toBe('lost');
     expect(state.enemies[1].staggered).toBe(false);
   });
+
+  it('is over for one staggered by the shot that wins the chamber', () => {
+    const def = foe({ poise: 1 });
+    const state = begin(rowsOf('tt0eeee.', '......$'), { goal: { kind: 'reach', relic: 'motes' }, enemies: [{ def, at: at(0, 2) }] });
+    state.enemies[0].countdown = 1;
+    const events = shoot(state, orb('ember'), at(1, 3));
+    expect(eventOf(events, 'stagger')).toEqual({ kind: 'stagger', enemy: 0 });
+    expect(state.phase).toBe('won');
+    expect(state.enemies[0].staggered).toBe(false);
+  });
 });
 
 describe('phases', () => {

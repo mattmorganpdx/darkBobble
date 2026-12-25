@@ -9,6 +9,7 @@ import { nodeOf } from './area';
 import { loadoutOf, riteSlots } from './character';
 import { gain, ownsGear, resolve } from './loot';
 import { isAtLantern } from './run';
+import { priceScale } from './scale';
 import { wandererAt } from './wanderers';
 import type { AreaNode, Bought, Character, Equipped, Found, GameState, Item, Offer, OwnedSling, Reinforced, Sold, Unlocked, Ware } from './types';
 
@@ -101,7 +102,7 @@ export function reinforce(state: GameState, id: string = state.character.sling.i
 
 // At a merchant.
 
-/** In motes, from a merchant who has not said otherwise. */
+/** In motes, in the first area's numbers, from a merchant who has not said otherwise. */
 export function priceOf(item: Item): number {
   switch (item.kind) {
     case 'sling':
@@ -114,7 +115,15 @@ export function priceOf(item: Item): number {
       return GOODS_PRICE[item.kind] * item.count;
   }
 }
-export const sellPrice = (item: Item): number => Math.floor(priceOf(item) * SELL_SHARE);
+
+/** What a merchant pays. Shards in a sling count, at what they would cost. It does not go up on the way down as prices do. */
+export function sellPrice(item: Item): number {
+  const shards = item.kind === 'sling' ? SLINGS[item.id].reinforce.slice(0, item.plus ?? 0).reduce((sum, cost) => sum + cost, 0) : 0;
+  return Math.floor((priceOf(item) + shards * GOODS_PRICE.shards) * SELL_SHARE);
+}
+
+/** A price as it is asked: to the nearest ten once it has grown. */
+const asked = (price: number, scale: number): number => (scale === 1 ? price : Math.round((price * scale) / 10) * 10);
 
 const soldKey = (state: GameState, ware: Ware): string => `${state.area}/${state.at}/${ware.id}`;
 
@@ -124,8 +133,9 @@ const stockHere = (state: GameState): Ware[] => standingAt(state, 'merchant')?.s
 /** What there is to buy here, as it stands. Empty when there is nothing. */
 export function offers(state: GameState): Offer[] {
   const { character, sold } = state;
+  const scale = priceScale(state);
   return stockHere(state).map((ware) => {
-    const price = ware.price ?? priceOf(ware.item);
+    const price = asked(ware.price ?? priceOf(ware.item), scale);
     const left = ware.limit === undefined ? null : Math.max(0, ware.limit - (sold[soldKey(state, ware)] ?? 0));
     const owned = ownsGear(character, ware.item);
     return { ware, price, left, owned, buyable: !owned && left !== 0 && character.motes >= price };
@@ -176,7 +186,8 @@ function without(character: Character, item: Item): Character {
 export function sell(state: GameState, item: Item): Sold | null {
   const { character } = state;
   if (!standingAt(state, 'merchant') || !canSell(character, item)) return null;
-  const gained = sellPrice(item);
+  const plus = character.slings.find((s) => item.kind === 'sling' && s.id === item.id)?.plus;
+  const gained = sellPrice(item.kind === 'sling' ? { ...item, plus } : item);
   return { state: { ...state, character: { ...without(character, item), motes: character.motes + gained } }, item, gained };
 }
 

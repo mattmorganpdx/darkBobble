@@ -16,7 +16,7 @@ export interface Portrait {
   lit: HTMLCanvasElement;
   /** The body in plain white, to flash with. */
   flash: HTMLCanvasElement;
-  /** A gold line around its cells: it can be parried. */
+  /** A gold line around its cells, or around those `PortraitArt.outline` names: it can be parried. */
   ring: HTMLCanvasElement;
   wicks: Wick[];
 }
@@ -102,10 +102,11 @@ export function paintPortrait(def: string, cells: Point[], reach: Point, phase: 
   flashCtx.fillRect(-width / 2, -height / 2, width, height);
 
   const [ring, ringCtx] = layer(width, height, px);
+  const outlined = known?.outline ? cells.filter((_, i) => known.outline!.includes(i)) : cells;
   ringCtx.strokeStyle = '#ffd878';
-  mass(ringCtx, cells, 0.58);
+  mass(ringCtx, outlined, 0.58);
   ringCtx.globalCompositeOperation = 'destination-out';
-  mass(ringCtx, cells, 0.52);
+  mass(ringCtx, outlined, 0.52);
 
   return { width, height, body, lit, flash, ring, wicks: wicks.map((w) => ({ x: w.x * stretch.x, y: w.y * stretch.y, size: w.size })) };
 }

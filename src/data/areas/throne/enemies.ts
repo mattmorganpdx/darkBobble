@@ -6,7 +6,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
   {
     id: 'doorward',
     name: 'Doorward',
-    health: 70,
+    health: 120,
     poise: 16,
     weakness: 'tide',
     rooted: false,
@@ -19,7 +19,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
   {
     id: 'courtier',
     name: 'Courtier',
-    health: 60,
+    health: 105,
     poise: 14,
     weakness: 'gilt',
     rooted: false,
@@ -35,7 +35,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
   {
     id: 'snuffer',
     name: 'Snuffer',
-    health: 45,
+    health: 80,
     poise: 10,
     weakness: 'ember',
     rooted: false,
@@ -51,7 +51,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
   {
     id: 'crier',
     name: 'Crier',
-    health: 55,
+    health: 95,
     poise: 14,
     weakness: 'dusk',
     rooted: false,
@@ -68,7 +68,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
   {
     id: 'chamberlain',
     name: 'The Chamberlain',
-    health: 130,
+    health: 225,
     poise: 18,
     weakness: 'bone',
     shield: 'moss',
@@ -90,7 +90,7 @@ export const THRONE_ENEMIES: EnemyDef[] = [
     id: 'first-lampwright',
     name: 'The First Lampwright',
     boss: true,
-    health: 710,
+    health: 1240,
     poise: 34,
     weakness: 'ember',
     rooted: true,

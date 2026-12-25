@@ -15,7 +15,7 @@ const CUP = { dq: -1, dr: 2 };
 /** Harm for each orb of a match it makes, and the most orbs that count. In the first area's numbers, as is the phial. */
 const MATCHED = 5;
 const MOST_MATCHED = 6;
-const PHIAL: EnemyAction = { kind: 'mend', amount: 110, windup: 2 };
+const PHIAL: EnemyAction = { kind: 'mend', amount: 190, windup: 2 };
 
 const cupOf = (enemy: Enemy): CellRef => shapeCells(enemy.cells[0], [CUP])[1];
 const orb = (humour: Humour): Cell => ({ kind: 'orb', humour });

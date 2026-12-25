@@ -220,7 +220,7 @@ export function slingFigures(character: Character, sling: OwnedSling): Array<{ l
 /** What a merchant would take, one of each. */
 export function sellable(character: Character): Item[] {
   const all: Item[] = [
-    ...character.slings.map(({ id }): Item => ({ kind: 'sling', id })),
+    ...character.slings.map(({ id, plus }): Item => ({ kind: 'sling', id, plus })),
     ...character.charms.map((id): Item => ({ kind: 'charm', id })),
     ...GOODS.map((kind): Item => ({ kind, count: 1 })),
   ];

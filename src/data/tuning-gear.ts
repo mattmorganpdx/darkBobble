@@ -8,7 +8,7 @@ export const MAX_PLUS = 10;
 /** Share of a sling's harm that each reinforcement adds. */
 export const PLUS_WORTH = 0.06;
 /** Shards for +1 to +10, for a sling with nothing odd about it. */
-export const REINFORCE = [1, 1, 2, 2, 3, 4, 5, 6, 8, 10];
+export const REINFORCE = [1, 1, 2, 3, 5, 7, 9, 12, 15, 20];
 
 /** Attunement for each rite slot. */
 export const RITE_SLOTS_AT = [10, 16, 24, 34];

@@ -21,9 +21,12 @@ export const FLOOR_EASE = { health: 0.9, harm: 0.8 };
 export const MOTES_PER_FLOOR = 0.01;
 
 /** Rows a floor may have. An area's longer chambers are cut to it, so that a floor is over in a minute or two. */
-export const MOST_ROWS = 15;
-/** Misses before the Press moves are never fewer than this, whatever the turns of the well say. */
-export const LEAST_MISSES = 2;
+export const MOST_ROWS = 12;
+/**
+ * Misses before the Press moves are never fewer than this, whatever the turns of the well say. By the bots, an early floor
+ * is won 81% of the time on 4 and 97% on 5 or 6. At 5 the Short Breath would come to nothing on most floors.
+ */
+export const LEAST_MISSES = 4;
 /** Rows a floor may have sunk before the first shot. More would leave no time for one. */
 export const MOST_SUNK = 3;
 /** Of a clot, for each kind of feature. */
@@ -53,7 +56,7 @@ export const FIRST_DEPTHS = 2;
 /** From this floor on, a warden is as likely as this to be a boss. */
 export const BOSSES = { from: 25, chance: 0.5 };
 /** Of what they have in their own areas: there, one comes to them rested, and can come again. */
-export const WARDENS = { elite: { health: 0.48, guard: 0.7 }, boss: { health: 0.5, guard: 0.75 } };
+export const WARDENS = { elite: { health: 0.36, guard: 0.7 }, boss: { health: 0.5, guard: 0.75 } };
 
 /** Turns of the well in force at once, from each floor on. */
 export const TURNS_AT = [

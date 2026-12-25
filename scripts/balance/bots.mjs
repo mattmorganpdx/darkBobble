@@ -1,8 +1,10 @@
 // Two players for the balance run. Both sweep the angles, try every landing with either orb, and take the best turn
-// they can see. The greedy one looks no further. The parry-aware one reads intents: when a Gloam will act the turn after
+// they can see. Both know only what a player would (./honest.mjs): what fog hides is hidden, curse is something to be
+// afraid of, and a shot goes astray by as much of its way as the aim guide does not show. The greedy one looks no further. The parry-aware one reads intents: when a Gloam will act the turn after
 // next, it also looks for the turn that leaves it a parry with the orb it already knows is coming.
 // What they do with rites and items is in ./gear-play.mjs.
 import { foreseen, prepare, ritesInPlaceOfAShot } from './gear-play.mjs';
+import { cursePrice, seen, strayOf } from './honest.mjs';
 
 const ANGLES = 81;
 const DRINK_BELOW = 0.4;
@@ -48,11 +50,13 @@ function value(before, events, sim, readsIntents) {
   for (const e of events) {
     if (e.kind === 'pop') score += e.cells.length * SCORE.pop;
     else if (e.kind === 'fall') score += e.cells.length * SCORE.drop;
-    else if (e.kind === 'hurt') score += (Math.min(e.amount, before.enemies[e.enemy].health) / before.loadout.power) * (e.source === 'drop' ? 0 : SCORE.hurt);
+    // One called this very turn was not there before it, and a charm may have hurt it already.
+    else if (e.kind === 'hurt') score += (Math.min(e.amount, before.enemies[e.enemy]?.health ?? e.amount) / before.loadout.power) * (e.source === 'drop' ? 0 : SCORE.hurt);
     else if (e.kind === 'slain') score += SCORE.slain;
     else if (e.kind === 'collect') score += before.goal.relic === e.relic ? SCORE.goalRelic : SCORE.relic;
     else if (e.kind === 'end') score += e.phase === 'won' ? SCORE.won : e.cause === 'vigil' ? SCORE.lost : 0;
   }
+  score -= cursePrice(before, events);
   if (readsIntents) score += timing(before, events);
   // None for a rite, and two for a twin, which may have found each other.
   const attached = events.filter((e) => e.kind === 'attach');
@@ -111,8 +115,10 @@ function bestTurn(state, sim, readsIntents) {
     const events = sim.battle.act(after, command);
     turns.push({ command, after, events, score: value(state, events, sim, readsIntents) - price });
   }
+  // No sling flies otherwise for what is loaded in it, so both orbs have the same places to land.
+  const angles = landingsOf(state, sim, ANGLES);
   for (const swap of [false, true]) {
-    for (const angle of landingsOf(state, sim, ANGLES)) {
+    for (const angle of angles) {
       const after = copy(state, loadout);
       // Nor what the Gloam will pick at random. A needle's crit hangs on the same number, and that it can see.
       if (readsIntents && loadout.sling.shot !== 'needle') after.rng ^= 0x2f6e2b1;
@@ -142,12 +148,12 @@ export function play(sim, chamber, loadout, carried, seed, aim, readsIntents) {
   const state = sim.battle.start(chamber, loadout, carried, seed);
   const tally = { hurt: 0, staggers: 0, phials: 0, cause: '' };
   const hand = sim.rngOf({ rng: seed ^ 0x7a11 });
-  const slip = () => aim * Math.sqrt(-2 * Math.log(1 - hand.float())) * Math.cos(2 * Math.PI * hand.float());
+  const slip = (angle) => aim * strayOf(state, sim, angle) * Math.sqrt(-2 * Math.log(1 - hand.float())) * Math.cos(2 * Math.PI * hand.float());
   while (state.phase === 'playing' && state.turn < 500) {
     while (isThirsty(state, readsIntents) && sim.battle.act(state, { kind: 'phial' }).length > 0) tally.phials++;
-    const { angle, swap, command } = prepare(state, sim, (s) => bestTurn(s, sim, readsIntents), (s) => copy(s, s.loadout));
+    const { angle, swap, command } = prepare(state, sim, (s) => bestTurn(s, sim, readsIntents), (s) => copy(s, s.loadout), seen);
     if (swap) sim.battle.act(state, { kind: 'swap' });
-    for (const e of sim.battle.act(state, command ?? { kind: 'fire', angle: angle + slip() })) {
+    for (const e of sim.battle.act(state, command ?? { kind: 'fire', angle: angle + slip(angle) })) {
       if (e.kind === 'wound') tally.hurt += e.amount;
       else if (e.kind === 'stagger') tally.staggers++;
       else if (e.kind === 'end') tally.cause = e.cause;
