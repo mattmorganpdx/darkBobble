@@ -1,15 +1,15 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
-import { areasOf, expectAreas, FAR, isLoaded, loadAreas, OATH_BOOK, OPTIONS, theFar, theOptions, theWell } from './areas';
+import { areasOf, expectAreas, FAR, FIELD, isLoaded, loadAreas, OATH_BOOK, OPTIONS, theFar, theField, theOptions, theWell } from './areas';
 import { createAudio } from './audio';
 import { AREAS, WORDS } from './data/areas';
 import { OATHS } from './data/oaths';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
 import { look } from './render/look';
-import { PACE } from './render/renderer';
+import { PACE } from './render/pace';
 import { battle } from './sim/battle';
 import type { BattleEvent, BattleState } from './sim/types';
 import { applyOptions, onMotionChange } from './ui/apply';
-import { Chamber } from './ui/chamber';
+import type { Chamber } from './ui/chamber';
 import { button, el, wait } from './ui/dom';
 import { equipmentScreen, packList, pickScreen, type Slot } from './ui/equipment';
 import { beyond, isGoods, nameOf, ownName, slingName } from './ui/gear-words';
@@ -208,6 +208,7 @@ async function walk(steps: Travelled[]): Promise<void> {
 }
 
 async function enter(steps: Travelled[]): Promise<void> {
+  if (!(await canReach([FIELD]))) return;
   audio.ui('travel');
   const at = steps.length > 0 ? steps[steps.length - 1].state : game!;
   const entered = enterChamber(at);
@@ -334,7 +335,7 @@ function toChamber(state: GameState, fight: BattleState): void {
   outcome = null;
   void shell.fadeTo(() => {
     // Made on first use: painting its walls would hold up the title.
-    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)), showsKeys }, options);
+    chamber ??= new (theField().Chamber)(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)), showsKeys }, options);
     chamber.open(fight, name, { theme, marks, read: state.read });
     shell.say(`${name}. ${goal}.`);
     return chamber;
@@ -786,10 +787,13 @@ async function start(): Promise<void> {
   if (game) {
     const { area } = game;
     // Not awaited at the top of the module: the chunk imports this one, and would wait for it to be done.
-    await Promise.race([loadAreas(areasOf(game)).catch(() => {}), wait(TITLE_WAITS)]);
+    await Promise.race([loadAreas([area, ...wallsOf(game)]).catch(() => {}), wait(TITLE_WAITS)]);
     if (isLoaded(area)) shell.theme = themeAt(game);
   }
   toTitle();
+  // Fetched while the title is looked at, and not before it can be tapped.
+  await shell.settled();
+  expectAreas([FIELD, ...(game ? areasOf(game) : [])]);
 }
 
 if (import.meta.env.DEV) {

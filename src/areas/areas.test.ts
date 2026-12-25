@@ -148,6 +148,14 @@ describe('loadAreas', () => {
     expect(world.oathBook().aboutOf('gilders')).toContain('Leaf');
   });
 
+  it('asks for the field only where there is a chamber to go on with, so that the title need not wait for it', () => {
+    const state = world.newGame('lampwright', 7);
+    expect(world.areasOf(state)).not.toContain(world.FIELD);
+    expect(world.areasOf({ ...state, battle: {} as GameState['battle'] })).toContain(world.FIELD);
+    expect(world.isLoaded(world.FIELD)).toBe(false);
+    expect(world.theField).toThrow(/not loaded/);
+  });
+
   it('rejects for an area there is not', async () => {
     await expect(world.loadAreas(['nowhere'])).rejects.toThrow(/no area nowhere/);
   });
