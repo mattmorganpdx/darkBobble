@@ -160,6 +160,7 @@ export const CHAPEL: AreaDef = {
         relics: [{ relic: 'lever', depth: 0.2, place: 'centre' }],
       },
     },
+    { id: 'well-head', kind: 'well', name: NAMES['well-head'], x: 0.08, y: 0.74 },
     {
       id: 'chandlers-door',
       kind: 'boss',
@@ -191,6 +192,7 @@ export const CHAPEL: AreaDef = {
     ['choir-lantern', 'font'],
     ['choir-lantern', 'poor-box'],
     ['choir-lantern', 'cold-forge'],
+    ['choir-lantern', 'well-head'],
     ['font', 'sextons-walk'],
     ['sextons-walk', 'bell-rope'],
     ['bell-rope', 'chandlers-door'],

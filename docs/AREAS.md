@@ -51,6 +51,7 @@ The Chapel is in the main chunk. Every other area is a chunk of its own, and unt
 
 - `src/sim` and `src/world` never load anything. They read those tables, and it is for the shell to have filled them.
 - **Before** changing the state to one that needs an area, `src/main.ts` asks `await canReach([id, ...])`. It loads what is missing, tells the player if it takes long or fails, and gives back `false` if they are to stay where they are. Then nothing may be changed, so that a save is never in an area that could not be had. A mode that mixes areas asks for all of them.
+- The Deepwell is no area, but its flow, screens and generator are a chunk that is asked for in the same way, by the id `WELL`. It draws on every area there is, a stretch of five floors at a time: `areasBelow(state)` in `src/world/draws.ts` says which.
 - `areasOf(state)` in `src/areas/index.ts` is what a saved state needs before it can go on. Whatever else comes to need more says so there.
 - `expectAreas([id])` loads what will soon be wanted, and says nothing if it cannot.
 - Without a screen, `await loadAreas([id, ...])` rejects if one cannot be had, and may be called again.
@@ -150,6 +151,10 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 `sunk: 1`, up to 3, begins a chamber already pressed that many rows nearer the vigil line. A large clear takes them back.
 
 `stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
+
+### In the Deepwell
+
+An area's chambers, enemies, elite and boss are all drawn on by the Deepwell, with nothing to register (`src/world/floors.ts`). Its shapes and Gloam are mixed with other areas', so an enemy must hold up away from home. Give the area two or three lines in `WALLS` in `src/data/deepwell.ts`. `src/world/floors.test.ts` builds 500 floors of four wells, and `pnpm balance --deepwell` says how each area, each warden and each turn of the well fares.
 
 ## 7. People and messages
 

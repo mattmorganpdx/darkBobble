@@ -148,6 +148,26 @@ async function goBelow(page, takeErrors, game) {
     await cameByWorker(id);
     pass(`offline, a save in ${name}`);
   }
+
+  // The Deepwell, from the head of it, and as far down as every floor draws on two areas.
+  const past = saves.pastTheChandler({ lit: 40 });
+  await player.replaceSave(past);
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('well-head');
+  await player.tap('go');
+  await player.on('well');
+  await cameByWorker('well-flow');
+  await player.tap('go');
+  await player.on('lantern');
+  await player.tap('onward');
+  await player.on('floor');
+  await player.tap('go');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await player.ready();
+  pass('offline, down the Deepwell and a shot on floor 41');
   assert.deepEqual(takeErrors(), [], 'an area had errors offline');
 }
 

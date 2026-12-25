@@ -3,7 +3,9 @@ import { rngOf, seedFrom } from '../core/rng';
 import { AREAS, sketchOf, WORDS } from '../data/areas';
 import { themeOf, type AreaTheme } from '../render/areas';
 import { hasChamber, nodeOf, openEdges } from '../world/area';
+import { WELL_HEAD, WELL_NAME } from '../data/well-head';
 import { canTurn } from '../world/cycle';
+import { isWellOpen, wellRemnant } from '../world/place';
 import { isCleared, isKindled, progressIn } from '../world/progress';
 import { wayDown } from '../world/travel';
 import type { AreaDef, AreaNode, Edge, GameState, Travelled } from '../world/types';
@@ -15,7 +17,7 @@ import type { Screen } from './shell';
 import { vitals } from './vitals';
 import { PACK } from './gear-art';
 import { LIGHT_AGAIN } from './outcome';
-import { count, goalOf, KINDS, plural } from './words';
+import { count, goalOf, KINDS, midway, plural } from './words';
 
 export interface MapActions {
   /** Walk to a Lantern or a cleared chamber. */
@@ -34,6 +36,8 @@ export interface MapActions {
   unlock(steps: Travelled[]): void;
   /** What is carried. */
   pack(): void;
+  /** Walk to the head of the Deepwell and look down it. */
+  well(steps: Travelled[]): void;
   menu(): void;
 }
 
@@ -74,6 +78,7 @@ function statusOf(game: GameState, node: AreaNode, reachable: boolean): string {
   if (isDone(game, node)) return node.kind !== 'boss' ? 'Still, for now. It fills again when you rest.' : wayDown(game, node) ? door.open : door.shut;
   if (!reachable) return 'No way there yet.';
   if (node.kind === 'wanderer') return wandererAt(game, node.id)?.stage.seen ?? leftBehind(game, node.id) ?? 'Nobody is here.';
+  if (node.kind === 'well') return isWellOpen(game) ? WELL_HEAD.open : WELL_HEAD.shut;
   if (!hasChamber(node)) return keepers[node.who].seen;
   return { chamber: 'The clot hangs low here.', elite: 'Something in this one has a name.', treasure: 'Off the path. Something was left behind.', boss: door.sealed }[node.kind];
 }
@@ -102,8 +107,10 @@ export class MapScreen implements Screen {
     this.chosen = firstChoice(game, this.area);
     const { remnant } = game;
     const elsewhere = remnant && remnant.area !== game.area ? sketchOf(remnant.area) : undefined;
+    const lost = wellRemnant(game);
+    const afar = lost ? `${midway(WELL_NAME)}: floor ${count(lost.floor)}` : elsewhere && `${midway(elsewhere.name)}: ${elsewhere.nodes.find((n) => n.id === remnant!.node)?.name ?? 'somewhere'}`;
     this.el.append(
-      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, this.area.name), button(art(PACK), on.pack, { id: 'pack' }), button(art(MENU), on.menu, { id: 'menu' })), vitals(game), !!elsewhere && el('p', { class: 'afar' }, `Your remnant hangs in ${elsewhere.name.replace(/^The /, 'the ')}: ${elsewhere.nodes.find((n) => n.id === remnant!.node)?.name ?? 'somewhere'}.`)),
+      el('header', { class: 'plate' }, el('div', { class: 'bar' }, el('h1', {}, this.area.name), button(art(PACK), on.pack, { id: 'pack' }), button(art(MENU), on.menu, { id: 'menu' })), vitals(game), !!afar && el('p', { class: 'afar' }, `Your remnant hangs in ${afar}.`)),
       this.chart,
       this.card,
     );
@@ -144,6 +151,7 @@ export class MapScreen implements Screen {
       const state = [
         node.kind,
         node.kind === 'lantern' && isKindled(game, node) && 'lit',
+        node.kind === 'well' && !isWellOpen(game) && 'shut',
         isDone(game, node) && 'done',
         reachable ? 'near' : 'far',
       ];
@@ -187,6 +195,7 @@ export class MapScreen implements Screen {
     else if (here && node.kind === 'lantern') action = act('Sit by the Lantern', on.sit, 'confirm');
     else if (node.kind === 'boss' && wayDown(game, node)) action = act('Descend', () => on.descend(steps), 'none');
     else if (canTurn(game, node)) action = act(LIGHT_AGAIN, () => on.turn(steps), 'none');
+    else if (node.kind === 'well') action = isWellOpen(game) ? act('Look down it', () => on.well(steps), here ? 'confirm' : 'none') : here ? button('Boarded over', () => {}, { off: true, id: 'go' }) : act('Travel', () => on.travel(steps), 'none');
     else if (host) action = act(`Speak with ${host.short}`, () => on.speak(steps), here ? 'confirm' : 'none');
     else if (!here && (done || !hasChamber(node))) action = act('Travel', () => on.travel(steps), 'none');
     else if (here && (done || !hasChamber(node))) action = button('You are here', () => {}, { off: true, id: 'go' });

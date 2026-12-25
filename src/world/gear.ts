@@ -8,13 +8,14 @@ import { GOODS_PRICE, MAX_PLUS, SELL_SHARE } from '../data/tuning-gear';
 import { nodeOf } from './area';
 import { loadoutOf, riteSlots } from './character';
 import { gain, ownsGear, resolve } from './loot';
+import { isAtLantern } from './run';
 import { wandererAt } from './wanderers';
 import type { AreaNode, Bought, Character, Equipped, Found, GameState, Item, Offer, OwnedSling, Reinforced, Sold, Unlocked, Ware } from './types';
 
-/** The node stood at, if it is of this kind and there is no battle on. */
-function standingAt<K extends AreaNode['kind']>(state: GameState, kind: K): Extract<AreaNode, { kind: K }> | null {
+/** The node stood at, if it is of this kind and there is no battle on. Nobody trades in the Deepwell. */
+function standingAt<K extends 'merchant' | 'smith' | 'wanderer'>(state: GameState, kind: K): Extract<AreaNode, { kind: K }> | null {
   const node = nodeOf(AREAS[state.area], state.at);
-  return !state.battle && node.kind === kind ? (node as Extract<AreaNode, { kind: K }>) : null;
+  return !state.battle && !state.well.run && node.kind === kind ? (node as Extract<AreaNode, { kind: K }>) : null;
 }
 
 // At a Lantern.
@@ -42,35 +43,35 @@ function slotted(worn: string[], id: string, slot: number, slots: number): strin
 export function equipSling(state: GameState, id: string): Equipped | null {
   const { character } = state;
   const sling = character.slings.find((s) => s.id === id);
-  if (!standingAt(state, 'lantern') || !sling) return null;
+  if (!isAtLantern(state) || !sling) return null;
   return refitted(state, { ...character, sling, slings: character.slings.map((s) => (s === sling ? character.sling : s)) });
 }
 
 /** `slot` is from 0 to `riteSlots(character) - 1`. */
 export function equipRite(state: GameState, id: string, slot: number): Equipped | null {
   const { character } = state;
-  if (!standingAt(state, 'lantern') || !character.rites.includes(id) || character.stats.attunement < RITES[id].attunement) return null;
+  if (!isAtLantern(state) || !character.rites.includes(id) || character.stats.attunement < RITES[id].attunement) return null;
   const equippedRites = slotted(character.equippedRites, id, slot, riteSlots(character));
   return equippedRites && refitted(state, { ...character, equippedRites });
 }
 
 export function removeRite(state: GameState, id: string): Equipped | null {
   const { character } = state;
-  if (!standingAt(state, 'lantern') || !character.equippedRites.includes(id)) return null;
+  if (!isAtLantern(state) || !character.equippedRites.includes(id)) return null;
   return refitted(state, { ...character, equippedRites: character.equippedRites.filter((r) => r !== id) });
 }
 
 /** `slot` is from 0 to `character.charmSlots - 1`. */
 export function equipCharm(state: GameState, id: string, slot: number): Equipped | null {
   const { character } = state;
-  if (!standingAt(state, 'lantern') || !character.charms.includes(id)) return null;
+  if (!isAtLantern(state) || !character.charms.includes(id)) return null;
   const equippedCharms = slotted(character.equippedCharms, id, slot, character.charmSlots);
   return equippedCharms && refitted(state, { ...character, equippedCharms });
 }
 
 export function removeCharm(state: GameState, id: string): Equipped | null {
   const { character } = state;
-  if (!standingAt(state, 'lantern') || !character.equippedCharms.includes(id)) return null;
+  if (!isAtLantern(state) || !character.equippedCharms.includes(id)) return null;
   return refitted(state, { ...character, equippedCharms: character.equippedCharms.filter((c) => c !== id) });
 }
 
@@ -186,7 +187,7 @@ export function unlock(state: GameState): Unlocked | null {
   const isHere = ({ area, node }: { area: string; node: string }): boolean => area === state.area && node === state.at;
   const here = state.lockedChests.filter(isHere);
   const { inventory } = state.character;
-  if (state.battle || here.length === 0 || inventory.keys < 1) return null;
+  if (state.battle || state.well.run || here.length === 0 || inventory.keys < 1) return null;
   let character: Character = { ...state.character, inventory: { ...inventory, keys: inventory.keys - 1 } };
   const found: Found[] = [];
   for (const { roll } of here) {

@@ -83,7 +83,7 @@ function handOver(state: GameState, gifts: Item[] = []): { state: GameState; fou
 
 /** Speaks with the wanderer stood before. What they have to give is given the first time at each stage. */
 export function meet(state: GameState): Met | null {
-  const there = state.battle ? null : wandererAt(state);
+  const there = state.battle || state.well.run ? null : wandererAt(state);
   if (!there) return null;
   const { def } = there;
   // The next part may be told in the same place, and then it begins when they are spoken to again.
@@ -109,7 +109,7 @@ export function askedFor(state: GameState): (NonNullable<WandererStage['asks']> 
 
 /** Gives the wanderer here what they ask for. They must have been met first. */
 export function giveTo(state: GameState): Met | null {
-  const there = state.battle ? null : wandererAt(state);
+  const there = state.battle || state.well.run ? null : wandererAt(state);
   const asks = askedFor(state);
   if (!there || !asks?.canGive) return null;
   const { def, index } = there;

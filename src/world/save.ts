@@ -11,7 +11,6 @@ export const SAVE_KEY = 'ashen-vigil:save';
 export const BACKUP_KEY = 'ashen-vigil:save:unreadable';
 /** Where builds up to save version 3 kept how often each keeper had been called on, as `{ seed, times }`. */
 export const VISITS_KEY = 'ashen-vigil:visits';
-export const SAVE_VERSION = 4;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -76,7 +75,11 @@ const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
     read: [],
     battle: isRecord(old.battle) ? { ...old.battle, scale: { health: 1, harm: 1, guard: 1, motes: 1 } } : old.battle,
   }),
+  // Version 4 had no Deepwell, and forgot each Vigil when the next began.
+  4: (old) => ({ ...old, well: { dug: 0, lit: 0, run: null }, records: { deepest: {}, fromTop: 0, turns: 0, before: { vigils: 0, motes: 0, deaths: 0, cycles: 0 } } }),
 };
+/** What this build writes: one past the last there is a way up from. */
+export const SAVE_VERSION = Object.keys(MIGRATIONS).length;
 
 /** The visits kept beside an older save, if they are of the same Vigil. */
 function metBefore(seed: unknown, visits: unknown): GameState['met'] {
@@ -168,6 +171,14 @@ const isProgress = ([id, v]: [string, unknown]): boolean =>
   (v.cleared as string[]).every((node) => sketchOf(id)?.nodes.some((n) => n.id === node) ?? true);
 const isAcquaintance = (v: unknown): boolean => isRecord(v) && [v.visits, v.stage, v.here].every(isCount) && typeof v.given === 'boolean';
 
+const isReached = (v: unknown): boolean => isRecord(v) && [v.floor, v.began].every(isCount);
+const isRecords = (v: unknown): boolean =>
+  isRecord(v) && isRecord(v.deepest) && Object.entries(v.deepest).every(([origin, reached]) => isIdOf(ORIGINS)(origin) && isReached(reached)) && [v.fromTop, v.turns].every(isCount) && isRecord(v.before) && [v.before.vigils, v.before.motes, v.before.deaths, v.before.cycles].every(isCount);
+
+const isCarried = (v: unknown): boolean => isRecord(v) && [v.health, v.phials, v.curse].every(isCount);
+const isRun = (v: unknown): boolean => isRecord(v) && Number.isFinite(v.seed) && [v.level, v.began, v.cleared, v.turns].every(isCount) && isCarried(v.outside);
+const isWell = (v: unknown): boolean => isRecord(v) && [v.dug, v.lit].every(isCount) && (v.run === null || isRun(v.run));
+
 /** Enough to know the world code will not trip over it. A battle is only checked for being there or not. */
 function isGameState(v: Raw): v is Raw & GameState {
   const { character, carried, remnant, battle } = v;
@@ -204,8 +215,9 @@ function isGameState(v: Raw): v is Raw & GameState {
     isRecord(v.hints) &&
     typeof v.hints.on === 'boolean' &&
     isStrings(v.hints.seen) &&
-    isRecord(carried) &&
-    [carried.health, carried.phials, carried.curse].every(isCount) &&
+    isCarried(carried) &&
+    isWell(v.well) &&
+    isRecords(v.records) &&
     (remnant === null ||
       (isRecord(remnant) && typeof remnant.area === 'string' && typeof remnant.node === 'string' && isCount(remnant.motes))) &&
     (battle === null || isRecord(battle))

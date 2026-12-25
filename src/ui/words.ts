@@ -23,6 +23,7 @@ export const KINDS: Record<AreaNode['kind'], string> = {
   merchant: 'Merchant',
   smith: 'Smith',
   wanderer: 'Wanderer',
+  well: 'Well-head',
 };
 
 const RELICS: Record<RelicKind, string> = { motes: 'cache of motes', chest: 'chest', key: 'key', lever: 'lever', remnant: 'remnant' };
@@ -50,6 +51,9 @@ export function relicsTaken(chamber: ChamberDef, battle: BattleState): Partial<R
   tally(battle.rows, -1);
   return Object.fromEntries(Object.entries(taken).filter(([, n]) => n > 0));
 }
+
+/** A place in the middle of a sentence: `the Deepwell`. */
+export const midway = (name: string): string => name.replace(/^The /, 'the ');
 
 export const STAT_WORDS: Record<Stat, { name: string; does: string }> = {
   vigor: { name: 'Vigor', does: 'How much you can bear' },

@@ -12,7 +12,7 @@ export async function loadModules() {
   const load = (path) => vite.ssrLoadModule(path);
   await load('/src/areas/every.ts');
   const [sim, ...rest] = await Promise.all(
-    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'world/deepwell', 'world/place', 'world/floors', 'world/draws', 'world/records', 'data/deepwell', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
   return { modules: { ...Object.assign({}, ...rest), battle: sim.battle }, close: () => vite.close() };
 }
@@ -137,7 +137,8 @@ export class Player {
   /** Touches the messages on the walls, one after another, and gives back what each says. */
   async readWalls() {
     const { area, at, cycle, battle } = await this.save();
-    const marks = this.game.marksIn(area, at, cycle);
+    const { well } = await this.save();
+    const marks = well.run ? this.game.marksOn(well.run.seed, well.run.cleared + 1) : this.game.marksIn(area, at, cycle);
     const said = [];
     for (const { x, y, w, h } of this.game.marksFor(this.layout(battle), marks)) {
       await this.page.touchscreen.tap(x + w / 2, y + h / 2);
@@ -220,11 +221,22 @@ export function makeSaves(game) {
       { kindled: [...new Set([start, ...kindled])], cleared, shortcuts, slain, opened },
     );
   };
+  /** The Chandler dead, and the boards off the well. `lit` is the floor over the deepest Lantern lit in it. */
+  const pastTheChandler = ({ lit = 0, ...over } = {}) => {
+    const all = game.AREAS.chapel.nodes.filter((n) => game.hasChamber(n)).map((n) => n.id);
+    const state = inArea('chapel', 'well-head', { kindled: ['door-lantern', 'choir-lantern'], cleared: all, slain: ['chandler'], ...over });
+    return { ...state, lastLantern: 'choir-lantern', well: { ...state.well, dug: lit > 0 ? 1 : 0, lit } };
+  };
+  /** In the Deepwell, with this many floors cleared, from a run begun under floor `began`. */
+  const inWell = (state, cleared, began = 0) => {
+    const next = game.enterWell({ ...state, well: { ...state.well, lit: Math.max(state.well.lit, began) } }, began);
+    return { ...next, well: { ...next.well, lit: Math.max(next.well.lit, cleared - (cleared % 5)), run: { ...next.well.run, cleared, turns: 11 * (cleared - began) } } };
+  };
   const withMotes = (state, motes, lifetimeMotes = motes) => ({ ...state, character: { ...state.character, motes, lifetimeMotes } });
   /** Changes to the character. `inventory` is added to what there is. */
   const kitted = (state, { inventory, ...over }) => ({ ...state, character: { ...state.character, ...over, inventory: { ...state.character.inventory, ...inventory } } });
   const begin = (state) => {
-    const { state: next, chamber, loadout, carried, seed } = enterChamber(state);
+    const { state: next, chamber, loadout, carried, seed } = state.well.run ? game.enterFloor(state) : enterChamber(state);
     return { ...next, battle: battle.start(chamber, loadout, carried, seed) };
   };
   /** Two orbs left and the third in the sling: any shot between them wins, whatever the goal was. */
@@ -262,5 +274,5 @@ export function makeSaves(game) {
     next.battle.enemies[0].health = 1;
     return next;
   };
-  return { nearlySlain, progressed, inArea, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
+  return { pastTheChandler, inWell, nearlySlain, progressed, inArea, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
 }

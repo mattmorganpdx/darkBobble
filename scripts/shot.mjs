@@ -156,6 +156,44 @@ function screens(game) {
   const written = [...Array(99).keys()].slice(1).find((cycle) => game.marksIn('chapel', 'narthex', cycle).length === 2);
   const slain = { kindled: ['door-lantern', 'choir-lantern'], cleared: [...all, 'bell-rope', 'chandlers-door'], slain: ['chandler'], shortcuts: ['chapel-lift'] };
   const readWall = async (p) => (await p.on('chamber'), await p.ready(), await p.readWalls());
+  // The Deepwell, for somebody at the level of the second area, who has been down before.
+  const been = { deepest: { lampwright: { floor: 43, began: 40 }, votary: { floor: 17, began: 0 }, wretch: { floor: 6, began: 0 } }, fromTop: 22, turns: 311, before: { vigils: 1, motes: 2_204_118, deaths: 61, cycles: 1 } };
+  const grown = { level: 11, stats: { vigor: 15, might: 15, finesse: 10, insight: 12, attunement: 10, fortune: 11 }, sling: { id: 'censer-sling', plus: 1 }, inventory: { pitch: 1 } };
+  const outside = { ...kitted(withMotes(saves.pastTheChandler({ lit: 40 }), 2310, 412_906), grown), records: been };
+  const under = (cleared, began = 0, over = {}) => ({ ...saves.inWell(outside, cleared, began), ...over });
+  const dropped = { remnant: { area: 'deepwell', node: '43', motes: 5120 } };
+  const goTo = (screen, then) => resume(async (p) => (await p.on(screen), await then?.(p)));
+  const look = goTo('map', async (p) => (await p.tap('well-head'), await p.tap('go'), await p.on('well')));
+  const inFloor = (cleared, began) => [begin(under(cleared, began)), goTo('chamber', (p) => p.ready())];
+  const records = async (p) => (await p.tap('records'), await p.page.locator('.records').waitFor());
+  const full = (state) => ({ ...state, character: { ...state.character, lifetimeMotes: 999_999_999 } });
+  const well = {
+    'title-well': [outside, async () => {}],
+    'map-well': [outside, goTo('map', (p) => p.tap('well-head'))],
+    'map-well-shut': [midway, goTo('map', (p) => p.tap('well-head'))],
+    'well-first': [saves.pastTheChandler(), look],
+    well: [{ ...outside, ...dropped }, look],
+    'floor-first': [under(0), goTo('floor')],
+    'floor-turn': [under(5), goTo('lantern', async (p) => (await p.tap('onward'), await p.on('floor')))],
+    'floor-warden': [under(44, 40, dropped), goTo('floor')],
+    floor: [under(42, 40, dropped), goTo('floor')],
+    'floor-deep': [saves.inWell({ ...outside, well: { ...outside.well, lit: 995 } }, 1997, 995), goTo('floor')],
+    'well-chamber': inFloor(7, 0),
+    'well-chamber-deep': inFloor(207, 40),
+    'well-chamber-2000': inFloor(1999, 40),
+    'well-warden': inFloor(4, 0),
+    'well-boss': inFloor([...Array(40).keys()].map((i) => 29 + 5 * i).find((n) => game.floorOf(under(n, 0)).isBoss), 0),
+    'well-pause': [begin(under(152, 40)), goTo('chamber', async (p) => (await p.ready(), await p.tap('pause')))],
+    'well-abandon': [begin(under(42, 40, dropped)), goTo('chamber', async (p) => (await p.ready(), await p.tap('pause'), await p.tap('abandon')))],
+    'well-victory': [nearlyWon(under(7)), win],
+    'well-lantern': [nearlyWon(under(24)), async (p) => (await win(p), await p.tap('onward'), await p.on('lantern'))],
+    'well-lantern-new': [nearlyWon(under(44, 40)), async (p) => (await win(p), await p.tap('onward'), await p.on('lantern'), await p.page.waitForTimeout(1200))],
+    'well-death': [nearlyLost(under(44, 40)), lose],
+    'well-death-old': [nearlyLost(under(3, 0, dropped)), lose],
+    records: [outside, records],
+    'records-full': [full(outside), records],
+    'records-none': [midway, records],
+  };
   return {
     title: [midway, async () => {}],
     'title-first': [null, async () => {}],
@@ -229,6 +267,7 @@ function screens(game) {
       { ...nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900, 31_450)), tally: { deaths: 6, turns: 341 } },
       async (p) => (await win(p), await p.tap('onward'), await p.on(game.areaBelow('chapel') ? 'descent' : 'closing')),
     ],
+    ...well,
     'hint-aim': hinted(begin(taught('narthex', 'door-lantern')), 'Drag to aim'),
     'hint-intent': hinted(begin(taught('nave', 'narthex')), 'The tag at its foot', ['aim']),
     'hint-parry': hinted(atHand(begin(taught('nave', 'narthex'))), 'It acts after', ['aim', 'intent']),

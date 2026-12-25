@@ -15,6 +15,7 @@ export const NAMES = {
   font: 'The Font Without a Floor',
   'sextons-walk': "The Sexton's Walk",
   'bell-rope': 'The Bell-Rope Room',
+  'well-head': 'The Well Under the Vestry',
   'chandlers-door': "The Chandler's Door",
 };
 

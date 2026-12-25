@@ -1,5 +1,5 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
-import { areasOf, expectAreas, isLoaded, loadAreas } from './areas';
+import { areasOf, expectAreas, isLoaded, loadAreas, theWell } from './areas';
 import { createAudio, type Levels } from './audio';
 import { AREAS, WORDS } from './data/areas';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
@@ -23,13 +23,17 @@ import { titleScreen } from './ui/title';
 import { keeperHere, merchantScreen, smithScreen, talkOf, type Dealing } from './ui/trade';
 import { travelScreen, type Destination } from './ui/travel';
 import { wandererScreen, type Talk } from './ui/wanderer';
+import type { Fight, WellFlow } from './ui/well-flow';
 import { count, goalOf, plural, relicsTaken } from './ui/words';
-import { chamberFor, nodeOf } from './world/area';
+import { chamberFor, hasChamber, nodeOf } from './world/area';
 import { loadoutOf } from './world/character';
 import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
 import { canTurn, turnVigil } from './world/cycle';
-import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from './world/run';
+import { wallsOf } from './world/draws';
+import { handedOn } from './world/records';
+import { die, enterChamber, finishChamber, isAtLantern, newGame, raise, rest, retreat } from './world/run';
 import { marksIn, read } from './world/messages';
+import { isWellOpen, WELL } from './world/place';
 import { isKindled, progressIn } from './world/progress';
 import { load, save } from './world/save';
 import { crossTo, descend, litLanterns, wayDown } from './world/travel';
@@ -55,10 +59,16 @@ let game = load(storage);
 /** Whether the save in storage is the game as it is. */
 let isKept = game !== null && isLasting(storage);
 
+/** Whose walls are behind the player: the area's, or in the Deepwell the area's that a floor draws most from. */
+function themeAt(state: GameState): string {
+  const host = wallsOf(state).find(isLoaded);
+  return AREAS[host ?? state.area].theme;
+}
+
 /** Every change to the run goes through here, so a closed tab loses nothing. */
 function commit(next: GameState): GameState {
   game = next;
-  shell.theme = AREAS[next.area].theme;
+  shell.theme = themeAt(next);
   const isSaved = save(next, storage);
   isKept = isSaved && isLasting(storage);
   if (!isSaved) shell.say('This browser is not keeping your save.');
@@ -74,7 +84,7 @@ const here = (state: GameState): AreaNode => nodeOf(AREAS[state.area], state.at)
 
 function toTitle(): void {
   audio.music('title');
-  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), sound }));
+  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), sound, well: () => void toWell(toTitle), records: () => void records() }));
 }
 
 async function begin(): Promise<void> {
@@ -96,23 +106,24 @@ function beginAs(origin: OriginId): void {
   const asked = Number(new URLSearchParams(location.search).get('seed') ?? NaN);
   const fresh = newGame(origin, Number.isFinite(asked) ? Math.trunc(asked) : Math.floor(Math.random() * 2 ** 31));
   // Whoever has been taught once need not be again.
-  commit(game ? { ...fresh, hints: game.hints } : fresh);
+  commit(game ? { ...fresh, hints: game.hints, records: handedOn(game) } : fresh);
   toMap();
 }
 
 async function resume(): Promise<void> {
   if (!game || !(await canReach(areasOf(game)))) return;
-  shell.theme = AREAS[game.area].theme;
-  if (!game.battle) return toMap();
-  if (isPlayable(game, game.battle)) return toChamber(game, game.battle);
+  shell.theme = themeAt(game);
+  if (game.battle && isPlayable(game, game.battle)) return toChamber(game, game.battle);
   // Saved by a version whose battles this one cannot read. The chamber can be entered afresh.
-  commit({ ...game, battle: null });
-  toMap();
+  if (game.battle) commit({ ...game, battle: null });
+  if (game.well.run) well().resume();
+  else toMap();
 }
 
 function isPlayable(state: GameState, saved: BattleState): boolean {
   try {
-    return saved.phase === 'playing' && saved.chamber === chamberFor(AREAS[state.area], state.at, state.cycle).id && battle.trace(saved, 0).lands !== null;
+    const isHere = state.well.run ? well().isHere(state, saved) : saved.chamber === chamberFor(AREAS[state.area], state.at, state.cycle).id;
+    return saved.phase === 'playing' && isHere && battle.trace(saved, 0).lands !== null;
   } catch {
     return false;
   }
@@ -145,7 +156,7 @@ let map: MapScreen | null = null;
 
 function mapOf(state: GameState): Screen {
   map?.dispose();
-  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), descend: (steps) => void goDown(steps), turn: (steps) => void toEnding(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), menu });
+  map = new MapScreen(state, { travel: (steps) => void walk(steps), enter: (steps) => void enter(steps), sit: () => toLantern(), speak: (steps) => void speak(steps), descend: (steps) => void goDown(steps), turn: (steps) => void toEnding(steps), unlock: (steps) => void openChest(steps), pack: () => pack(), well: (steps) => void lookDown(steps), menu });
   return map;
 }
 
@@ -154,6 +165,7 @@ function toMap(): void {
   const boss = AREAS[game!.area].nodes.find((n) => n.kind === 'boss');
   const below = boss && wayDown(game!, boss);
   if (below) expectAreas([below.id]);
+  if (isWellOpen(game!)) expectAreas([WELL]);
   void shell.fadeTo(() => mapOf(game!));
 }
 
@@ -164,6 +176,7 @@ function menu(): void {
     el(
       'div',
       { class: 'buttons' },
+      button('Records', () => (close(), void records()), { id: 'records' }),
       button('Leave to the title', () => (close(), toTitle()), { cue: 'back', id: 'quit' }),
       button('Go on', () => close(), { look: 'main', id: 'close' }),
     ),
@@ -195,6 +208,15 @@ async function speak(steps: Travelled[]): Promise<void> {
   }
   if (here(game!).kind === 'wanderer') toWanderer();
   else toKeeper();
+}
+
+async function lookDown(steps: Travelled[]): Promise<void> {
+  if (steps.length > 0) {
+    audio.ui('travel');
+    commit(steps[steps.length - 1].state);
+    await map!.walk(steps);
+  }
+  void toWell(toMap);
 }
 
 /** Down the stair behind a dead boss's door, to a Lantern that takes light as the player comes to it. */
@@ -255,8 +277,8 @@ async function openChest(steps: Travelled[]): Promise<void> {
 function pack(): void {
   const state = game!;
   const node = here(state);
-  const atLight = node.kind === 'lantern' && isKindled(state, node);
-  const why = atLight ? 'There is light enough here to change it.' : node.kind === 'lantern' ? 'Kindle the Lantern to change any of it.' : 'To change any of it, sit at a Lantern.';
+  const atLight = isAtLantern(state) && (!!state.well.run || isKindled(state, node));
+  const why = atLight ? 'There is light enough here to change it.' : isAtLantern(state) ? 'Kindle the Lantern to change any of it.' : 'To change any of it, sit at a Lantern.';
   const close = shell.sheet('What you carry', [
     ...packed(state.character, why),
     el(
@@ -276,16 +298,24 @@ let chamber: Chamber | null = null;
 /** Shows how the battle that has just ended turned out. Set, and the run saved, before the last turn is played back. */
 let outcome: (() => void) | null = null;
 
-function toChamber(state: GameState, fight: BattleState): void {
+/** The chamber the player is in, wherever that is. */
+function fightAt(state: GameState): Fight {
+  if (state.well.run) return well().fightAt(state);
   const node = here(state);
   const { id, theme } = AREAS[state.area];
-  audio.music(theme, node.kind === 'boss' ? 'boss' : 'explore');
+  const goal = hasChamber(node) ? goalOf(node.chamber.goal, node.kind === 'boss' ? node.boss : undefined) : '';
+  return { name: node.name, theme, isBoss: node.kind === 'boss', goal, marks: marksIn(id, node.id, state.cycle) };
+}
+
+function toChamber(state: GameState, fight: BattleState): void {
+  const { name, theme, isBoss, goal, marks } = fightAt(state);
+  audio.music(theme, isBoss ? 'boss' : 'explore');
   outcome = null;
   void shell.fadeTo(() => {
     // Made on first use: painting its walls would hold up the title.
     chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)) });
-    chamber.open(fight, node.name, { theme, marks: marksIn(id, node.id, state.cycle), read: state.read });
-    shell.say(`${node.name}. ${goalOf(fight.goal, node.kind === 'boss' ? node.boss : undefined)}.`);
+    chamber.open(fight, name, { theme, marks, read: state.read });
+    shell.say(`${name}. ${goal}.`);
     return chamber;
   });
 }
@@ -298,10 +328,11 @@ function nextHint(fight: BattleState): Hint | null {
 }
 
 function acted(fight: BattleState): void {
+  const ends = game!.well.run ? well() : { win, goBack, fall };
   if (fight.phase === 'playing') commit({ ...game!, battle: fight });
-  else if (fight.phase === 'won') win(game!, fight);
-  else if (fight.phase === 'retreated') goBack(game!, fight);
-  else fall(game!, fight);
+  else if (fight.phase === 'won') ends.win(game!, fight);
+  else if (fight.phase === 'retreated') ends.goBack(game!, fight);
+  else ends.fall(game!, fight);
 }
 
 function win(state: GameState, fight: BattleState): void {
@@ -367,21 +398,30 @@ function pause(): void {
   if (!state || !fight || !chamber) return;
   chamber.pause(true);
   let then = (): void => chamber!.pause(false);
-  const node = here(state);
+  const { name, goal } = fightAt(state);
   const close = shell.sheet(
     'Paused',
     [
-      el('p', { class: 'kind' }, goalOf(fight.goal, node.kind === 'boss' ? node.boss : undefined)),
-      el('h2', {}, node.name),
-      sliders(),
+      el('p', { class: 'kind' }, goal),
+      el('h2', {}, name),
+      // Three turns of the well and the smallest phone leave no room for all of it.
+      el('div', { class: 'yields' }, state.well.run && well().turnsOf(state), sliders()),
       el(
         'div',
         { class: 'buttons' },
         button('Resume', () => close(), { look: 'main', id: 'resume' }),
-        button('What you carry', () => {
-          then = () => {};
-          packInChamber(state, fight);
-        }, { id: 'pack' }),
+        el(
+          'div',
+          { class: 'pair' },
+          button('Carried', () => {
+            then = () => {};
+            packInChamber(state, fight);
+          }, { id: 'pack' }),
+          button('Records', () => {
+            then = () => {};
+            void records(pause);
+          }, { id: 'records' }),
+        ),
         hintsSwitch(),
         button('Abandon the chamber', () => {
           then = () => {};
@@ -403,18 +443,22 @@ function packInChamber({ character }: GameState, fight: BattleState): void {
   );
 }
 
-async function abandon(state: GameState, fight: BattleState): Promise<void> {
+function priceOfDeath(state: GameState, fight: BattleState): string[] {
   const { remnant, wokeAt, lost } = die(state, fight)!;
   const wake = `wake at the ${nodeOf(AREAS[state.area], wokeAt).name}`;
   const left = remnant ? `You leave ${plural(remnant.motes, 'mote')} here and ${wake}.` : `You ${wake}.`;
+  return [`Abandoning a chamber counts as a death. ${left}`, ...(lost > 0 ? [`The ${plural(lost, 'mote')} you left before will be gone for good.`] : [])];
+}
+
+async function abandon(state: GameState, fight: BattleState): Promise<void> {
   const sure = await shell.ask({
     title: 'Let the light fail?',
-    body: [`Abandoning a chamber counts as a death. ${left}`, ...(lost > 0 ? [`The ${plural(lost, 'mote')} you left before will be gone for good.`] : [])],
+    body: state.well.run ? well().priceOfDeath(state, fight) : priceOfDeath(state, fight),
     yes: 'Abandon',
     no: 'Fight on',
   });
   if (!sure) return pause();
-  fall(state, fight);
+  (state.well.run ? well() : { fall }).fall(state, fight);
   chamber!.forsake();
 }
 
@@ -425,8 +469,9 @@ function toLantern(news: string[] = [], kindling = false): void {
   void shell.fadeTo(() => lanternOf(news, kindling));
 }
 
+const lanternActions = { rest: () => takeRest(), levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: () => toEquipment() };
 const lanternOf = (news: string[], kindling = false): Screen =>
-  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, travel: toTravel, leave: toMap });
+  game!.well.run ? well().lanternOf(news, kindling) : lanternScreen(game!, news, kindling, { ...lanternActions, travel: toTravel, leave: toMap });
 
 function toTravel(): void {
   expectAreas(litLanterns(game!).map(({ area }) => area.id));
@@ -473,6 +518,40 @@ function levelOf(chosen: Stat, raised: Stat | null = null): Screen {
     },
     back: () => void shell.fadeTo(() => lanternOf([])),
   });
+}
+
+// The Deepwell. What there is of it is loaded when it is wanted, and is there whenever a run is.
+
+let flow: WellFlow | null = null;
+const well = (): WellFlow => (flow ??= theWell().wellFlow({
+  shell,
+  audio,
+  game: () => game!,
+  commit,
+  openChamber: toChamber,
+  whenOver: (show) => void (outcome = show),
+  leaveField,
+  remnantHint() {
+    if (!isDue(game!.hints, REMNANT_HINT)) return null;
+    commit({ ...game!, hints: seen(game!.hints, REMNANT_HINT) });
+    return REMNANT_HINT;
+  },
+  toLantern,
+  toMap,
+  canReach,
+  pack,
+  menu,
+  lantern: lanternActions,
+}));
+
+async function toWell(back: () => void): Promise<void> {
+  if (await canReach([WELL])) well().toHead(back);
+}
+
+/** Over whatever screen is up. `then` is what closing them does. */
+async function records(then?: () => void): Promise<void> {
+  if (await canReach([WELL])) well().records(then);
+  else then?.();
 }
 
 // Equipment, at a Lantern.
@@ -629,7 +708,7 @@ async function start(): Promise<void> {
     const { area } = game;
     // Not awaited at the top of the module: the chunk imports this one, and would wait for it to be done.
     await Promise.race([loadAreas(areasOf(game)).catch(() => {}), wait(TITLE_WAITS)]);
-    if (isLoaded(area)) shell.theme = AREAS[area].theme;
+    if (isLoaded(area)) shell.theme = themeAt(game);
   }
   toTitle();
 }

@@ -4,6 +4,9 @@
 //   await loadAreas([id]);   // rejects if it cannot be had, and may be called again
 //   crossTo(state, id, lantern);
 import { AREAS } from '../data/areas';
+import type * as WellFlow from '../ui/well-flow';
+import { areasBelow } from '../world/draws';
+import { atWellLantern, WELL } from '../world/place';
 import type { GameState } from '../world/types';
 import type { AreaParcel } from './types';
 import { unpack } from './unpack';
@@ -24,9 +27,18 @@ const PARCELS: Record<string, () => Promise<{ parcel: AreaParcel }>> = {
 
 const underWay = new Map<string, Promise<void>>();
 
-export const isLoaded = (id: string): boolean => Object.hasOwn(AREAS, id);
+/** The Deepwell is no area, but it is a chunk of its own, and is asked for by `WELL` in the same way. */
+let well: typeof WellFlow | null = null;
+/** The Deepwell's flow and screens. `WELL` must have been loaded. */
+export function theWell(): typeof WellFlow {
+  if (!well) throw new Error('The Deepwell is not loaded. Whoever goes there awaits loadAreas first');
+  return well;
+}
+
+export const isLoaded = (id: string): boolean => (id === WELL ? well !== null : Object.hasOwn(AREAS, id));
 
 async function fetchArea(id: string): Promise<void> {
+  if (id === WELL) return void (well = await import('../ui/well-flow'));
   if (!Object.hasOwn(PARCELS, id)) throw new Error(`There is no area ${id}`);
   const { parcel } = await PARCELS[id]();
   unpack(parcel);
@@ -48,5 +60,5 @@ export async function loadAreas(ids: string[]): Promise<void> {
 /** Loads areas that will soon be wanted. If that fails, it fails again when they are, and is told of then. */
 export const expectAreas = (ids: string[]): void => void loadAreas(ids).catch(() => {});
 
-/** The areas that must be loaded before a state can be shown or played. */
-export const areasOf = (state: GameState): string[] => [state.area];
+/** The areas that must be loaded before a state can be shown or played. A Lantern in the Deepwell can be sat at without what lies under it. */
+export const areasOf = (state: GameState): string[] => [...new Set([state.area, ...(state.well.run ? [WELL] : []), ...(atWellLantern(state) && !state.battle ? [] : areasBelow(state))])];

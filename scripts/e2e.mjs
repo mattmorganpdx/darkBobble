@@ -1,5 +1,5 @@
 // Plays the built game from the title to the grave and back, by touch, in headless Chrome. Software rendering only.
-// Usage: pnpm e2e
+// Usage: pnpm e2e [run|turned|deepwell|below]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { makeSaves, withGame } from './lib/game.mjs';
@@ -482,6 +482,212 @@ async function unreachable({ open, game }) {
   pass('neither a battle nor a Lantern in an area that did not come was lost');
 }
 
+/** The Deepwell: into it from the map, a floor won, a death on the next with a record, the remnant fetched, a Lantern, and out. */
+async function deepwell({ open, game }) {
+  const saves = makeSaves(game);
+  // A Vigil whose well begins gently, for the bot that plays here goes for no relic and is no great shot.
+  const isGentle = ({ params: { goal, humours } }) => goal.kind !== 'reach' && humours.length === 3;
+  const start = [...Array(999).keys()].map((seed) => ({ ...saves.withMotes(saves.pastTheChandler(), 120, 5000), seed })).find((state) => isGentle(game.floorOf(game.enterWell(state, 0))));
+  const player = await open({ scale: 1, save: start });
+  const { page } = player;
+  await checkTargets(player, 'title past the Chandler');
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('well-head');
+  await checkTargets(player, 'map at the well-head');
+  await player.tap('go');
+  await player.on('well');
+  await checkTargets(player, 'head of the well');
+  await player.tap('go');
+  await player.on('floor');
+  await checkTargets(player, 'first floor');
+  const begun = await player.save();
+  assert.deepEqual([begun.well.dug, begun.well.run.began, begun.well.run.cleared, begun.at], [1, 0, 0, 'well-head']);
+  // Out again before anything has happened, and back.
+  await player.tap('back');
+  await player.on('map');
+  assert.equal((await player.save()).well.run, null);
+  await player.tap('go');
+  await player.on('well');
+  await player.tap('go');
+  await player.on('floor');
+  await player.tap('go');
+  await player.on('chamber');
+  assert.equal(await player.ready(), 'playing');
+  await player.shoot();
+  await player.ready();
+  await page.reload();
+  await player.on('title');
+  await page.locator('[data-id=continue]', { hasText: 'The Deepwell, floor 1' }).waitFor();
+  assert.equal(await page.locator('[data-id=well]').count(), 0, 'a second descent is offered in the middle of one');
+  await player.tap('continue');
+  await player.on('chamber');
+  const { battle: resumed } = await player.save();
+  assert.equal(resumed.chamber, game.floorId((await player.save()).well.run.seed, 1));
+  pass('down the Deepwell from the map, and resumed on its first floor');
+
+  // Won by playing it. The bot may lose, and then goes at the same floor again.
+  const down = await player.save();
+  let result = await playToEnd(player);
+  for (let tries = 1; result !== 'won'; tries++) {
+    assert.ok(tries < TRIES, `the first floor was lost ${TRIES} times`);
+    await player.replaceSave({ ...saves.begin({ ...down, battle: null, attempts: down.attempts + tries }) });
+    await player.tap('continue');
+    await player.on('chamber');
+    result = await playToEnd(player);
+  }
+  const won = await player.save();
+  assert.equal(won.well.run.cleared, 1);
+  assert.ok(won.character.lifetimeMotes > 5000 && won.battle === null);
+  await player.tap('onward');
+  await player.on('floor');
+  await page.getByRole('heading', { name: 'Floor 2' }).waitFor();
+  pass(`the first floor won, ${won.character.motes - 120} motes`);
+
+  // Dead on the second, in one move, and the record said.
+  await player.replaceSave(saves.nearlyLost(won));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot((after) => (after.phase === 'lost' ? 1 : 0));
+  await player.on('death');
+  const dead = await player.save();
+  assert.deepEqual(dead.remnant, { area: 'deepwell', node: '2', motes: won.character.motes });
+  assert.deepEqual([dead.well.run, dead.records.deepest, dead.records.fromTop, dead.at], [null, { lampwright: { floor: 2, began: 0 } }, 2, 'choir-lantern']);
+  assert.ok(dead.records.turns > 1);
+  await page.locator('.record', { hasText: 'Floor 2, all the way from the top' }).waitFor();
+  await checkTargets(player, 'death in the Deepwell');
+  await player.tap('onward');
+  await player.on('lantern');
+  await player.tap('leave');
+  await player.on('map');
+  await page.locator('.afar', { hasText: 'the Deepwell: floor 2' }).waitFor();
+  await player.tap('menu');
+  await player.tap('records');
+  assert.match(await page.locator('.records').innerText(), /Deepest floor\s+2\s*Lampwright, from the top/);
+  await checkTargets(player, 'records');
+  await player.tap('close');
+  pass('died on the second floor: a remnant, a record, and awake in the Chapel');
+
+  // The same well again, since something hangs in it.
+  await player.tap('well-head');
+  await player.tap('go');
+  await player.on('well');
+  await page.locator('.card', { hasText: 'this is the same well' }).waitFor();
+  await player.tap('go');
+  await player.on('floor');
+  const again = await player.save();
+  assert.equal(again.well.run.seed, won.well.run.seed);
+  await player.replaceSave(saves.nearlyWon({ ...again, well: { ...again.well, run: { ...again.well.run, cleared: 1 } } }));
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await playToEnd(player), 'won');
+  await page.locator('.banner', { hasText: 'Motes Reclaimed' }).waitFor();
+  assert.equal((await player.save()).remnant, null);
+  pass('the remnant fetched from the same well');
+
+  // The warden of the fifth floor, the Lantern under it, and the turn of the well.
+  const fourth = await player.save();
+  await player.replaceSave(saves.nearlyWon({ ...fourth, well: { ...fourth.well, run: { ...fourth.well.run, cleared: 4 } } }));
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await playToEnd(player), 'won');
+  await player.tap('onward');
+  await player.on('lantern');
+  await page.locator('.banner', { hasText: 'Lantern Kindled' }).waitFor();
+  await page.locator('.record', { hasText: 'Floor 5' }).waitFor();
+  await checkTargets(player, 'Lantern in the Deepwell');
+  const sat = await player.save();
+  assert.deepEqual([sat.well.lit, sat.well.run.cleared, sat.carried.phials], [5, 5, sat.character.phialsMax]);
+  await player.replaceSave(saves.withMotes(sat, 9000));
+  await player.tap('continue');
+  await player.on('lantern');
+  await player.tap('levelup');
+  await player.on('levelup');
+  await player.tap('confirm');
+  await player.tap('back');
+  await player.on('lantern');
+  await player.tap('equipment');
+  await player.on('equipment');
+  await player.tap('back');
+  await player.on('lantern');
+  await player.tap('onward');
+  await player.on('floor');
+  const [turn] = game.turnsAt(sat.well.run.seed, 6);
+  await page.locator('.turning', { hasText: turn.name }).waitFor();
+  await player.tap('back');
+  await player.on('lantern');
+  await player.tap('climb');
+  await player.on('map');
+  const out = await player.save();
+  assert.deepEqual([out.well.run, out.character.level, out.at], [null, sat.character.level + 1, again.at]);
+  pass(`a Lantern lit under floor 5, a level bought at it, "${turn.name}" read, and out`);
+
+  // From the title, and from the Lantern this time.
+  await page.reload();
+  await player.on('title');
+  await player.tap('well');
+  await player.on('well');
+  await page.getByRole('heading', { name: 'Floor 6 first' }).waitFor();
+  await checkTargets(player, 'head of the well with a Lantern lit');
+  await player.tap('up');
+  await page.getByRole('heading', { name: 'Floor 1 first' }).waitFor();
+  await player.tap('last');
+  await player.tap('go');
+  await player.on('lantern');
+  assert.equal((await player.save()).well.run.began, 5);
+  pass('begun again from the title, at the Lantern');
+
+  // What is down there may not come, neither the well itself nor an area it draws on, and then nobody goes.
+  const lit = [...Array(99).keys()].map((seed) => ({ ...saves.pastTheChandler({ lit: 5 }), seed })).find((state) => game.areasBelow(game.enterWell(state, 5)).includes('archive'));
+  await player.replaceSave(lit);
+  for (const [chunk, screen] of [['well-flow', 'title'], ['archive', 'well']]) {
+    const files = `**/assets/${chunk}-*.js`;
+    await page.route(files, (route) => route.abort());
+    await player.tap(screen === 'title' ? 'well' : 'go');
+    await page.locator('.panel', { hasText: 'The light does not reach' }).waitFor();
+    await player.tap('no');
+    await player.on(screen);
+    assert.deepEqual(await player.save(), lit, `a descent began without ${chunk}`);
+    await page.unroute(files);
+    await player.tap(screen === 'title' ? 'well' : 'go');
+    await player.on(screen === 'title' ? 'well' : 'lantern');
+  }
+  await player.tap('onward');
+  await player.on('floor');
+  assert.deepEqual(player.errors.filter((e) => !/net::ERR_FAILED/.test(e)), [], 'the page had errors in the Deepwell');
+  await page.context().close();
+  pass('a descent that could not be made changed nothing');
+
+  // The smallest phone, as far down as there are three turns at once.
+  const deep = saves.inWell({ ...saves.withMotes(saves.pastTheChandler({ lit: 200 }), 1_234_567, 999_999_999), remnant: { area: 'deepwell', node: '204', motes: 999_999_999 } }, 200, 200);
+  const small = await open({ screen: { width: 360, height: 640 }, scale: 1, save: { ...deep, well: { ...deep.well, run: null } } });
+  await checkTargets(small, 'title with the Deepwell at 360x640');
+  await small.tap('records');
+  await small.page.locator('.records b', { hasText: '999 999 999' }).waitFor();
+  await checkTargets(small, 'records at 360x640');
+  await small.tap('close');
+  await small.tap('well');
+  await small.on('well');
+  await checkTargets(small, 'head of the well at 360x640');
+  await small.tap('go');
+  await small.on('lantern');
+  await checkTargets(small, 'Lantern in the Deepwell at 360x640');
+  await small.tap('onward');
+  await small.on('floor');
+  await checkTargets(small, 'floor 201 at 360x640');
+  await small.tap('go');
+  await small.on('chamber');
+  await small.ready();
+  await small.tap('pause');
+  await checkTargets(small, 'pause on floor 201 at 360x640');
+  await small.tap('records');
+  await small.tap('close');
+  await small.tap('resume');
+  assert.deepEqual(small.errors, [], 'the page had errors at 360x640 in the Deepwell');
+  pass('floor 201 fits at 360x640');
+}
+
 /** With a second area under the first: down to it, and back up by the light. */
 async function below({ open, game }) {
   const saves = makeSaves(game);
@@ -857,10 +1063,9 @@ async function run({ open, game }) {
 
 const started = Date.now();
 try {
-  await withGame(run);
-  await withGame(turned);
-  await withGame(unreachable);
-  await withGame(below, { proving: true });
+  const plays = { run, turned, unreachable, deepwell, below };
+  const [only] = process.argv.slice(2).filter((a) => a !== '--');
+  for (const [name, play] of Object.entries(plays)) if (!only || only === name) await withGame(play, { proving: play === below });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (error) {
   console.error('e2e FAILED\n', error);

@@ -1,6 +1,6 @@
 // The world contract (GDD §5, §6): the character, the map and the run. All plain JSON, so a `GameState` is a save.
 
-import type { BattleState, CarriedIn, ChamberDef, EnemyDef, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, ShotKind } from '../sim/types';
+import type { BattleState, CarriedIn, ChamberDef, EnemyDef, Goal, Humour, Loadout, Perk, RelicKind, RiteEffect, Scale, ShotKind } from '../sim/types';
 
 export const STATS = ['vigor', 'might', 'finesse', 'insight', 'attunement', 'fortune'] as const;
 export type Stat = (typeof STATS)[number];
@@ -223,7 +223,9 @@ export type AreaNode =
   | (NodeBase & { kind: 'lantern' })
   | (NodeBase & { kind: 'merchant'; who: string; stock: Ware[] })
   | (NodeBase & { kind: 'smith'; who: string })
-  | (NodeBase & { kind: 'wanderer'; who: string });
+  | (NodeBase & { kind: 'wanderer'; who: string })
+  /** The head of the Deepwell. There is one, in the first area (`src/world/deepwell.ts`). */
+  | (NodeBase & { kind: 'well' });
 
 /** Two node ids. Walked either way. */
 export type Edge = [string, string];
@@ -362,6 +364,94 @@ export interface WandererDef {
   served?: string;
 }
 
+// The Deepwell (GDD §6.4).
+
+/** What a turn of the well changes. What it leaves out stays as it was. */
+export interface TurnRules {
+  /** Added to the chamber's own. The Press never moves on fewer than `LEAST_MISSES`. */
+  misses?: number;
+  /** Rows it has already sunk. */
+  sunk?: number;
+  humours?: number;
+  /** More Gloam than there would be. */
+  gloam?: number;
+  features?: Feature[];
+  /** Multiplies the floor's own scale. */
+  scale?: Partial<Scale>;
+  /** Changes the loadout as a charm would. */
+  loadout?: Array<{ stat: LoadoutStat; times?: number; add?: number }>;
+}
+
+/** One standing rule, for the five floors between two Lanterns (`src/data/deepwell.ts`). */
+export interface WellTurn {
+  id: string;
+  name: string;
+  /** Exactly what it does, in one line. */
+  does: string;
+  rules: TurnRules;
+}
+
+/** One floor, worked out from the well's seed, its number and who is going down (`src/world/floors.ts`). */
+export interface Floor {
+  number: number;
+  /** The area it draws most from: whose walls and music it has. */
+  host: string;
+  /** Every area it draws from, the host first. */
+  areas: string[];
+  /** `warden` is the one before a Lantern. */
+  kind: 'chamber' | 'treasure' | 'warden';
+  /** Enemy def id of the one who keeps it. */
+  warden?: string;
+  /** Whether it is laid out, and heard, as a boss's chamber. */
+  isBoss: boolean;
+  turns: WellTurn[];
+  params: ChamberParams;
+  scale: Scale;
+}
+
+/** A descent under way. Between floors, the player stands under the last one cleared. */
+export interface WellRun {
+  /** Settles every floor. */
+  seed: number;
+  /** The character's level when it began, which says how hard its first floor is. */
+  level: number;
+  /** The floor over the Lantern it began at. 0 is the head of the well. */
+  began: number;
+  /** The last floor cleared. At every fifth there is a Lantern. */
+  cleared: number;
+  /** Survived so far. */
+  turns: number;
+  /** As the player was on going in, to be given back on climbing out. */
+  outside: Carried;
+}
+
+export interface WellState {
+  /** Wells there have been. With `GameState.seed` it makes the seed of the next. */
+  dug: number;
+  /** The floor over the deepest Lantern lit this Vigil. A run may begin at it or any above it. 0 for none. */
+  lit: number;
+  run: WellRun | null;
+}
+
+/** How deep, and from where: the deeper floor is the better, and then the higher start. */
+export interface Reached {
+  floor: number;
+  began: number;
+}
+
+/** What is kept when a Vigil is begun over (`src/world/records.ts`). */
+export interface Records {
+  /** The deepest floor of the Deepwell stood on, as each origin. */
+  deepest: Partial<Record<OriginId, Reached>>;
+  /** The deepest in one run from the first floor. 0 for none. */
+  fromTop: number;
+  /** The most turns survived in one run. */
+  turns: number;
+  /** All that the Vigils before this one came to. */
+  before: { vigils: number; motes: number; deaths: number; cycles: number };
+}
+export type RecordKind = 'deepest' | 'fromTop' | 'turns';
+
 export interface Carried {
   health: number;
   phials: number;
@@ -369,6 +459,7 @@ export interface Carried {
   curse: number;
 }
 
+/** In the Deepwell, `area` is `WELL` (`src/world/place.ts`) and `node` the number of the floor. */
 export interface Remnant {
   area: string;
   node: string;
@@ -435,6 +526,9 @@ export interface GameState {
   tally: { deaths: number; turns: number };
   /** First-time hints: whether to show them, and the ids of those already shown. */
   hints: { on: boolean; seen: string[] };
+  /** While `well.run` is there the player is in the Deepwell, and `area` and `at` are where they will come out. */
+  well: WellState;
+  records: Records;
   /** The battle in progress. The app sets it after every turn; the world only clears it. */
   battle: BattleState | null;
 }
@@ -517,6 +611,26 @@ export interface Died {
   /** Motes in an older remnant, now gone for good. */
   lost: number;
   wokeAt: string;
+}
+/** A floor of the Deepwell won. */
+export interface FloorWon {
+  /** As for a chamber. `slain` is a boss who kept the floor. */
+  won: Finished;
+  floor: number;
+  /** It was the last before a Lantern, and the player has sat down there. */
+  lantern: { isNew: boolean; records: RecordKind[] } | null;
+}
+/** Death in the Deepwell, which ends the run. */
+export interface WellDeath extends Died {
+  floor: number;
+  records: RecordKind[];
+}
+/** Out of the Deepwell alive, or up to its last Lantern by a homeward wick. */
+export interface WellRetreat {
+  state: GameState;
+  /** The floor over the Lantern come to, or `null` if there was none and it is all the way out. */
+  lantern: number | null;
+  records: RecordKind[];
 }
 export interface Raised {
   state: GameState;

@@ -19,7 +19,7 @@ export const litLanterns = (state: GameState): Array<{ area: AreaSketch; lantern
 export function crossTo(state: GameState, area: string, lantern: string): Arrived | null {
   const here = nodeOf(AREAS[state.area], state.at);
   const isLit = litLanterns(state).some((lit) => lit.area.id === area && lit.lanterns.some((n) => n.id === lantern));
-  if (state.battle || here.kind !== 'lantern' || !isKindled(state, here) || !isLit || (area === state.area && lantern === state.at)) return null;
+  if (state.battle || state.well.run || here.kind !== 'lantern' || !isKindled(state, here) || !isLit || (area === state.area && lantern === state.at)) return null;
   return { state: { ...state, area, at: lantern, from: null, lastLantern: lantern }, area: areaOf(area), lantern, isNew: false };
 }
 
@@ -30,7 +30,7 @@ export function wayDown(state: GameState, node: AreaNode): AreaSketch | null {
 
 /** Down from the boss's door to the first Lantern of the next area, which takes light. Sitting down there is a rest. */
 export function descend(state: GameState): Arrived | null {
-  const below = state.battle ? null : wayDown(state, nodeOf(AREAS[state.area], state.at));
+  const below = state.battle || state.well.run ? null : wayDown(state, nodeOf(AREAS[state.area], state.at));
   if (!below) return null;
   const area = areaOf(below.id);
   const { state: rested, kindled } = restAt({ ...state, area: area.id }, area.start);
