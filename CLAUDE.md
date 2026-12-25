@@ -10,6 +10,7 @@ Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `doc
 - `pnpm shot [out.png] --screen NAME` — headless phone-sized screenshot of the built game; `--all DIR` takes every screen, `--area ID --all` every place in one area
 - `pnpm balance` — bots play every chamber of the Chapel, or of `--area ID` (`--whole` for whole runs, `--deepwell` for the Deepwell, `--build NAME` for other origins)
 - `pnpm balance:gear` — every sling, charm and rite against the plain kit
+- `pnpm perf` — how fast the built game is with the processor held back: heavy moments, start-up, idle screens and memory (`frames`, `start`, `idle`, `heap`; `--against DIR` for a before and after)
 - `pnpm e2e` — plays the built game by touch in headless Chrome, from a new game through death and back
 
 ## Rules

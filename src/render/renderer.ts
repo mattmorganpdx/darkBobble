@@ -42,11 +42,13 @@ import { look } from './look';
 import { PACE } from './pace';
 import { alpha, GLASS, INK } from './palette';
 import { Gallery } from './portraits';
+import { frameTook, levelChanged, LEVELS, qualityLevel } from './quality';
 import { showRite, type RiteStage } from './rite-acts';
 import { drawScratches } from './scratches';
 import { bronze, drawSlingArt } from './slings';
+import { SoftLayer } from './soft';
 import { hueOf, makeSprites, type Sprites } from './sprites';
-import { drawGlow, drawThing } from './things';
+import { drawGlow, drawThing, glowReach } from './things';
 import { Timeline } from './timeline';
 
 /** Seconds by which orbs cut loose together may let go after one another. */
@@ -118,6 +120,11 @@ export class Renderer {
   banner = true;
   private readonly ctx: Ctx;
   private dpr = 1;
+  /** What it is drawn at now: an index into `LEVELS`. */
+  private level = qualityLevel();
+  private lastFrame = 0;
+  private readonly shadows = new SoftLayer();
+  private readonly glows = new SoftLayer();
   private sprites!: Sprites;
   private backdrop!: Backdrop;
   private theme = themeOf('');
@@ -199,7 +206,10 @@ export class Renderer {
   resize(): void {
     const width = innerWidth;
     const height = innerHeight;
-    this.dpr = Math.min(devicePixelRatio || 1, 3);
+    this.level = qualityLevel();
+    const { density, particles } = LEVELS[this.level];
+    this.dpr = Math.min(devicePixelRatio || 1, density);
+    this.effects.share = particles;
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
     this.layout = layoutFor(width, height, safeInsets(), this.hasBoss, look.mirrored);
@@ -209,6 +219,7 @@ export class Renderer {
     this.gearIcons = makeGearIcons(40 * this.dpr);
     this.placeControls();
     this.backdrop = paintBackdrop(this.theme.scene, this.layout, this.dpr);
+    for (const layer of [this.shadows, this.glows]) layer.resize(width, height);
   }
 
   private placeControls(): void {
@@ -1033,8 +1044,20 @@ export class Renderer {
 
   /** Advances playback by `dt` seconds and draws. What is played back may go faster; waiting for the player does not. */
   frame(dt: number): void {
+    const now = performance.now();
+    frameTook(now - this.lastFrame);
+    this.lastFrame = now;
+    // Everything is painted again for it, which takes a moment: not while something is in the air.
+    if (this.level !== qualityLevel() && !this.busy) this.refine();
     this.ease(this.time.advance(this.busy ? dt * look.pace : dt));
     this.draw();
+  }
+
+  /** Changes how finely everything is drawn. */
+  private refine(): void {
+    this.resize();
+    for (const f of this.foes.list()) this.gallery.prepare(f);
+    levelChanged();
   }
 
   private ease(dt: number): void {
@@ -1297,13 +1320,21 @@ export class Renderer {
       }
     }
     // One dark mass behind, then its light, then the glass.
-    for (const c of cells) stamp(ctx, sprites.shadow, c.x, c.y + u * 0.13, u * 1.75);
-    ctx.globalCompositeOperation = 'lighter';
+    const [shadows, glows] = [this.shadows.begin(), this.glows.begin('lighter')];
+    /** The highest and the lowest of them, and how far the light of any reaches. */
+    let [top, foot, reach] = [Infinity, -Infinity, 0];
     for (const c of cells) {
+      stamp(shadows, sprites.shadow, c.x, c.y + u * 0.13, u * 1.75);
       const strength = (0.42 + 0.12 * Math.sin(this.idle * 1.3 + c.row * 1.7 + c.col * 2.3)) * Math.min(1, this.light);
-      drawGlow(ctx, sprites, c.cell, c.x, c.y, u * 1.9, strength, this.idle);
+      drawGlow(glows, sprites, c.cell, c.x, c.y, u * 1.9, strength, this.idle);
+      top = Math.min(top, c.y);
+      foot = Math.max(foot, c.y);
+      reach = Math.max(reach, glowReach(c.cell) * 1.9);
     }
-    ctx.globalAlpha = 1;
+    const [left, right] = [l.field.x, l.field.x + COLS * u];
+    this.shadows.lay(ctx, left - u * 0.4, top - u * 0.75, right + u * 0.4, foot + u * 1.02);
+    ctx.globalCompositeOperation = 'lighter';
+    this.glows.lay(ctx, left - u * (reach - 0.5), top - u * reach, right + u * (reach - 0.5), foot + u * reach);
     ctx.globalCompositeOperation = 'source-over';
     for (const c of cells) this.drawCell(c.cell, c.x, c.y, `${c.row},${c.col}`);
     if (this.gloom > 0.01) {

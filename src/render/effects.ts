@@ -149,7 +149,12 @@ function bowed(from: Point, to: Point, bend: number, t: number): Point {
   return { x: from.x + dx * t - (dy / long) * off, y: from.y + dy * t + (dx / long) * off };
 }
 
+/** Drifting on the air. */
+const EMBERS = 22;
+
 export class Effects {
+  /** Of the splinters and the drifting embers, how many are to be seen: 1 for all. */
+  share = 1;
   private readonly shards = new Pool<Shard>(280, () => ({ x: 0, y: 0, vx: 0, vy: 0, turn: 0, spin: 0, size: 0, weight: 0, age: 0, life: 0, colour: '' }));
   private readonly rings = new Pool<Ring>(48, () => ({ x: 0, y: 0, from: 0, to: 0, width: 0, cracked: false, age: 0, life: 0, colour: '' }));
   private readonly wisps = new Pool<Wisp>(48, () => ({ x: 0, y: 0, sway: 0, rise: 0, size: 0, age: 0, life: 0 }));
@@ -169,7 +174,7 @@ export class Effects {
 
   /** Splinters thrown out from a point. `speed` is pixels a second at most. */
   splinters(x: number, y: number, count: number, speed: number, size: number, colours: string[], weight = 0.5): void {
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count * this.share; i++) {
       const s = this.shards.take(0.35 + Math.random() * 0.4);
       const a = Math.random() * TAU;
       const v = speed * (0.25 + 0.75 * Math.random());
@@ -311,7 +316,9 @@ export class Effects {
     });
     for (const pool of [this.rings, this.sparks, this.lashes, this.gashes, this.beams, this.bands, this.labels]) pool.update(dt);
 
-    while (this.embers.length < 22) {
+    const embers = Math.ceil(EMBERS * this.share);
+    if (this.embers.length > embers) this.embers.length = embers;
+    while (this.embers.length < embers) {
       this.embers.push({ x: Math.random() * width, y: Math.random() * height, vy: 8 + Math.random() * 16, phase: Math.random() * TAU, size: 2 + Math.random() * 3.5 });
     }
     for (const e of this.embers) {

@@ -73,3 +73,11 @@ export function drawGlow(ctx: Ctx, sprites: Sprites, thing: Cell | Shot, x: numb
   put(sprites.glows[thing.kind === 'ember' ? 'ember' : thing.humour], size, 1);
   if (mod === 'ember') put(sprites.light.warm, size * 1.25, 1.5 * flicker(time * 0.5, x));
 }
+
+/** How far from its middle `drawGlow` lights anything, as a share of `size`. */
+export function glowReach(thing: Cell | Shot): number {
+  if (thing.kind === 'wild') return 1;
+  if (thing.kind === 'relic') return thing.relic === 'remnant' ? 1.45 : 0.5;
+  const mod = modOf(thing);
+  return mod === 'ember' ? 0.625 : mod === 'cursed' ? 0.6 : 0.5;
+}

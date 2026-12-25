@@ -15,7 +15,8 @@
     "balance": "node scripts/balance.mjs",
     "balance:gear": "node scripts/balance-gear.mjs",
     "e2e": "vite build && node scripts/e2e.mjs",
-    "audio-check": "node scripts/audio-check.mjs"
+    "audio-check": "node scripts/audio-check.mjs",
+    "perf": "vite build && node scripts/perf.mjs"
   },
   "license": "UNLICENSED",
   "devEngines": {
