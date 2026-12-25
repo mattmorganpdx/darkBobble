@@ -22,7 +22,7 @@ Phone-first orb-shooter RPG in the browser. Read `docs/GDD.md` (design) and `doc
 - Sim units: one orb diameter = 1, x right, y down, row 0 is the ceiling. Angles are radians from straight up, positive to the right.
 - Portrait phone is the target: 390×844 CSS px is the reference screen. Touch targets at least 44 px.
 - No runtime dependencies. No asset downloads: art is drawn on canvas, audio is synthesized.
-- Everything about one area is in folders under its id, and each registry (`registry.ts` in `src/data/areas`, `src/render/areas`, `src/audio/areas`, `src/sim/traits`, `src/data/wanderers`) lists it in one line under its own numbered comment. Do not name an area anywhere else.
+- Everything about one area is in folders under its id, and `src/areas/<id>.ts` is the one parcel that gathers them into its own on-demand chunk (see `docs/AREAS.md` §2). Do not name an area anywhere else. The game asks for an area with `canReach` / `loadAreas` before changing state; `src/sim` and `src/world` stay synchronous. `pnpm check` fails if the JS loaded before the title passes 400 kB (`pnpm size` prints the table).
 - Tunable numbers live in data tables (`src/sim/tuning.ts`, `src/data/*`), not scattered through logic.
 
 ## Workflow
