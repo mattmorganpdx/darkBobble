@@ -1,5 +1,7 @@
 // Pictures of the built game at phone size. Run `vite build` first (`pnpm shot` does). Software rendering only.
 //   node scripts/shot.mjs [out.png|out.jpg] [--screen NAME] [--size 390x844] [--shots N] [--seed N] [--notch] [--update]
+//       [--options '{"boldOrbs":true}'] [--mouse]    with options as src/core/options.ts has them; with a mouse and no touch
+//       [--sight protanopia|deuteranopia|tritanopia|achromatopsia]    as Chrome simulates it
 //   node scripts/shot.mjs --all DIR [--only a,b]    every screen, or some, as JPEGs into a folder
 //   node scripts/shot.mjs --area ID --all [DIR]     every place in one area instead, into shots/ID unless told
 // With `--proving` the game has a second area, `proving`, under the Chapel (src/testing/proving.ts), for the screens that
@@ -26,6 +28,9 @@ const { values, positionals } = parseArgs({
     seed: { type: 'string', default: '1' },
     notch: { type: 'boolean', default: false },
     update: { type: 'boolean', default: false },
+    options: { type: 'string', default: 'null' },
+    mouse: { type: 'boolean', default: false },
+    sight: { type: 'string', default: 'none' },
     all: { type: 'string' },
     only: { type: 'string' },
     area: { type: 'string' },
@@ -145,6 +150,7 @@ function screens(game) {
     await p.shoot(worth);
     await p.page.locator('[data-id=onward]').waitFor({ timeout: 20_000 });
   };
+  const options = (then) => async (p) => (await p.tap('options'), await p.page.locator('.options').waitFor(), await then?.(p));
   const win = resume(finish(freed));
   const lose = resume(finish((after) => (after.phase === 'lost' ? 1 : 0)));
   const atHand = (save) => (save.battle.enemies.forEach((e) => (e.countdown = 1)), save);
@@ -230,6 +236,27 @@ function screens(game) {
     'smith-mended': [choir, speak('cold-forge', (p) => p.tap('confirm'))],
     pack: [choir, resume(async (p) => (await p.on('map'), await p.tap('pack')))],
     'pack-chamber': [begin(kitted(at('narthex', 'door-lantern'), laden)), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause'), await p.tap('pack')))],
+    options: [midway, options()],
+    'options-aim': [midway, options((p) => p.page.locator('[data-id=confirmFire]').scrollIntoViewIfNeeded())],
+    'options-sight': [midway, options((p) => p.page.locator('[data-id=largeText]').scrollIntoViewIfNeeded())],
+    'options-end': [midway, options((p) => p.page.locator('[data-id=backup]').scrollIntoViewIfNeeded())],
+    'options-pause': [begin(at('narthex', 'door-lantern')), resume(async (p) => (await p.on('chamber'), await p.ready(), await p.tap('pause'), await p.tap('options'), await p.page.locator('.options').waitFor(), await p.page.locator('[data-id=largeText]').scrollIntoViewIfNeeded()))],
+    backup: [midway, options((p) => p.tap('backup'))],
+    'backup-refused': [midway, options(async (p) => (await p.tap('backup'), await p.page.fill('[data-id=paste]', 'ashen-vigil 1 0badcafe eyJ2ZXJzaW9uIjo2'), await p.tap('take')))],
+    'backup-ask': [midway, options(async (p) => (await p.tap('backup'), await p.page.fill('[data-id=paste]', JSON.stringify(choir)), await p.tap('take')))],
+    /** All six humours, the odd ones among them, and all there is to press. */
+    humours: [
+      ((state) => {
+        const { HUMOURS } = game;
+        state.battle.rows.forEach((row, r) => row.forEach((cell, c) => {
+          if (cell?.kind === 'orb') row[c] = { kind: 'orb', humour: HUMOURS[(c + r * 2) % 6], ...(r === 3 && { mod: ['chained', 'cursed', 'ember', 'fog'][c % 4] }) };
+        }));
+        state.battle.rows[4][3] = { kind: 'wild' };
+        state.battle.rows[4][5] = { kind: 'stone' };
+        return state;
+      })(begin(kitted(at('narthex', 'door-lantern'), { ...laden, stats: { ...laden.stats, attunement: 34 }, rites: Object.keys(RITES), equippedRites: ['vespers', 'sentence', 'stillness', 'rebuke'], inventory: { ...laden.inventory, wick: 1 } }))),
+      resume(async (p) => (await p.on('chamber'), await p.ready(), await p.page.mouse.move(width / 2 + 40, height * 0.5, { steps: 4 }))),
+    ],
     menu: [midway, resume(async (p) => (await p.on('map'), await p.tap('menu')))],
     'lantern-cold': [null, async (p) => (await first(p), await p.tap('go'), await p.on('lantern'))],
     kindled: [null, async (p) => (await first(p), await p.tap('go'), await p.on('lantern'), await p.tap('rest'), await p.page.waitForTimeout(1200))],
@@ -302,8 +329,9 @@ await withGame(async ({ open, game }) => {
   const shoot = async (name, out) => {
     if (!known[name]) throw new Error(`No screen "${name}". There are: ${Object.keys(known).join(', ')}`);
     const [save, reach] = known[name];
-    const player = await open({ screen: { width, height }, save, query: `?seed=${values.seed}`, insets: values.notch ? { top: 47, bottom: 34 } : null });
+    const player = await open({ screen: { width, height }, save, query: `?seed=${values.seed}`, insets: values.notch ? { top: 47, bottom: 34 } : null, options: JSON.parse(values.options), touch: !values.mouse });
     if (values.update) await player.page.evaluate(() => dispatchEvent(new CustomEvent('vigil:update-ready')));
+    if (values.sight !== 'none') await (await player.page.context().newCDPSession(player.page)).send('Emulation.setEmulatedVisionDeficiency', { type: values.sight });
     await reach(player);
     await player.page.waitForTimeout(700);
     await player.page.screenshot({ path: out, ...(out.endsWith('.jpg') && { quality: 86 }) });

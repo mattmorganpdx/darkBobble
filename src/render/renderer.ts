@@ -38,6 +38,7 @@ import { drawHud, healthAt, motesAt, type HudView } from './hud';
 import { makeIntentIcons, type IntentIcons } from './intents';
 import { BOSS_BAR_HEIGHT, controlsFor, layoutFor, marksFor, WALL, type Controls, type Insets, type Layout } from './layout';
 import { drawBoons, drawPouch, drawRibbons, perkName, pouchAt, ribbonAt, type Ribbon } from './marks';
+import { look } from './look';
 import { alpha, GLASS, INK } from './palette';
 import { Gallery } from './portraits';
 import { showRite, type RiteStage } from './rite-acts';
@@ -124,9 +125,10 @@ export interface Place {
 /** The furthest from its cell an orb is seen to spring from, in orb diameters. */
 const NUDGE_MOST = 0.6;
 
-const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const reducedMotion = (): boolean => motion.matches;
-const buzz = (pattern: number | number[]): void => void navigator.vibrate?.(pattern);
+/** How much sooner a flash is over when the player would have less of them, and the most of one there is then. */
+const CALM = { fade: 3, flash: 0.5 };
+
+const buzz = (pattern: number | number[]): void => void (look.haptics && navigator.vibrate?.(pattern));
 
 /** From the variables index.html sets on `:root`. */
 function safeInsets(): Insets {
@@ -244,7 +246,7 @@ export class Renderer {
     this.dpr = Math.min(devicePixelRatio || 1, 3);
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
-    this.layout = layoutFor(width, height, safeInsets(), this.hasBoss);
+    this.layout = layoutFor(width, height, safeInsets(), this.hasBoss, look.mirrored);
     this.sprites = makeSprites(this.layout.unit * this.dpr);
     this.gallery = new Gallery(this.layout.unit * this.dpr);
     this.icons = makeIntentIcons(32 * this.dpr);
@@ -268,7 +270,7 @@ export class Renderer {
   }
   /** What idle motion runs on. */
   private get idle(): number {
-    return reducedMotion() ? 0 : this.clock;
+    return look.calm ? 0 : this.clock;
   }
 
   /** Shows a chamber from its current state, with its name. */
@@ -279,10 +281,10 @@ export class Renderer {
     this.marks = marks;
     this.read.clear();
     for (const id of read) this.read.add(id);
-    const look = themeOf(theme);
-    if (this.hasBoss !== !!this.foes.boss || look !== this.theme) {
+    const walls = themeOf(theme);
+    if (this.hasBoss !== !!this.foes.boss || walls !== this.theme) {
       this.hasBoss = !!this.foes.boss;
-      this.theme = look;
+      this.theme = walls;
       this.resize();
     }
     for (const f of this.foes.list()) this.gallery.prepare(f);
@@ -343,7 +345,7 @@ export class Renderer {
     this.title = title;
     this.titleSince = this.clock;
     this.scroll = state.scroll;
-    this.moveScroll(state.scroll + 9, state.scroll, PACE.intro);
+    this.moveScroll(look.calm ? state.scroll : state.scroll + 9, state.scroll, PACE.intro);
     this.time.busyUntil(this.clock + PACE.intro);
   }
 
@@ -1054,10 +1056,10 @@ export class Renderer {
     this.rows.forEach((cells, row) => cells.forEach((cell, col) => cell && visit({ row, col }, cell)));
   }
 
-  /** Seconds for what is falling to come down past the vigil line, where it goes out of sight: half of it has by then. */
+  /** Seconds, as played back, for what is falling to come down past the vigil line, where it goes out of sight: half of it has by then. */
   landsIn({ cells }: Extract<BattleEvent, { kind: 'fall' }>): number {
     const drops = cells.map(({ at }) => VIGIL_ROW * ROW_PITCH - this.inView(at).y).sort((a, b) => a - b);
-    return FALL_STAGGER / 2 + Math.sqrt((2 * Math.max(0.5, drops[drops.length >> 1] ?? 0)) / GRAVITY);
+    return (FALL_STAGGER / 2 + Math.sqrt((2 * Math.max(0.5, drops[drops.length >> 1] ?? 0)) / GRAVITY)) / look.pace;
   }
 
   /** Points the sling; `null` leaves it where it was. `guide` is the flight to show, or `null` to show none. */
@@ -1072,9 +1074,9 @@ export class Renderer {
     return { x: (x - field.x) / unit, y: (y - field.y) / unit };
   }
 
-  /** Advances playback by `dt` seconds and draws. */
+  /** Advances playback by `dt` seconds and draws. What is played back may go faster; waiting for the player does not. */
   frame(dt: number): void {
-    this.ease(this.time.advance(dt));
+    this.ease(this.time.advance(this.busy ? dt * look.pace : dt));
     this.draw();
   }
 
@@ -1092,9 +1094,10 @@ export class Renderer {
     this.shownAim = lerp(this.shownAim, this.aim, toward(40));
     this.kick *= Math.exp(-9 * dt);
     this.shake *= Math.exp(-7 * dt);
-    this.flash *= Math.exp(-3.4 * dt);
-    this.curseFlash *= Math.exp(-2.6 * dt);
-    this.gloom *= Math.exp(-1.9 * dt);
+    const fade = look.calm ? CALM.fade : 1;
+    this.flash *= Math.exp(-3.4 * fade * dt);
+    this.curseFlash *= Math.exp(-2.6 * fade * dt);
+    this.gloom *= Math.exp(-1.9 * fade * dt);
     const { gear } = this;
     gear.time += dt;
     gear.bar = lerp(gear.bar, gear.charge, toward(gear.charge < gear.bar ? 22 : 9));
@@ -1178,7 +1181,7 @@ export class Renderer {
     this.drawMarks();
 
     ctx.save();
-    if (this.shake > 0.02 && !reducedMotion()) {
+    if (this.shake > 0.02 && !look.calm) {
       ctx.translate(Math.sin(this.clock * 71) * this.shake * 4, Math.cos(this.clock * 83) * this.shake * 5);
     }
     this.drawCeiling();
@@ -1198,7 +1201,7 @@ export class Renderer {
     this.effects.drawAmbient(ctx, this.sprites, Math.min(1, this.light), this.theme.accents.air);
     for (const [image, strength] of [[VIGNETTES.blood, this.flash], [VIGNETTES.curse, this.curseFlash * 0.75]] as const) {
       if (strength < 0.02) continue;
-      ctx.globalAlpha = Math.min(1, strength);
+      ctx.globalAlpha = Math.min(look.calm ? CALM.flash : 1, strength);
       ctx.drawImage(image, 0, 0, l.width, l.height);
       ctx.globalAlpha = 1;
     }
@@ -1240,8 +1243,8 @@ export class Renderer {
       { y: l.vigilY - height * 0.75, speed: 7 },
       { y: l.sling.y - height * 0.45, speed: -11 },
     ].forEach(({ y, speed }, i) => {
-      ctx.globalAlpha = strength * (0.75 + 0.2 * Math.sin(this.clock * 0.4 + i * 2));
-      const shift = (((this.clock * speed) % width) + width) % width;
+      ctx.globalAlpha = strength * (0.75 + 0.2 * Math.sin(this.idle * 0.4 + i * 2));
+      const shift = (((this.idle * speed) % width) + width) % width;
       for (let x = shift - width; x < l.width; x += width) ctx.drawImage(fog, x, y, width, height);
     });
     ctx.restore();
@@ -1484,7 +1487,7 @@ export class Renderer {
       unit: this.layout.unit,
       clock,
       idle,
-      calm: reducedMotion(),
+      calm: look.calm,
       light: Math.min(1, this.light),
       sprites,
       gallery,
@@ -1789,13 +1792,14 @@ export class Renderer {
     const socket = l.next[0];
 
     // The rail the next orbs wait on.
+    const side = l.mirrored ? -1 : 1;
     const shown = this.queue.slice(0, l.next.length);
     const last = l.next[Math.max(0, shown.length - 1)];
     ctx.lineWidth = u * 0.07;
     ctx.strokeStyle = INK.goldDark;
     ctx.beginPath();
-    ctx.moveTo(x - u * 0.6, y + u * 0.55);
-    ctx.quadraticCurveTo(x - u * 1.4, y + u * 1.02, last.x, last.y + (u * last.scale) / 2 + 3);
+    ctx.moveTo(x - side * u * 0.6, y + u * 0.55);
+    ctx.quadraticCurveTo(x - side * u * 1.4, y + u * 1.02, last.x, last.y + (u * last.scale) / 2 + 3);
     ctx.stroke();
     shown.forEach((_, i) => {
       const s = l.next[i];
@@ -1830,7 +1834,7 @@ export class Renderer {
       const s = l.next[i];
       if (i === 0 && this.reload.from === 'swap') orb(shot, lerp(x, s.x, moved), lerp(y, s.y, moved), u * lerp(1, s.scale, moved), 0.4);
       else {
-        const from = l.next[i + 1] ?? { x: s.x - u * 0.4, y: s.y, scale: 0 };
+        const from = l.next[i + 1] ?? { x: s.x - side * u * 0.4, y: s.y, scale: 0 };
         const t = this.reload.from === 'nowhere' ? 1 : moved;
         orb(shot, lerp(from.x, s.x, t), lerp(from.y, s.y, t), u * lerp(from.scale, s.scale, t), 0.4);
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LEVELS } from '../audio';
+import { DEFAULT_OPTIONS } from '../core/options';
 import { AREAS } from '../data/areas';
 import { battle } from '../sim/battle';
 import { DEFAULT_LOADOUT } from '../sim/tuning';
@@ -77,14 +77,15 @@ describe('options', () => {
 
   it('come back as saved', () => {
     const storage = storageOf(null);
-    expect(loadOptions(storage).levels).toEqual(DEFAULT_LEVELS);
-    saveOptions({ levels: { master: 0.1, sfx: 0, music: 1 } }, storage);
+    expect(loadOptions(storage)).toEqual(DEFAULT_OPTIONS);
+    const changed = { ...DEFAULT_OPTIONS, levels: { master: 0.1, sfx: 0, music: 1 }, leftHanded: true };
+    saveOptions(changed, storage);
     expect(JSON.parse(storage.getItem()!)).toHaveProperty('levels');
-    expect(loadOptions(storage).levels).toEqual({ master: 0.1, sfx: 0, music: 1 });
+    expect(loadOptions(storage)).toEqual(changed);
     expect(OPTIONS_KEY.startsWith('ashen-vigil:')).toBe(true);
   });
 
   it.each(['not json', 'null', '{"levels":{"master":"loud","sfx":7,"music":null}}'])('fall back to the defaults for %s', (text) => {
-    expect(loadOptions(storageOf(text)).levels).toEqual(DEFAULT_LEVELS);
+    expect(loadOptions(storageOf(text))).toEqual(DEFAULT_OPTIONS);
   });
 });

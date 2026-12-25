@@ -45,5 +45,6 @@ export const hintFor = (hints: Lessons, battle: BattleState): Hint | null => IN_
 
 export const seen = (hints: Lessons, { id }: Hint): Lessons => ({ ...hints, seen: [...hints.seen, id] });
 
-/** Turned back on, they start again from the first. */
-export const toggled = (hints: Lessons): Lessons => (hints.on ? { ...hints, on: false } : { on: true, seen: [] });
+export const silenced = (hints: Lessons): Lessons => ({ ...hints, on: false });
+/** On, and all of them still to come. */
+export const AFRESH: Lessons = { on: true, seen: [] };

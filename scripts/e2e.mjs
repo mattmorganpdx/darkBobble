@@ -1,5 +1,5 @@
 // Plays the built game from the title to the grave and back, by touch, in headless Chrome. Software rendering only.
-// Usage: pnpm e2e [run|turned|deepwell|below]
+// Usage: pnpm e2e [run|turned|unreachable|deepwell|options|desk|below]
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { makeSaves, withGame } from './lib/game.mjs';
@@ -19,7 +19,8 @@ async function checkTargets(player, where) {
     const top = scrolls?.scrollTop;
     const all = [...document.querySelectorAll('#ui button')].filter((b) => b.checkVisibility({ visibilityProperty: true }) && !b.closest('[inert]'));
     const measured = all.map((b) => {
-      if (scrolls?.contains(b)) b.scrollIntoView({ block: 'nearest' });
+      // With larger text a whole screen may scroll.
+      if (scrolls?.contains(b) || b.closest('.large .screen')) b.scrollIntoView({ block: 'nearest' });
       return { id: b.dataset.id, ...b.getBoundingClientRect().toJSON() };
     });
     if (scrolls) scrolls.scrollTop = top;
@@ -809,6 +810,329 @@ async function below({ open, game }) {
   assert.deepEqual(player.errors, [], 'the page had errors below');
 }
 
+/** The options kept over a reload, and what they do to a chamber; the save taken out, lost, and brought back. */
+async function options({ open, game }) {
+  const saves = makeSaves(game);
+  const start = saves.withMotes(saves.at('nave', 'narthex', { cleared: ['narthex'] }), 90, 5120);
+  const player = await open({ scale: 1, save: start });
+  const { page } = player;
+  const isOn = (id) => page.locator(`[data-id=${id}]`).getAttribute('aria-checked');
+  const isLarge = () => page.evaluate(() => document.documentElement.classList.contains('large'));
+  const toBackup = async () => {
+    await player.tap('options');
+    await player.tap('backup');
+    await page.locator('[data-id=paste]').waitFor();
+  };
+
+  await player.tap('options');
+  await page.locator('.options').waitFor();
+  await checkTargets(player, 'options');
+  for (const id of ['boldOrbs', 'largeText', 'confirmFire', 'leftHanded', 'motion-less']) await player.tap(id);
+  assert.ok(await isLarge(), 'larger text did not take at once');
+  await player.tap('close');
+  await page.reload();
+  await player.on('title');
+  assert.ok(await isLarge(), 'larger text was forgotten');
+  assert.ok(await page.evaluate(() => document.documentElement.classList.contains('calm')));
+  await player.tap('options');
+  assert.deepEqual([await isOn('boldOrbs'), await isOn('leftHanded'), await isOn('quick')], ['true', 'true', 'false']);
+  assert.equal(await page.locator('[data-id=motion-less]').getAttribute('aria-pressed'), 'true');
+  await player.tap('largeText');
+  await player.tap('close');
+  assert.deepEqual(await player.save(), start, 'an option changed the save');
+  pass('options kept over a reload');
+
+  // Out by file and by text, which are the same.
+  await toBackup();
+  await checkTargets(player, 'backup');
+  const [download] = await Promise.all([page.waitForEvent('download'), player.tap('export')]);
+  assert.match(download.suggestedFilename(), /^ashen-vigil-level-1-.*\.txt$/);
+  const file = await download.path();
+  const text = await page.locator('[data-id=text]').inputValue();
+  assert.equal(await readFile(file, 'utf8'), text);
+
+  // What is no save, or half of one, changes nothing.
+  for (const [bad, said] of [['', 'nothing in it'], ['Dear Osk', 'not a save'], [text.slice(0, -9), 'missing or changed'], [JSON.stringify({ ...start, version: 999 }), 'later version'], [JSON.stringify({ ...start, area: 'attic' }), 'cannot make sense']]) {
+    await page.fill('[data-id=paste]', bad);
+    await player.tap('take');
+    await page.locator('.told.bad', { hasText: said }).waitFor();
+    assert.deepEqual(await player.save(), start, `the save was touched by ${bad.slice(0, 20)}`);
+  }
+  const bad = page.locator('[data-id=file]');
+  await bad.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x10]) });
+  await page.locator('.told.bad', { hasText: 'not a save' }).waitFor();
+  assert.deepEqual(await player.save(), start);
+  pass('what is not a whole save is refused, and nothing is changed');
+
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await player.on('title');
+  assert.equal(await page.locator('[data-id=continue]').count(), 0);
+  await toBackup();
+  await page.locator('[data-id=file]').setInputFiles(file);
+  await page.locator('[data-id=continue]').waitFor();
+  await player.on('title');
+  assert.deepEqual(await player.save(), start, 'the save did not come back as it went');
+  await player.tap('continue');
+  await player.on('map');
+  await page.reload();
+  await player.on('title');
+  assert.deepEqual(await player.save(), start);
+  pass('exported, wiped, imported and gone on with');
+
+  // An old one over a present one: asked about, brought up to date, and undone.
+  const old = await readFile(new URL('../src/world/fixtures/save-v3.json', import.meta.url), 'utf8');
+  await toBackup();
+  await page.fill('[data-id=paste]', old);
+  await player.tap('take');
+  await checkTargets(player, 'asking about an import');
+  await player.tap('no');
+  assert.deepEqual(await player.save(), start, 'the save was replaced without a yes');
+  // With no room to set the present one aside, nothing is replaced.
+  await page.evaluate(() => {
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.endsWith(':aside')) throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    };
+  });
+  await page.fill('[data-id=paste]', old);
+  await player.tap('take');
+  await player.tap('yes');
+  await page.locator('.panel', { hasText: 'There is no room for it' }).waitFor();
+  assert.equal(await page.locator('.panel').count(), 1);
+  await player.tap('no');
+  await page.locator('[data-id=paste]').waitFor();
+  assert.deepEqual(await player.save(), start, 'the save was replaced with no room to keep it');
+  await page.reload();
+  await player.on('title');
+  await toBackup();
+  await page.fill('[data-id=paste]', old);
+  await player.tap('take');
+  await player.tap('yes');
+  await page.locator('[data-id=continue]', { hasText: 'Mid-chamber' }).waitFor();
+  await player.on('title');
+  const brought = await player.save();
+  assert.deepEqual([brought.version, brought.character.motes], [start.version, JSON.parse(old).character.motes]);
+  await player.tap('continue');
+  await player.on('chamber');
+  assert.equal(await player.ready(), 'playing');
+  // From the pause panel this time, with the chamber behind it.
+  await player.tap('pause');
+  await toBackup();
+  await player.tap('aside');
+  await player.tap('yes');
+  await player.on('title');
+  assert.deepEqual(await player.save(), start, 'what was set aside did not come back');
+  await player.tap('continue');
+  await player.on('map');
+  pass('a save from version 3 brought in over another, and the other put back');
+
+  // The chamber, by the left hand, with a tap to fire. A paused battle is not touched by options.
+  const votary = saves.begin(saves.kitted({ ...saves.at('narthex', 'door-lantern', { hints: { on: false, seen: [] } }), character: game.newCharacter('votary') }, { inventory: { pitch: 1 } }));
+  // Two that are not alike, for a swap to be seen.
+  votary.battle.loaded = { kind: 'orb', humour: 'ember' };
+  votary.battle.queue[0] = { kind: 'orb', humour: 'tide' };
+  await player.replaceSave(votary);
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.tap('pause');
+  await player.tap('options');
+  for (const id of ['leftHanded', 'confirmFire', 'boldOrbs', 'quick']) await player.tap(id);
+  await player.tap('close');
+  await checkTargets(player, 'pause after options');
+  await player.tap('resume');
+  player.mirrored = true;
+  assert.deepEqual((await player.save()).battle, votary.battle, 'an option touched the battle');
+  await player.press('pitch', ['pitch']);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.boons.pitch === 1);
+  await player.ready();
+  const { sling, next } = player.layout(votary.battle);
+  assert.ok(next[0].x > sling.x);
+  await page.touchscreen.tap(next[0].x, next[0].y);
+  await player.ready();
+  assert.equal((await player.save()).battle.loaded.humour, 'tide', 'the swap is not where it is drawn');
+  await player.fireAt({ x: 250, y: 420 });
+  await page.waitForTimeout(400);
+  assert.equal((await player.save()).battle.turn, 0, 'letting go fired');
+  // Wherever it is, a tap fires where the aim was.
+  const angle = game.aimAt({ x: (250 - player.layout(votary.battle).field.x) / player.layout(votary.battle).unit, y: (420 - player.layout(votary.battle).field.y) / player.layout(votary.battle).unit });
+  const expected = (await player.save()).battle;
+  game.battle.act(expected, { kind: 'fire', angle });
+  await page.touchscreen.tap(60, 300);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === 1);
+  assert.deepEqual((await player.save()).battle, expected, 'the tap did not fire along the aim that was kept');
+  await player.ready();
+  pass('left-handed, and aimed first and fired by a tap after');
+
+  // Fine: a tap fires nothing, and a drag low on the screen fires.
+  await player.tap('pause');
+  await player.tap('options');
+  for (const id of ['confirmFire', 'fineAim']) await player.tap(id);
+  await player.tap('close');
+  await player.tap('resume');
+  await page.touchscreen.tap(60, 500);
+  await page.waitForTimeout(400);
+  assert.equal((await player.save()).battle.turn, 1, 'a tap fired under a fine aim');
+  await page.mouse.move(100, 560);
+  await page.mouse.down();
+  await page.mouse.move(130, 560, { steps: 6 });
+  await page.mouse.move(130, 40, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  assert.equal((await player.save()).battle.turn, 1, 'letting go at the top of the screen fired');
+  await player.fireAt({ x: 150, y: 520 });
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === 2);
+  await player.ready();
+  pass('a fine aim turned the sling from anywhere');
+  assert.deepEqual(player.errors, [], 'the page had errors with the options');
+
+  // Not there, and nothing is lost by it.
+  await page.route('**/assets/options-*.js', (route) => route.abort());
+  await page.reload();
+  await player.on('title');
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.tap('pause');
+  await player.tap('options');
+  await page.locator('.panel', { hasText: 'The light does not reach' }).waitFor();
+  await player.tap('no');
+  await player.tap('resume');
+  await page.context().close();
+  pass('options that could not be fetched led back to the pause');
+
+  // Everything as large as it goes on the smallest phone.
+  const small = await open({ screen: { width: 360, height: 640 }, scale: 1, save: laden(saves), options: { largeText: true, boldOrbs: true, bigSigils: true } });
+  await checkTargets(small, 'title with larger text');
+  await small.tap('options');
+  await small.page.locator('.options').waitFor();
+  await checkTargets(small, 'options with larger text');
+  await small.tap('backup');
+  await checkTargets(small, 'backup with larger text');
+  await small.page.fill('[data-id=paste]', old);
+  await small.tap('take');
+  await checkTargets(small, 'asking about an import with larger text');
+  await small.tap('no');
+  await small.tap('close');
+  await small.tap('close');
+  await small.tap('continue');
+  await small.on('map');
+  await checkTargets(small, 'map with larger text');
+  await small.tap('menu');
+  await checkTargets(small, 'menu with larger text');
+  await small.tap('close');
+  await small.tap('choir-lantern');
+  await small.tap('go');
+  await small.on('lantern');
+  await checkTargets(small, 'lantern with larger text');
+  for (const screen of ['levelup', 'equipment']) {
+    await small.tap(screen);
+    await small.on(screen);
+    await checkTargets(small, `${screen} with larger text`);
+    await small.tap('back');
+    await small.on('lantern');
+  }
+  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith'], ['unclaimed-stalls', 'oaths']]) {
+    await small.tap('leave');
+    await small.on('map');
+    await small.tap(node);
+    await small.tap('go');
+    await small.on(screen);
+    await checkTargets(small, `${screen} with larger text`);
+  }
+  await small.replaceSave(saves.nearlyWon(saves.at('narthex', 'door-lantern')));
+  await small.tap('continue');
+  await small.on('chamber');
+  await small.ready();
+  await small.tap('pause');
+  await checkTargets(small, 'pause with larger text');
+  await small.tap('resume');
+  assert.equal(await playToEnd(small), 'won');
+  await small.page.locator('[data-id=onward]').waitFor();
+  await checkTargets(small, 'victory with larger text');
+  assert.deepEqual(small.errors, [], 'the page had errors with larger text');
+  await small.page.context().close();
+  pass('every control fits at 360x640 with larger text');
+}
+
+/** With a mouse and keys and no touch, at a desk. */
+async function desk({ open, game }) {
+  const saves = makeSaves(game);
+  const start = saves.begin(saves.at('narthex', 'door-lantern', { hints: { on: false, seen: [] } }));
+  start.battle.player.health = 40;
+  const player = await open({ screen: { width: 1280, height: 800 }, scale: 1, touch: false, save: start });
+  const { page } = player;
+  const turn = async (n) => {
+    await page.waitForFunction((t) => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle.turn === t, n);
+    await player.ready();
+  };
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await page.locator('.chamber .keys').waitFor();
+
+  const { field, unit } = player.layout(start.battle);
+  await page.mouse.move(700, 300);
+  const expected = structuredClone(start.battle);
+  game.battle.act(expected, { kind: 'fire', angle: game.aimAt({ x: (700 - field.x) / unit, y: (300 - field.y) / unit }) });
+  await page.mouse.click(700, 300);
+  await turn(1);
+  assert.deepEqual((await player.save()).battle, expected, 'a click did not fire where the mouse was');
+  await page.mouse.move(1200, 780);
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForTimeout(150);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.press('Space');
+  await turn(2);
+  await page.keyboard.press('ArrowUp');
+  await turn(3);
+  const { loaded, player: hurt } = (await player.save()).battle;
+  await page.keyboard.press('q');
+  await player.ready();
+  assert.equal((await player.save()).battle.player.phials, hurt.phials - 1, 'Q drank nothing');
+  await page.keyboard.press('s');
+  await player.ready();
+  const swapped = (await player.save()).battle;
+  assert.deepEqual(swapped.queue[0], loaded, 'S did not swap');
+  await page.keyboard.press('Escape');
+  await page.locator('.panel').waitFor();
+  await checkTargets(player, 'pause at a desk');
+  const panel = await page.locator('.panel').boundingBox();
+  assert.ok(panel.x >= field.x + unit * game.COLS, 'the pause panel is over the field');
+  await player.tap('options');
+  await page.locator('.options .keys').waitFor();
+  await checkTargets(player, 'options at a desk');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-id=resume]').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.panel').count(), 0);
+  assert.deepEqual((await player.save()).battle, swapped);
+  pass('a chamber played with a mouse, and with keys');
+
+  await player.replaceSave(start);
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  assert.equal(await page.locator('.chamber .keys').isVisible(), false, 'the keys were shown twice');
+  await player.replaceSave(laden(saves));
+  await player.tap('continue');
+  await player.on('map');
+  await checkTargets(player, 'map at a desk');
+  await player.tap('choir-lantern');
+  await player.tap('go');
+  await player.on('lantern');
+  await checkTargets(player, 'lantern at a desk');
+  await player.tap('equipment');
+  await player.on('equipment');
+  await player.tap('charm-0');
+  await player.on('pick');
+  await checkTargets(player, 'pick at a desk');
+  assert.deepEqual(player.errors, [], 'the page had errors at a desk');
+  pass('every control is on the screen at 1280x800');
+}
+
 async function run({ open, game }) {
   const saves = makeSaves(game);
   const player = await open({ query: '?seed=11', scale: 1 });
@@ -862,6 +1186,7 @@ async function run({ open, game }) {
   // Pause, and a sound level that is still there later.
   await player.tap('pause');
   await checkTargets(player, 'pause');
+  await player.tap('options');
   await page.locator('[data-id=music]').fill('25');
   await page.locator('[data-id=music]').dispatchEvent('change');
   // Hints off, and on again from the first.
@@ -869,6 +1194,7 @@ async function run({ open, game }) {
   assert.equal((await player.save()).hints.on, false);
   await player.tap('hints');
   assert.deepEqual((await player.save()).hints, { on: true, seen: [] });
+  await player.tap('close');
   await player.tap('resume');
   const options = await page.evaluate(() => JSON.parse(localStorage.getItem('ashen-vigil:options')));
   assert.equal(options.levels.music, 0.25);
@@ -1136,7 +1462,7 @@ async function run({ open, game }) {
 
 const started = Date.now();
 try {
-  const plays = { run, turned, unreachable, deepwell, below };
+  const plays = { run, turned, unreachable, deepwell, options, desk, below };
   const [only] = process.argv.slice(2).filter((a) => a !== '--');
   for (const [name, play] of Object.entries(plays)) if (!only || only === name) await withGame(play, { proving: play === below });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);

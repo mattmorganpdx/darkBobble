@@ -5,6 +5,7 @@
 //   crossTo(state, id, lantern);
 import { AREAS } from '../data/areas';
 import { isBookOpen, openBook } from '../ui/oath-book';
+import type * as OptionsSheets from '../ui/options';
 import type * as WellFlow from '../ui/well-flow';
 import { areasBelow } from '../world/draws';
 import { atWellLantern, WELL } from '../world/place';
@@ -29,6 +30,15 @@ const PARCELS: Record<string, () => Promise<{ parcel: AreaParcel }>> = {
 /** No area, but it is loaded as one: what is said and shown of oaths. */
 export const OATH_BOOK = 'oaths';
 
+/** No area either: the options, and the backup of the save. */
+export const OPTIONS = 'options';
+let sheets: typeof OptionsSheets | null = null;
+/** The options' sheets. `OPTIONS` must have been loaded. */
+export function theOptions(): typeof OptionsSheets {
+  if (!sheets) throw new Error('The options are not loaded. Whoever opens them awaits loadAreas first');
+  return sheets;
+}
+
 const underWay = new Map<string, Promise<void>>();
 
 /** The Deepwell is no area, but it is a chunk of its own, and is asked for by `WELL` in the same way. */
@@ -39,10 +49,11 @@ export function theWell(): typeof WellFlow {
   return well;
 }
 
-export const isLoaded = (id: string): boolean => (id === WELL ? well !== null : id === OATH_BOOK ? isBookOpen() : Object.hasOwn(AREAS, id));
+export const isLoaded = (id: string): boolean => (id === WELL ? well !== null : id === OPTIONS ? sheets !== null : id === OATH_BOOK ? isBookOpen() : Object.hasOwn(AREAS, id));
 
 async function fetchArea(id: string): Promise<void> {
   if (id === WELL) return void (well = await import('../ui/well-flow'));
+  if (id === OPTIONS) return void (sheets = await import('../ui/options'));
   if (id === OATH_BOOK) return openBook((await import('./oaths')).book);
   if (!Object.hasOwn(PARCELS, id)) throw new Error(`There is no area ${id}`);
   const { parcel } = await PARCELS[id]();

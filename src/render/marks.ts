@@ -5,6 +5,7 @@ import type { Boons } from '../sim/types';
 import { clamp01, easeOut, font, linear, stamp, TAU, type Ctx } from './canvas';
 import type { GearIcons } from './gear-icons';
 import type { Layout } from './layout';
+import { look } from './look';
 import { alpha, INK } from './palette';
 import type { Sprites } from './sprites';
 
@@ -57,7 +58,7 @@ export function drawRibbons(ctx: Ctx, l: Layout, foot: number, ribbons: Ribbon[]
     ctx.font = font(15, 'italic');
     ctx.textAlign = 'left';
     const w = ctx.measureText(text).width + 34;
-    const slide = (1 - easeOut(age / 0.25)) * -24;
+    const slide = look.calm ? 0 : (1 - easeOut(age / 0.25)) * -24;
     ctx.globalAlpha = Math.min(clamp01(age * 8), clamp01((RIBBON_LIFE - age) * 3));
     ctx.fillStyle = linear(ctx, x, 0, x + w, 0, [
       [0, 'rgba(12,9,11,0.94)'],

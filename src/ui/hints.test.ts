@@ -5,7 +5,7 @@ import { DEFAULT_LOADOUT } from '../sim/tuning';
 import type { BattleState } from '../sim/types';
 import { chamberFor } from '../world/area';
 import { newGame } from '../world/run';
-import { hintFor, isDue, REMNANT_HINT, seen, toggled } from './hints';
+import { AFRESH, hintFor, isDue, REMNANT_HINT, seen, silenced } from './hints';
 
 const start = (node: string): BattleState => battle.start(chamberFor(AREAS.chapel, node, 1), DEFAULT_LOADOUT, { health: 100, phials: 3, curse: 0 }, 1);
 const fresh = newGame('lampwright', 1).hints;
@@ -50,8 +50,8 @@ describe('hints', () => {
     const state = start('narthex');
     const after = seen(fresh, hintFor(fresh, state)!);
     expect(hintFor(after, state)).toBeNull();
-    const off = toggled(after);
+    const off = silenced(after);
     expect([hintFor(off, state), isDue(off, REMNANT_HINT)]).toEqual([null, false]);
-    expect(toggled(off)).toEqual(fresh);
+    expect(AFRESH).toEqual(fresh);
   });
 });

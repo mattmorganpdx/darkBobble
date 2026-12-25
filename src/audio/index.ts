@@ -15,7 +15,7 @@ export type { AudioApi, Levels, Mood, Track, UiCue } from './types';
 
 export interface AudioOptions {
   /** How fast the renderer flies a shot, in orb diameters a second. The ticks of a bank shot are timed by it. */
-  shotSpeed?: number;
+  shotSpeed?: () => number;
 }
 
 const PUMP_MS = 100;
@@ -25,7 +25,7 @@ const AHEAD = 0.6;
 const WAKE_MS = 600;
 
 /** The game's sound, from the first gesture on. Without Web Audio, as in Node, every method does nothing. */
-export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): AudioApi {
+export function createAudio({ shotSpeed = () => SHOT_SPEED }: AudioOptions = {}): AudioApi {
   let ctx: AudioContext | null = null;
   let rig: Rig | null = null;
   let cues: CuePlayer | null = null;
@@ -99,7 +99,7 @@ export function createAudio({ shotSpeed = SHOT_SPEED }: AudioOptions = {}): Audi
     },
     battle(event, lands) {
       if (event.kind === 'shot') stopAim();
-      play(ear.hear(event, { shotSpeed, boss: track !== null && moodOf(track) === 'boss', lands }));
+      play(ear.hear(event, { shotSpeed: shotSpeed(), boss: track !== null && moodOf(track) === 'boss', lands }));
     },
     ui(cue, plus) {
       play(uiCue(cue, plus));

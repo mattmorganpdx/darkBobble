@@ -1,6 +1,8 @@
 // Orbs, stones and relics, each drawn once per screen size and then stamped (see ./things.ts).
 import { HUMOURS, type Cell, type Humour, type OrbMod, type RelicKind, type Shot } from '../sim/types';
+import { drawBoldGlass } from './bold';
 import { diamond, linear, radial, sprite, TAU, type Ctx } from './canvas';
+import { look } from './look';
 import { drawChain, drawCoal, drawCurse, drawFogged, drawVeil } from './mods';
 import { alpha, GLASS, type Glass } from './palette';
 import { drawRelic } from './relics';
@@ -130,7 +132,12 @@ function sigilLayer(size: number, name: Humour | 'wild', colour: string): HTMLCa
   });
 }
 
+/** How wide a sigil is, in orb radii. */
+const SIGIL = { usual: 1.02, big: 1.4 };
+
 function drawGlass(ctx: Ctx, r: number, glass: Glass, sigil: Humour | 'wild'): void {
+  const markSize = r * (look.bigSigils ? SIGIL.big : SIGIL.usual);
+  if (look.bold) return drawBoldGlass(ctx, r, sigil, (colour) => sigilLayer(markSize, sigil, colour));
   // Body: light pooled low in dark glass.
   ctx.fillStyle = radial(ctx, 0, r * 0.18, r * 1.18, [
     [0, glass.core],
@@ -169,7 +176,7 @@ function drawGlass(ctx: Ctx, r: number, glass: Glass, sigil: Humour | 'wild'): v
   ctx.restore();
 
   // Sigil, with its own bloom and a dark edge so it reads on a bright core.
-  const mark = sigilLayer(r * 1.02, sigil, glass.sigil);
+  const mark = sigilLayer(markSize, sigil, glass.sigil);
   ctx.save();
   ctx.shadowColor = alpha(glass.deep, 1);
   ctx.shadowBlur = r * 0.12;
@@ -293,6 +300,9 @@ export function hueOf(thing: Cell | Shot): Glass | null {
   }
 }
 
+/** One plain orb, as the options have it now. */
+export const orbSprite = (unitPx: number, humour: Humour): HTMLCanvasElement => sprite(unitPx, (ctx) => drawGlass(ctx, unitPx * 0.49, GLASS[humour], humour));
+
 export function makeSprites(unitPx: number): Sprites {
   const r = unitPx * 0.49;
   const each = <K extends string>(keys: readonly K[], draw: (k: K) => HTMLCanvasElement) =>
@@ -300,7 +310,7 @@ export function makeSprites(unitPx: number): Sprites {
   const overlay = (draw: (ctx: Ctx, r: number) => void) => sprite(unitPx, (ctx) => draw(ctx, r));
 
   return {
-    orbs: each(HUMOURS, (h) => sprite(unitPx, (ctx) => drawGlass(ctx, r, GLASS[h], h))),
+    orbs: each(HUMOURS, (h) => orbSprite(unitPx, h)),
     wild: HUMOURS.map((h) => sprite(unitPx, (ctx) => drawGlass(ctx, r, { ...GLASS[h], sigil: '#ffffff' }, 'wild'))),
     stone: overlay(drawStone),
     relics: each(['motes', 'chest', 'key', 'lever', 'remnant'] as const, (k) => sprite(unitPx, (ctx) => drawRelic(ctx, r, k))),

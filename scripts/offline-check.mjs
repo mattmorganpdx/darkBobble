@@ -168,6 +168,14 @@ async function goBelow(page, takeErrors, game) {
   await player.shoot();
   await player.ready();
   pass('offline, down the Deepwell and a shot on floor 41');
+
+  await page.reload();
+  await player.on('title');
+  await player.tap('options');
+  await player.tap('backup');
+  await page.locator('[data-id=text]').waitFor();
+  await cameByWorker('options');
+  pass('offline, the options and a backup');
   assert.deepEqual(takeErrors(), [], 'an area had errors offline');
 }
 

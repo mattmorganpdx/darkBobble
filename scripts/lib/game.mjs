@@ -5,6 +5,7 @@ import { build, createServer, preview } from 'vite';
 
 export const PHONE = { width: 390, height: 844 };
 const SAVE_KEY = 'ashen-vigil:save';
+const OPTIONS_KEY = 'ashen-vigil:options';
 
 /** The game's modules, loaded from source. */
 export async function loadModules() {
@@ -39,11 +40,12 @@ export async function withGame(play, { proving = false } = {}) {
     opened.push(() => server.close());
     const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     opened.push(() => browser.close());
-    const open = async ({ screen = PHONE, scale = 2, save = null, query = '', insets = null } = {}) => {
+    const open = async ({ screen = PHONE, scale = 2, save = null, query = '', insets = null, options = null, touch = true } = {}) => {
       // The worker is tested by offline-check. Here it would only serve a page behind the test's back.
-      const context = await browser.newContext({ viewport: screen, deviceScaleFactor: scale, hasTouch: true, isMobile: screen.width < 700, serviceWorkers: 'block' });
+      const context = await browser.newContext({ viewport: screen, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch && Math.min(screen.width, screen.height) < 700, serviceWorkers: 'block' });
       const page = await context.newPage();
       const player = new Player(page, modules, screen);
+      player.touch = touch;
       if (insets) {
         await page.addInitScript(({ top, bottom }) => {
           addEventListener('DOMContentLoaded', () => {
@@ -53,6 +55,11 @@ export async function withGame(play, { proving = false } = {}) {
         }, insets);
       }
       await page.goto(`${server.resolvedUrls.local[0]}${query}`);
+      if (options) {
+        player.mirrored = !!options.leftHanded;
+        await page.evaluate(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify(options)]);
+        if (!save) await page.reload();
+      }
       if (save) await player.replaceSave(save);
       await player.on('title');
       return player;
@@ -65,6 +72,9 @@ export async function withGame(play, { proving = false } = {}) {
 
 export class Player {
   errors = [];
+  /** Whether the left-handed layout is on, for finding things on the canvas. */
+  mirrored = false;
+  touch = true;
 
   constructor(page, game, screen) {
     this.page = page;
@@ -79,9 +89,14 @@ export class Player {
     await this.page.waitForSelector(`#ui[data-screen="${name}"][data-fading="false"]`, { state: 'attached', timeout: 20_000 });
   }
 
-  /** Taps a control by its `data-id`. */
+  /** Taps a control by its `data-id`, or clicks it where there is no touch. */
   async tap(id) {
-    await this.page.locator(`#ui [data-id="${id}"]`).tap({ timeout: 15_000 });
+    const control = this.page.locator(`#ui [data-id="${id}"]`);
+    await (this.touch ? control.tap({ timeout: 15_000 }) : control.click({ timeout: 15_000 }));
+  }
+
+  options() {
+    return this.page.evaluate((key) => JSON.parse(localStorage.getItem(key)), OPTIONS_KEY);
   }
 
   save() {
@@ -151,7 +166,7 @@ export class Player {
   /** Where things are on the canvas, for the battle in this save. */
   layout({ goal }) {
     const { width, height } = this.screen;
-    return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 }, goal.kind === 'boss');
+    return this.game.layoutFor(width, height, { top: 0, right: 0, bottom: 0, left: 0 }, goal.kind === 'boss', this.mirrored);
   }
 
   /**

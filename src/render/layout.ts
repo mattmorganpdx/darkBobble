@@ -33,6 +33,8 @@ export interface Layout {
   phials: Rect;
   /** What the strip around the sling may use, clear of notches. */
   strip: Rect;
+  /** For the left hand: what is usually left of the sling is right of it, and the other way about. */
+  mirrored: boolean;
 }
 
 /** What is there to press besides the sling. It depends on what is carried, so it is worked out for each chamber. */
@@ -70,7 +72,7 @@ const EDGE = 3;
 const VIGIL_CLEAR = 9;
 
 /** `boss` keeps room for a boss's bar above the field. */
-export function layoutFor(width: number, height: number, insets: Insets, boss = false): Layout {
+export function layoutFor(width: number, height: number, insets: Insets, boss = false, mirrored = false): Layout {
   const top = insets.top + HUD_HEIGHT;
   const bar = boss ? BOSS_BAR_GAP + BOSS_BAR_HEIGHT : 0;
   const tall = height - top - insets.bottom;
@@ -89,12 +91,13 @@ export function layoutFor(width: number, height: number, insets: Insets, boss = 
     unit,
     field,
     sling,
-    next: NEXT_SLOTS.map((s) => ({ x: sling.x + s.dx * unit, y: sling.y + s.dy * unit, scale: s.scale })),
+    next: NEXT_SLOTS.map((s) => ({ x: sling.x + (mirrored ? -s.dx : s.dx) * unit, y: sling.y + s.dy * unit, scale: s.scale })),
     vigilY,
     hud,
     bossBarY: boss ? top + BOSS_BAR_GAP : null,
     phials: { x: hud.x, y: hud.y + 40, w: 66, h: 44 },
     strip: { x: strip.left, y: strip.top, w: strip.right - strip.left, h: height - insets.bottom - EDGE - strip.top },
+    mirrored,
   };
 }
 
@@ -124,6 +127,11 @@ const clamp = (n: number, least: number, most: number): number => Math.max(least
  * wait: the wick outermost, where it is hardest to touch by mistake.
  */
 export function controlsFor(l: Layout, rites: number, held: ItemKind[]): Controls {
+  if (l.mirrored) {
+    const flip = <R extends Rect>(r: R): R => ({ ...r, x: 2 * l.sling.x - r.x - r.w });
+    const usual = controlsFor({ ...l, strip: flip(l.strip), mirrored: false }, rites, held);
+    return { rites: usual.rites.map(flip), items: usual.items.map(flip), charge: usual.charge && flip(usual.charge) };
+  }
   const { strip, sling, unit } = l;
   const foot = strip.y + strip.h;
   const near = sling.x + SLING_SIDE * unit + 4;

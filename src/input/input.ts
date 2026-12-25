@@ -1,8 +1,9 @@
 // Touch, mouse and keyboard, turned into aims and commands. What the rites and items make of a press is in ./gear.
+import type { Options } from '../core/options';
 import type { Layout, Rect } from '../render/layout';
 import { ITEM_KINDS, MAX_ANGLE, type Point } from '../sim/types';
 import type { Mark } from '../world/messages';
-import { aimAt, SLING_REACH } from './aim';
+import { aimAt, SLING_REACH, turnedBy } from './aim';
 import { Gear, type GearHandlers, type GearView } from './gear';
 
 export interface InputTarget extends GearView {
@@ -37,13 +38,22 @@ const near = (p: Point, x: number, y: number, radius: number): boolean => Math.h
 export interface Input {
   /** Call every frame so held arrow keys turn the sling. */
   update(dt: number): void;
+  /** Forgets an aim that was being kept. */
+  reset(): void;
 }
 
-export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: InputHandlers): Input {
+/** `how` is read at each touch, so it may be changed at any time. */
+export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: InputHandlers, how: Readonly<Pick<Options, 'fineAim' | 'turnSpeed' | 'confirmFire'>>): Input {
   /** The pointer in use. Others are ignored, so a resting palm does not steal the aim. */
   let pointer: number | null = null;
-  let gesture: 'aim' | 'swap' | 'phial' | 'gear' | 'mark' | 'none' = 'none';
-  let mark: { of: Mark; x: number; y: number } | null = null;
+  let gesture: 'aim' | 'swap' | 'phial' | 'gear' | 'mark' | 'confirm' | 'none' = 'none';
+  /** Where the pointer went down, where and when it was last, and whether it has gone far enough to be a drag. */
+  let start = { x: 0, y: 0 };
+  let last = { x: 0, at: 0 };
+  let strayed = false;
+  /** An aim is being kept for a tap to fire. */
+  let kept = false;
+  let mark: Mark | null = null;
   const gear = new Gear(target, on);
   let angle = 0;
   const held = new Set<string>();
@@ -55,11 +65,23 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     if (near(l.sling, x, y, l.unit * SLING_REACH) || near(l.next[0], x, y, (l.unit * l.next[0].scale) / 2 + 8)) return 'swap';
     return y > l.hud.y + l.hud.h ? 'aim' : 'none';
   };
-  const aimTo = (x: number, y: number): number | null => {
-    const next = aimAt(target.toField(x, y));
-    if (next !== null) angle = next;
+  const aimTo = ({ clientX: x, clientY: y, timeStamp }: PointerEvent): number | null => {
+    let next: number | null;
+    if (how.fineAim) {
+      angle = turnedBy(angle, x - last.x, timeStamp - last.at, how.turnSpeed);
+      // Anywhere will do but the top of the screen, which thinks again.
+      next = y > target.layout.hud.y + target.layout.hud.h ? angle : null;
+    } else {
+      next = aimAt(target.toField(x, y));
+      if (next !== null) angle = next;
+    }
+    last = { x, at: timeStamp };
     on.aim(next);
     return next;
+  };
+  const letGo = (): void => {
+    kept = false;
+    on.aim(null);
   };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -69,23 +91,28 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     pointer = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
     gesture = gear.down(e.clientX, e.clientY) ? 'gear' : spotAt(e.clientX, e.clientY);
-    const under = gesture === 'aim' ? target.markAt(e.clientX, e.clientY) : null;
-    if (under) {
-      gesture = 'mark';
-      mark = { of: under, x: e.clientX, y: e.clientY };
-    }
-    if (gesture === 'aim') aimTo(e.clientX, e.clientY);
+    start = { x: e.clientX, y: e.clientY };
+    last = { x: e.clientX, at: e.timeStamp };
+    strayed = false;
+    mark = gesture === 'aim' ? target.markAt(e.clientX, e.clientY) : null;
+    if (mark) gesture = 'mark';
+    else if (gesture === 'aim' && kept && how.confirmFire) gesture = 'confirm';
+    if (gesture === 'aim') aimTo(e);
   });
   canvas.addEventListener('pointermove', (e) => {
     const hovering = pointer === null && e.pointerType === 'mouse';
     if (!hovering && e.pointerId !== pointer) return;
-    if (hovering && gear.hover(e.clientX, e.clientY)) return on.aim(null);
+    if (hovering && gear.hover(e.clientX, e.clientY)) return letGo();
+    // A mouse is held down for a fine aim, as a finger is, and leaves alone one that is kept.
+    if (hovering && (how.fineAim || (kept && how.confirmFire))) return;
+    strayed ||= Math.hypot(e.clientX - start.x, e.clientY - start.y) > STRAY;
     // As from the sling, a drag that starts on a button and leaves it aims.
     if (gesture === 'gear' && gear.move(e.clientX, e.clientY) === 'left') gesture = 'aim';
-    if (gesture === 'mark' && mark && Math.hypot(e.clientX - mark.x, e.clientY - mark.y) > STRAY) gesture = 'aim';
+    if ((gesture === 'mark' || gesture === 'confirm') && strayed) gesture = 'aim';
     // A press on the sling that drags off it becomes an aim.
     if (gesture === 'swap' && !hovering && spotAt(e.clientX, e.clientY) !== 'swap') gesture = 'aim';
-    if (hovering || gesture === 'aim') aimTo(e.clientX, e.clientY);
+    if (hovering || gesture === 'aim') aimTo(e);
+    else last = { x: e.clientX, at: e.timeStamp };
   });
   canvas.addEventListener('pointerup', (e) => {
     if (e.pointerId !== pointer) return;
@@ -93,14 +120,21 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     const spot = spotAt(e.clientX, e.clientY);
     if (gesture === 'gear') {
       gear.up();
-      if (gear.asking) on.aim(null);
-    } else if (gesture === 'mark' && mark) on.read(mark.of);
+      if (gear.asking) letGo();
+    } else if (gesture === 'mark' && mark) on.read(mark);
     else if (gesture === 'swap') on.swap();
     else if (gesture === 'phial' && spot === 'phial') on.phial();
     else if (gesture === 'aim') {
-      const final = aimTo(e.clientX, e.clientY);
-      if (e.pointerType !== 'mouse') on.aim(null);
-      if (final !== null) on.fire(final);
+      const final = aimTo(e);
+      kept = how.confirmFire && final !== null;
+      if (kept) return void (gesture = 'none');
+      if (e.pointerType !== 'mouse' || how.fineAim) on.aim(null);
+      // A finger put down and taken up again has not aimed finely at anything.
+      if (final !== null && (strayed || !how.fineAim)) on.fire(final);
+    } else if (gesture === 'confirm' && on.battle()) {
+      // Too soon, and it goes on being kept.
+      letGo();
+      on.fire(angle);
     }
     gesture = 'none';
   });
@@ -109,7 +143,7 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     pointer = null;
     gesture = 'none';
     gear.drop();
-    on.aim(null);
+    letGo();
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -117,24 +151,26 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
     fine = e.shiftKey;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
-    // 1 to 4 for the rites, 5 to 7 for the items.
+    // 1 to 4 for the rites, 5 to 7 for the items. What is told of the keys is in src/ui/keys.ts.
     const digit = /^[1-7]$/.test(key) ? Number(key) : 0;
-    if (!digit && !['arrowleft', 'arrowright', ' ', 'enter', 's', 'p'].includes(key)) return;
+    if (!digit && !['arrowleft', 'arrowright', 'arrowup', ' ', 'enter', 's', 'q', 'p'].includes(key)) return;
     e.preventDefault();
-    if (key.startsWith('arrow')) {
+    if (key === 'arrowleft' || key === 'arrowright') {
       held.add(e.key);
       return;
     }
     if (e.repeat || on.press()) return;
     if (digit) {
       gear.activate(digit <= 4 ? { kind: 'rite', slot: digit - 1 } : { kind: 'item', item: ITEM_KINDS[digit - 5] });
-      if (gear.asking) on.aim(null);
+      if (gear.asking) letGo();
       return;
     }
     gear.drop();
-    if (key === ' ') on.fire(angle);
-    else if (key === 's') on.swap();
-    else if (key === 'p') on.phial();
+    if (key === ' ' || key === 'arrowup') {
+      kept = false;
+      on.fire(angle);
+    } else if (key === 's') on.swap();
+    else if (key === 'q' || key === 'p') on.phial();
   });
   addEventListener('keyup', (e) => {
     held.delete(e.key);
@@ -147,8 +183,11 @@ export function attachInput(canvas: HTMLCanvasElement, target: InputTarget, on: 
       gear.update(dt);
       const turn = Number(held.has('ArrowRight')) - Number(held.has('ArrowLeft'));
       if (turn === 0) return;
-      angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle + turn * (fine ? TURN_FINE : TURN) * dt));
+      angle = Math.max(-MAX_ANGLE, Math.min(MAX_ANGLE, angle + turn * (fine ? TURN_FINE : TURN) * how.turnSpeed * dt));
       on.aim(angle);
+    },
+    reset() {
+      kept = false;
     },
   };
 }

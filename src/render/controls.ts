@@ -217,7 +217,8 @@ function drawCharge(s: Stage): void {
     ctx.fillRect(r.x - 1, y - 1.5, r.w + 2, 3);
     ctx.fillStyle = reached ? INK.goldBright : INK.ash;
     ctx.fillRect(r.x - 1, y - 0.5, r.w + 2, 1);
-    diamond(ctx, r.x + r.w + 1, y, 3.6);
+    // On the side the rites are.
+    diamond(ctx, s.l.mirrored ? r.x - 1 : r.x + r.w + 1, y, 3.6);
     ctx.fillStyle = reached ? riteColour(rite) : '#3a3338';
     ctx.fill();
     ctx.lineWidth = 1;
@@ -232,9 +233,10 @@ export function drawControls(s: Stage): void {
   if (controls.charge) {
     // A board for them to sit on.
     const last = controls.rites[Math.min(1, controls.rites.length - 1)];
-    const right = Math.min(l.strip.x + l.strip.w + 2, last.x + last.w + 6);
-    const { x, y, h } = controls.charge;
-    plate(ctx, { x: x - 5, y: y - 5, w: right - x + 5, h: h + 10 }, 8);
+    const { x, y, w, h } = controls.charge;
+    const left = l.mirrored ? Math.max(l.strip.x - 2, last.x - 6) : x - 5;
+    const right = l.mirrored ? x + w + 5 : Math.min(l.strip.x + l.strip.w + 2, last.x + last.w + 6);
+    plate(ctx, { x: left, y: y - 5, w: right - left, h: h + 10 }, 8);
     ctx.fillStyle = 'rgba(12,9,12,0.88)';
     ctx.fill();
     ctx.lineWidth = 1;
