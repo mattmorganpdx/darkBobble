@@ -67,6 +67,14 @@ export function moments(game) {
     throw new Error('no floor has three turns');
   };
 
+  const living = (state) => state.battle.enemies.length;
+  const orbs = (state) => state.battle.rows.flat().filter(Boolean).length;
+  /** The most crowded of these: Gloam first, then glass. */
+  const fullest = (states) => states.reduce((a, b) => (living(b) - living(a) || orbs(b) - orbs(a)) > 0 ? b : a);
+  /** From the fifth cycle on there is one more Gloam to a chamber. */
+  const late = () => fullest(game.AREAS.foundry.nodes.filter((n) => game.hasChamber(n) && n.kind !== 'boss').map((n) => hale(begin(saves.inArea('foundry', n.id, { cycle: 5 })))));
+  const bottom = () => fullest([...Array(10).keys()].map((i) => hale(begin(saves.inWell({ ...outside, well: { ...outside.well, lit: 1500 } }, 1500 + i, 1500)))));
+
   const deep = { cleared: ['narthex', 'nave', 'almonry', 'choir-stair'], kindled: ['door-lantern', 'choir-lantern'] };
   const hoard = kitted(withMotes(at('choir-lantern', 'choir-stair', deep), 1240, 18_020), {
     stats: { vigor: 14, might: 12, finesse: 13, insight: 11, attunement: 34, fortune: 12 },
@@ -88,6 +96,8 @@ export function moments(game) {
     'ember bursts': { save: embers, on: 'chamber', worth: (_, events) => count(events, 'pop') + count(events, 'fall') },
     'moths and brood': { save: brood(), on: 'chamber' },
     'three turns': { save: below(), on: 'chamber' },
+    'fifth cycle': { save: late(), on: 'chamber', worth: (_, events) => count(events, 'pop') + count(events, 'fall') },
+    'floor 1500': { save: bottom(), on: 'chamber' },
     map: { save: hoard, on: 'map', tap: 'poor-box' },
     'gear screen': { save: hoard, on: 'map', steps: [toLantern], tap: 'equipment' },
     'gear list': { save: hoard, on: 'map', steps: [toLantern, async (p) => (await p.tap('equipment'), await p.on('equipment'))], tap: 'charm-1' },

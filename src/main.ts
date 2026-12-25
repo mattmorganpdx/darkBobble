@@ -787,7 +787,8 @@ async function start(): Promise<void> {
   if (game) {
     const { area } = game;
     // Not awaited at the top of the module: the chunk imports this one, and would wait for it to be done.
-    await Promise.race([loadAreas([area, ...wallsOf(game)]).catch(() => {}), wait(TITLE_WAITS)]);
+    // The field is the one thing the title has no use for.
+    await Promise.race([loadAreas(areasOf(game).filter((id) => id !== FIELD)).catch(() => {}), wait(TITLE_WAITS)]);
     if (isLoaded(area)) shell.theme = themeAt(game);
   }
   toTitle();
