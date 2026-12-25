@@ -142,7 +142,8 @@ async function play(tools, moment, { screen, rate, mode }) {
       const ms = (name) => (after[name] - before[name]) * 1000;
       parts.tap = { longest: Math.max(0, ...long.map((l) => l.ms)), long: long.length, script: ms('ScriptDuration'), layout: ms('LayoutDuration') + ms('RecalcStyleDuration'), task: ms('TaskDuration'), layouts: after.LayoutCount - before.LayoutCount };
     } else {
-      await player.ready();
+      // Longer than a play would wait: other work on the machine may slow it to a crawl.
+      await page.waitForSelector('#ui[data-busy="false"]', { state: 'attached', timeout: 240_000 });
       const { width } = screen;
       const layout = player.layout(moment.save.battle);
       const target = moment.worth ? (await player.bestShot(moment.worth)).point : { x: width * 0.3, y: layout.vigilY - layout.unit * 3 };
