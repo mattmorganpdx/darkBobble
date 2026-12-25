@@ -62,6 +62,7 @@ On an iPhone the installed game has a save of its own: it does not have what was
 | 22 | Drop as many orbs at once as you can, and burst some burning ones | Not hang | A hitch you can feel, and at what |
 | 23 | Play ten minutes on end | Be warm at most | Hot to hold, and the battery percentage before and after |
 | 24 | Leave the title up for two minutes, and then the phone locked for five | Cool down. No sound while locked | Warmth, sound, or battery lost while locked |
-| 25 | Low power mode on, and play one chamber | Be playable, if less smooth, and as sharp as before | Slow, or soft for good |
+| 25 | In the options, under Motion, set `Light`, then `Fine`, and play a few shots with each | Be softer and smoother with `Light`, sharper with `Fine` | Which of the two you would keep. Put it back to `By itself` after |
+| 26 | Low power mode on, and play one chamber | Be playable, if less smooth, and as sharp as before | Slow, or soft for good |
 
-Steps 20 to 25 are the ones that decide something: nothing we can measure says how fast a real graphics chip fills the screen. If the oldest phone is rough at 20 even after it has softened, open an issue with its model.
+Steps 20 to 26 are the ones that decide something: nothing we can measure says how fast a real graphics chip fills the screen. If the oldest phone is rough at 20 even after it has softened, open an issue with its model.

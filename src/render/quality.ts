@@ -1,8 +1,7 @@
 // How finely the field is drawn. Left to itself it goes by how long frames take: a phone that cannot keep up is given fewer
 // pixels to fill, which is what it is short of, and gets them back once it can.
 
-/** `auto` goes by the frames. The others stay where they are put. */
-export type Quality = 'auto' | 'high' | 'medium' | 'low';
+import type { Quality } from '../core/options';
 
 export interface Level {
   /** Device pixels to a CSS pixel, at most. */
@@ -16,7 +15,7 @@ export const LEVELS: readonly Level[] = [
   { density: 2, particles: 1 },
   { density: 1.5, particles: 0.5 },
 ];
-const LEVEL_OF: Record<Exclude<Quality, 'auto'>, number> = { high: 0, medium: 1, low: 2 };
+const LEVEL_OF: Record<Exclude<Quality, 'auto'>, number> = { high: 0, low: LEVELS.length - 1 };
 
 /** Milliseconds of frames looked at together. */
 const WINDOW = 2000;
@@ -102,7 +101,7 @@ export class Governor {
 let choice: Quality = 'auto';
 let governor = new Governor();
 
-/** For the options screen. Takes effect at the next frame with nothing in the air. */
+/** Set from the options. Takes effect at the next frame with nothing in the air. */
 export function setQuality(next: Quality): void {
   if (next === choice) return;
   choice = next;

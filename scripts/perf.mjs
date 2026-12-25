@@ -5,7 +5,7 @@
 //     --only "fog bank,map"   some of the moments (scripts/perf/moments.mjs)      --runs 3      --slow 4,6
 //     --size 360x640,390x844  screens, at three device pixels to one      --dist DIR    another build
 //     --against DIR           an older build, for a before and after: the two take turns, so whatever else the machine does is shared
-//     --quality high|medium|low|auto     how finely the field is drawn (src/render/quality.ts); high unless told
+//     --quality high|low|auto     how finely the field is drawn (src/render/quality.ts); high unless told
 //     --json FILE             what was measured, beside the tables
 //   node scripts/perf.mjs pictures DIR [--dist DIR]      each moment at fixed times, the same for every build
 //   node scripts/perf.mjs compare DIR DIR                how far two sets of those are apart
@@ -53,6 +53,7 @@ function table(head, rows) {
 
 const found = {};
 const SAVE_KEY = 'ashen-vigil:save';
+const OPTIONS_KEY = 'ashen-vigil:options';
 /** What Chrome's own tools call Fast 3G. */
 const FAST_3G = { offline: false, latency: 562.5, downloadThroughput: (1.6 * 1000 * 1000 * 0.9) / 8, uploadThroughput: (750 * 1000 * 0.9) / 8 };
 
@@ -63,10 +64,11 @@ async function openPage(tools, { screen, save, init = [], before }) {
   const player = new Player(page, tools.game, screen);
   for (const [run, arg] of init) await page.addInitScript(run, arg);
   await page.addInitScript(([key, text]) => text && !localStorage.getItem(key) && localStorage.setItem(key, text), [SAVE_KEY, save && JSON.stringify(save)]);
+  await page.addInitScript(([key, text]) => localStorage.setItem(key, text), [OPTIONS_KEY, JSON.stringify({ quality: values.quality })]);
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   await before?.(page, cdp);
-  await page.goto(`${tools.url}?quality=${values.quality}`);
+  await page.goto(tools.url);
   const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]));
   return { player, page, cdp, metrics, slow: (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate }), close: () => context.close() };
 }

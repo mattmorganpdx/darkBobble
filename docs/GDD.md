@@ -287,5 +287,5 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 - **Installable**: web app manifest and a service worker, playable offline.
 - **Areas load on demand**: the Chapel comes with the game, and each other area is a chunk of its own, fetched when it is about to be needed (`src/areas`). The service worker fetches them all in the background on the first visit, so that the whole game is playable offline after it.
 - Deployed to GitHub Pages from `main`.
-- **Quality**: the field is drawn at up to three device pixels to a CSS pixel, and steps down to two and to one and a half on a phone whose frames run long (`src/render/quality.ts`). What the player chooses goes through `setQuality`.
+- **Quality**: the field is drawn at up to three device pixels to a CSS pixel, and steps down to two and to one and a half on a phone whose frames run long (`src/render/quality.ts`). The options have it: by itself, fine or light.
 - Budgets: under 400 kB of JavaScript, uncompressed, before the title screen (`pnpm check` measures it), 60 fps on a mid-range phone, first paint under a second on a warm cache. `pnpm perf` measures what can be measured without a phone, and `docs/PHONE_CHECK.md` is for the rest.

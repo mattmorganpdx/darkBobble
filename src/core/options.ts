@@ -6,6 +6,10 @@ import type { Levels } from '../audio/types';
 export const MOTIONS = ['auto', 'less', 'all'] as const;
 export type Motion = (typeof MOTIONS)[number];
 
+/** How finely the field is drawn. `auto` is as finely as the phone keeps up with (`src/render/quality.ts`). */
+export const QUALITIES = ['auto', 'high', 'low'] as const;
+export type Quality = (typeof QUALITIES)[number];
+
 /** How fast the sling turns under a fine aim or a held key, as a multiple. */
 export const TURN_SPEED = { least: 0.5, most: 2 };
 
@@ -14,6 +18,7 @@ export interface Options {
   vibration: boolean;
   /** `auto` is whatever the device asks for. */
   motion: Motion;
+  quality: Quality;
   /** Events are played back faster. */
   quick: boolean;
   /** A drag from anywhere turns the sling from where it was, instead of pointing it at the finger. */
@@ -34,6 +39,7 @@ export const DEFAULT_OPTIONS: Options = {
   levels: DEFAULT_LEVELS,
   vibration: true,
   motion: 'auto',
+  quality: 'auto',
   quick: false,
   fineAim: false,
   turnSpeed: 1,
@@ -56,6 +62,7 @@ export function readOptions(raw: unknown): Options {
   const kept = options as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(DEFAULT_OPTIONS)) if (typeof value === 'boolean' && typeof from[key] === 'boolean') kept[key] = from[key];
   if (MOTIONS.includes(from.motion as Motion)) options.motion = from.motion as Motion;
+  if (QUALITIES.includes(from.quality as Quality)) options.quality = from.quality as Quality;
   if (isWithin(from.turnSpeed, TURN_SPEED.least, TURN_SPEED.most)) options.turnSpeed = from.turnSpeed;
   const levels = isRecord(from.levels) ? from.levels : {};
   for (const key of Object.keys(options.levels) as Array<keyof Levels>) {

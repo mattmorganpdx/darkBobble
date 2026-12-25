@@ -6,6 +6,7 @@ const CHANGED: Options = {
   levels: { master: 0.1, sfx: 0, music: 1 },
   vibration: false,
   motion: 'less',
+  quality: 'low',
   quick: true,
   fineAim: true,
   turnSpeed: 1.5,
@@ -28,7 +29,7 @@ describe('readOptions', () => {
     expect(readOptions({ levels: { master: 0.3, sfx: 0.2, music: 0 } })).toEqual({ ...DEFAULT_OPTIONS, levels: { master: 0.3, sfx: 0.2, music: 0 } });
   });
 
-  it.each([[null], ['text'], [[]], [{ levels: 'loud', motion: 'some', turnSpeed: 90, quick: 'yes', fineAim: 1 }], [{ levels: { master: 7, sfx: null, music: '1' }, turnSpeed: null }]])('falls back for %j', (raw) => {
+  it.each([[null], ['text'], [[]], [{ levels: 'loud', motion: 'some', quality: 'best', turnSpeed: 90, quick: 'yes', fineAim: 1 }], [{ levels: { master: 7, sfx: null, music: '1' }, turnSpeed: null }]])('falls back for %j', (raw) => {
     expect(readOptions(raw)).toEqual(DEFAULT_OPTIONS);
   });
 
