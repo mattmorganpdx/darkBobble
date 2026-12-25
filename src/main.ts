@@ -1,17 +1,20 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
-import { areasOf, expectAreas, isLoaded, loadAreas, OATH_BOOK, theWell } from './areas';
-import { createAudio, type Levels } from './audio';
+import { areasOf, expectAreas, isLoaded, loadAreas, OATH_BOOK, OPTIONS, theOptions, theWell } from './areas';
+import { createAudio } from './audio';
 import { AREAS, WORDS } from './data/areas';
 import { OATHS } from './data/oaths';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
+import { look } from './render/look';
 import { PACE } from './render/renderer';
 import { battle } from './sim/battle';
 import type { BattleEvent, BattleState } from './sim/types';
+import { applyOptions, onMotionChange } from './ui/apply';
 import { Chamber } from './ui/chamber';
 import { button, el, wait } from './ui/dom';
 import { equipmentScreen, packList, pickScreen, type Slot } from './ui/equipment';
 import { beyond, isGoods, nameOf, ownName, slingName } from './ui/gear-words';
-import { hintFor, type Hint, isDue, REMNANT_HINT, seen, toggled } from './ui/hints';
+import { AFRESH, hintFor, type Hint, isDue, REMNANT_HINT, seen, silenced } from './ui/hints';
+import { hasKeys } from './ui/keys';
 import { lanternScreen, levelScreen } from './ui/lantern';
 import { MapScreen } from './ui/map';
 import { OriginScreen } from './ui/origins';
@@ -19,8 +22,7 @@ import { oathBook } from './ui/oath-book';
 import { closingScreen, deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
 import { reach } from './ui/reach';
 import { Shell, type Screen } from './ui/shell';
-import { soundSliders } from './ui/sound';
-import { isLasting, loadOptions, openStorage, saveOptions } from './ui/storage';
+import { askToKeep, isLasting, loadOptions, openStorage, saveOptions } from './ui/storage';
 import { titleScreen } from './ui/title';
 import { keeperHere, merchantScreen, smithScreen, talkOf, type Dealing } from './ui/trade';
 import { travelScreen, type Destination } from './ui/travel';
@@ -51,8 +53,12 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).get('demo') === 
 
 const storage = openStorage();
 const options = loadOptions(storage);
-const audio = createAudio({ shotSpeed: PACE.shotSpeed });
-audio.setLevels(options.levels);
+const audio = createAudio({ shotSpeed: () => PACE.shotSpeed * look.pace });
+const apply = (): void => {
+  applyOptions(options, audio);
+  chamber?.resize();
+};
+const keepOptions = (): void => saveOptions(options, storage);
 
 /** Milliseconds the title may be kept back for the walls behind it. */
 const TITLE_WAITS = 400;
@@ -87,7 +93,7 @@ const here = (state: GameState): AreaNode => nodeOf(AREAS[state.area], state.at)
 
 function toTitle(): void {
   audio.music('title');
-  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), sound, well: () => void toWell(toTitle), records: () => void records() }));
+  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), options: () => void openOptions(), well: () => void toWell(toTitle), records: () => void records() }));
 }
 
 async function begin(): Promise<void> {
@@ -132,25 +138,30 @@ function isPlayable(state: GameState, saved: BattleState): boolean {
   }
 }
 
-// Sound, from the title, the map's menu and the pause panel.
+// Options, from the title, the map's menu and the pause panel. `then` is what closing them does.
 
-function sliders(): HTMLElement {
-  const change = (levels: Levels): void => {
-    options.levels = levels;
-    audio.setLevels(levels);
-  };
-  return soundSliders(options.levels, change, () => {
-    saveOptions(options, storage);
-    audio.ui('tap');
-  });
+async function openOptions(then?: () => void): Promise<void> {
+  if (!(await canReach([OPTIONS]))) return then?.();
+  theOptions().optionsSheet({
+    shell,
+    audio,
+    storage,
+    options,
+    apply,
+    keep: keepOptions,
+    game: () => game,
+    hints: (how) => void commit({ ...game!, hints: how === 'off' ? silenced(game!.hints) : AFRESH }),
+    adopt,
+  }, then);
 }
 
-function sound(): void {
-  const close = shell.sheet('Sound', [
-    el('h2', {}, 'Sound'),
-    sliders(),
-    el('div', { class: 'buttons' }, button('Done', () => close(), { cue: 'back', look: 'main', id: 'close' })),
-  ]);
+/** Goes on with a save that has been put in storage, as if the page had just been opened. */
+function adopt(state: GameState): void {
+  game = state;
+  isKept = isLasting(storage);
+  outcome = null;
+  chamber?.close();
+  void start();
 }
 
 // Map.
@@ -176,12 +187,12 @@ function toMap(): void {
 function menu(): void {
   const close = shell.sheet('Menu', [
     el('h2', {}, 'The Vigil waits'),
-    sliders(),
     el(
       'div',
       { class: 'buttons' },
       game!.character.oath !== null && button('Your oath', () => (close(), oathSheet()), { id: 'oath' }),
       button('Records', () => (close(), void records()), { id: 'records' }),
+      button('Options', () => (close(), void openOptions()), { id: 'options' }),
       button('Leave to the title', () => (close(), toTitle()), { cue: 'back', id: 'quit' }),
       button('Go on', () => close(), { look: 'main', id: 'close' }),
     ),
@@ -322,18 +333,26 @@ function toChamber(state: GameState, fight: BattleState): void {
   outcome = null;
   void shell.fadeTo(() => {
     // Made on first use: painting its walls would hold up the title.
-    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)) });
+    chamber ??= new Chamber(canvas, ui, audio, { acted, ended: () => outcome?.(), pause, hint: nextHint, read: (mark) => void commit(read(game!, mark)), showsKeys }, options);
     chamber.open(fight, name, { theme, marks, read: state.read });
     shell.say(`${name}. ${goal}.`);
     return chamber;
   });
 }
 
+/** Once, to whoever is likely to have any. The options have them after that. */
+function showsKeys(): boolean {
+  if (options.keysShown || !hasKeys()) return false;
+  options.keysShown = true;
+  keepOptions();
+  return true;
+}
+
 /** Handed out once, so it is marked as seen when asked for. */
 function nextHint(fight: BattleState): Hint | null {
   const hint = hintFor(game!.hints, fight);
   if (hint) commit({ ...game!, hints: seen(game!.hints, hint) });
-  return hint;
+  return hint?.id === 'aim' && options.confirmFire ? { ...hint, text: 'Drag to aim. Let go, then tap, and the glass flies.' } : hint;
 }
 
 function acted(fight: BattleState, events: BattleEvent[]): void {
@@ -355,7 +374,11 @@ function win(state: GameState, fight: BattleState): void {
     audio.music('victory');
     if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
     shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
-    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => leaveField(won.slain ? toClosing : toMap)));
+    shell.put(victoryScreen({ chamber: node.name, won, relics }, () => {
+      // There is something to lose now.
+      void askToKeep();
+      leaveField(won.slain ? toClosing : toMap);
+    }));
   };
 }
 
@@ -392,16 +415,6 @@ function leaveField(next: () => void): void {
   void shell.settled().then(() => shell.name !== 'chamber' && chamber?.close());
 }
 
-function hintsSwitch(): HTMLElement {
-  const state = el('small', {});
-  const tell = (): void => void (state.textContent = game!.hints.on ? 'On. Press to hide them' : 'Off. Press to be told again from the first');
-  tell();
-  return button([el('span', {}, 'Hints'), state], () => {
-    commit({ ...game!, hints: toggled(game!.hints) });
-    tell();
-  }, { id: 'hints' });
-}
-
 function pause(): void {
   const state = game;
   const fight = state?.battle;
@@ -415,7 +428,7 @@ function pause(): void {
       el('p', { class: 'kind' }, goal),
       el('h2', {}, name),
       // Three turns of the well and the smallest phone leave no room for all of it.
-      el('div', { class: 'yields' }, state.well.run && well().turnsOf(state), sliders()),
+      ...(state.well.run ? [el('div', { class: 'yields' }, well().turnsOf(state))] : []),
       el(
         'div',
         { class: 'buttons' },
@@ -436,7 +449,10 @@ function pause(): void {
             void records(pause);
           }, { id: 'records' }),
         ),
-        hintsSwitch(),
+        button('Options', () => {
+          then = () => {};
+          void openOptions(pause);
+        }, { id: 'options' }),
         button('Abandon the chamber', () => {
           then = () => {};
           void abandon(game!, fight);
@@ -751,6 +767,8 @@ ui.addEventListener('click', (e) => {
 document.addEventListener('visibilitychange', () => (document.hidden ? audio.suspend() : audio.resume()));
 addEventListener(UPDATE_READY, () => shell.offerUpdate(true));
 if (updateReady()) shell.offerUpdate(true);
+onMotionChange(apply);
+apply();
 
 void start();
 

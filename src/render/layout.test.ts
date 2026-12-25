@@ -17,8 +17,8 @@ const apart = (a: Rect, b: Rect): boolean => a.x + a.w <= b.x || b.x + b.w <= a.
 /** From a point to the nearest edge of a rectangle. */
 const away = (r: Rect, x: number, y: number): number => Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
 
-describe.each(screens)('controlsFor at %s', (_, width, height, insets) => {
-  const l = layoutFor(width, height, insets);
+describe.each(screens.flatMap(([name, ...rest]) => [[name, ...rest, false] as const, [`${name}, left-handed`, ...rest, true] as const]))('controlsFor at %s', (_, width, height, insets, mirrored) => {
+  const l = layoutFor(width, height, insets, false, mirrored);
 
   it.each([1, 2, 3, 4])('gives %i rites and every item a place of its own', (rites) => {
     const controls = controlsFor(l, rites, [...ITEM_KINDS]);
@@ -68,6 +68,16 @@ it('shows only what is carried, the wick furthest from the sling', () => {
   const { items } = controlsFor(l, 0, held);
   expect(items.map((i) => i.item)).toEqual(['pitch', 'wick']);
   expect(items[1].x).toBeLessThan(items[0].x);
+});
+
+it('puts for the left hand everything as far to the other side of the sling', () => {
+  const [usual, l] = [layoutFor(390, 844, none), layoutFor(390, 844, none, false, true)];
+  const over = (x: number): number => 2 * usual.sling.x - x;
+  l.next.forEach((n, i) => expect([n.x, n.y]).toEqual([over(usual.next[i].x), usual.next[i].y]));
+  const [a, b] = [controlsFor(usual, 4, [...ITEM_KINDS]), controlsFor(l, 4, [...ITEM_KINDS])];
+  b.rites.forEach((r, i) => expect(r.x).toBeCloseTo(over(a.rites[i].x + r.w)));
+  b.items.forEach((r, i) => expect([r.item, Math.round(r.x)]).toEqual([a.items[i].item, Math.round(over(a.items[i].x + r.w))]));
+  expect(b.charge!.x).toBeGreaterThan(b.rites[0].x);
 });
 
 it.each([[360, 640], [375, 553], [390, 844], [430, 932], [1280, 800]])('keeps the boss bar off the field and everything on the screen at %i x %i', (width, height) => {

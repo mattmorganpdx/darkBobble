@@ -14,6 +14,7 @@ import { marksIn, type Mark } from '../world/messages';
 import type { ActStage } from './acts';
 import { chapel } from './areas/chapel';
 import { marksFor } from './layout';
+import { look } from './look';
 import type { Renderer as RendererType } from './renderer';
 
 /** A canvas that takes every call and draws nothing. */
@@ -209,6 +210,48 @@ describe('Renderer', () => {
     expect(show()['rows'][0][0]).toEqual({ kind: 'stone' });
     expect(own).toHaveBeenCalledOnce();
     delete chapel.traits;
+  });
+
+  it('plays the same events back sooner when that is asked for, and waits for the player no faster', () => {
+    const show = (pace: number) => {
+      look.pace = pace;
+      const state = battle.start(chamberFor(CHAPEL, 'nave', 1), DEFAULT_LOADOUT, { health: 100, phials: 0, curse: 0 }, 3);
+      const renderer = new Renderer(blankCanvas());
+      renderer.load(state, 'here');
+      let frames = 0;
+      for (let turn = 0; turn < 4; turn++) {
+        renderer.play(battle.act(state, { kind: 'fire', angle: 0.3 * turn - 0.4 }));
+        for (; renderer.busy; frames++) renderer.frame(1 / 120);
+      }
+      renderer.frame(0.3);
+      const before = renderer['clock'];
+      renderer.frame(0.5);
+      look.pace = 1;
+      return { frames, waited: renderer['clock'] - before, screen: shown(renderer) };
+    };
+    const [usual, quick] = [show(1), show(1.6)];
+    expect(usual.frames / quick.frames).toBeCloseTo(1.6, 1);
+    expect(quick.waited).toBeCloseTo(0.5);
+    expect(quick.screen).toEqual(usual.screen);
+  });
+
+  it('is calm when that is asked for: nothing slides in, and a flash is soon over', () => {
+    const show = (calm: boolean) => {
+      look.calm = calm;
+      const state = battle.start(chamberFor(CHAPEL, 'narthex', 1), DEFAULT_LOADOUT, { health: 100, phials: 0, curse: 0 }, 3);
+      const renderer = new Renderer(blankCanvas());
+      renderer.load(state, 'here');
+      renderer.frame(0.02);
+      const slid = Math.abs(renderer['scroll'] - state.scroll);
+      renderer['flash'] = 1;
+      for (let i = 0; i < 10; i++) renderer.frame(0.03);
+      look.calm = false;
+      return { slid, flash: renderer['flash'] };
+    };
+    const [usual, calm] = [show(false), show(true)];
+    expect(usual.slid).toBeGreaterThan(1);
+    expect(calm.slid).toBe(0);
+    expect(calm.flash).toBeLessThan(usual.flash / 5);
   });
 
   it('finds the message under a finger, unless something hangs before it', () => {

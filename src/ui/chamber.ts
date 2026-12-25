@@ -1,14 +1,18 @@
 // Plays one battle: input to the sim, the sim's events to the renderer, and the sound as each is shown.
 import type { AudioApi } from '../audio';
+import type { Options } from '../core/options';
 import { attachInput, type Input } from '../input/input';
 import { marksFor } from '../render/layout';
+import { look } from '../render/look';
 import { Renderer, type Place } from '../render/renderer';
 import { battle as sim } from '../sim/battle';
 import { COLS, type BattleEvent, type BattlePhase, type BattleState, type Command } from '../sim/types';
 import type { Mark } from '../world/messages';
 import { PAUSE } from './art';
+import { keepAwake } from './awake';
 import { art, button, el } from './dom';
 import type { Hint } from './hints';
+import { keysList } from './keys';
 import type { Screen } from './shell';
 
 /** A shot released this close to the end of playback, in seconds, is fired when playback ends rather than lost. */
@@ -21,6 +25,8 @@ const AIM_HUM = 0.6;
 const HINT = { least: 2.2, most: 9, between: 0.5 };
 /** Orb diameters between the vigil line and a hint: clear of the chamber's name, which shares the space at first. */
 const HINT_ABOVE_LINE = 1.75;
+/** The least room beside the field, in pixels, that the keys are shown in. */
+const KEYS_ROOM = 250;
 /** Seconds a message from the wall is up, unless a shot takes it away. */
 const READING = 6;
 
@@ -34,6 +40,8 @@ export interface ChamberHooks {
   hint(battle: BattleState): Hint | null;
   /** A message on the wall has been read. */
   read(mark: Mark): void;
+  /** Whether to show the keys now that there is room for them. Asked once for each chamber. */
+  showsKeys(): boolean;
 }
 
 export class Chamber implements Screen {
@@ -48,6 +56,7 @@ export class Chamber implements Screen {
   private quiet = 0;
   private readonly scratched = el('p', { class: 'scratched', role: 'status' });
   private reading = 0;
+  private readonly keys = keysList();
   private state: BattleState | null = null;
   private aim: number | null = null;
   private hum = 0;
@@ -62,13 +71,14 @@ export class Chamber implements Screen {
     private readonly root: HTMLElement,
     private readonly audio: AudioApi,
     private readonly on: ChamberHooks,
+    private readonly options: Readonly<Options>,
   ) {
     this.renderer = new Renderer(canvas);
     this.renderer.banner = false;
     this.renderer.onEvent = (event) => this.shown(event);
     this.pauseButton = button(art(PAUSE), () => on.pause(), { id: 'pause' });
     this.pauseButton.setAttribute('aria-label', 'Pause');
-    this.el = el('div', { class: 'screen chamber' }, this.caption, this.scratched, this.pauseButton);
+    this.el = el('div', { class: 'screen chamber' }, this.caption, this.scratched, this.keys, this.pauseButton);
     this.input = attachInput(canvas, this.renderer, {
       aim: (angle) => {
         if (angle !== this.aim) this.hum = AIM_HUM;
@@ -84,7 +94,7 @@ export class Chamber implements Screen {
       press: () => !this.live,
       battle: () => (this.live && !this.renderer.busy ? this.state : null),
       use: (command) => this.act(command),
-    });
+    }, options);
     addEventListener('resize', () => this.resize());
     addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && this.live) on.pause();
@@ -104,20 +114,24 @@ export class Chamber implements Screen {
     this.paused = false;
     this.pending = null;
     this.aim = null;
+    this.input.reset();
     this.dropHint();
     this.dropMessage();
     this.resize();
     this.renderer.load(state, title, place);
     // A boss's chamber is laid out differently.
     this.arrange();
+    this.keys.hidden = this.renderer.layout.field.x < KEYS_ROOM || !this.on.showsKeys();
     this.el.classList.remove('over');
     this.run();
+    keepAwake(this.options.keepAwake);
   }
 
   /** Stops drawing. The last frame stays on the canvas. */
   close(): void {
     this.state = null;
     this.stop();
+    keepAwake(false);
     this.audio.aim(null);
     this.audio.danger(0);
     delete this.root.dataset.busy;
@@ -129,6 +143,7 @@ export class Chamber implements Screen {
     this.paused = paused;
     this.pending = null;
     this.audio.aim(null);
+    keepAwake(!paused && this.options.keepAwake);
     if (paused) this.stop();
     else {
       // Leave the pause button, or the space bar would press it again.
@@ -164,8 +179,9 @@ export class Chamber implements Screen {
     if (event.kind === 'end') this.on.ended(event.phase);
   }
 
-  private resize(): void {
-    const size = `${innerWidth}x${innerHeight}@${devicePixelRatio}`;
+  /** Call when the window or the look of the field has changed. It costs nothing if neither has. */
+  resize(): void {
+    const size = `${innerWidth}x${innerHeight}@${devicePixelRatio} ${look.bold} ${look.bigSigils} ${look.mirrored}`;
     if (!this.state || size === this.sized) return;
     // The renderer measured the window itself when it was made.
     if (this.sized) this.renderer.resize();
@@ -178,6 +194,7 @@ export class Chamber implements Screen {
   /** Puts the DOM where the canvas has left room for it. */
   private arrange(): void {
     const { hud, field, unit, vigilY } = this.renderer.layout;
+    this.keys.style.left = `${field.x + unit * COLS + 28}px`;
     this.pauseButton.style.cssText = `left:${hud.x + hud.w}px;top:${hud.y}px`;
     this.caption.style.cssText = `left:${field.x}px;width:${unit * COLS}px;top:${vigilY - unit * HINT_ABOVE_LINE}px`;
   }

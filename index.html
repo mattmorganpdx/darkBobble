@@ -21,11 +21,18 @@
       #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
       #ui { position: fixed; inset: 0; pointer-events: none; font-family: Georgia, 'Times New Roman', serif; color: #d8cfc0; }
       #ui:empty::before { content: 'KINDLING...'; position: absolute; inset: 0; display: grid; place-items: center; font: 22px Georgia, serif; letter-spacing: 0.4em; color: #c9a45c; }
+      /* A phone on its side has no room for the shaft. A keyboard that is up leaves more than this. */
+      #turn { display: none; }
+      @media (min-aspect-ratio: 3/2) and (max-height: 480px) and (pointer: coarse) {
+        #turn { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; gap: 10px; text-align: center; background: #0b0a0d; color: #d8cfc0; font: 17px/1.4 Georgia, 'Times New Roman', serif; }
+        #turn b { font-weight: normal; font-size: 24px; letter-spacing: 0.06em; color: #f0d596; }
+      }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="ui"></div>
+    <div id="turn"><b>The shaft goes down</b><span>Please turn the phone upright. Nothing is lost.</span></div>
     <script type="module" src="/src/main.ts"></script>
     <script type="module" src="/src/pwa.ts"></script>
   </body>

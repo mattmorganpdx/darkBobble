@@ -255,13 +255,17 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 - Menus are DOM over the canvas: large touch targets, readable at arm's length.
 - **Audio** is synthesized in the browser: a low drone per area, bell and choir tones, glass sounds for the orbs, a theme per boss. Silent until the first touch.
 - Feedback you can feel: a short vibration on pops, drops and hits where the phone supports it.
-- Options: sound and music levels, vibration, reduced motion, colour-blind sigils larger, left-handed layout.
+- **Options** (`src/core/options.ts`), from the title, the map's menu and the pause panel, kept apart from the save: sound levels, vibration, reduced motion (as the device has it, unless told otherwise), playback 1.6 times as fast, fine aim, tap to fire, left-handed layout, high-contrast orbs, larger sigils, larger text, hints, keeping the screen on. None of them changes what a shot does.
+- **High-contrast orbs** (`src/render/bold.ts`): for each humour a flat glass as light or dark as no other, with a pattern of its own, a thick rim and a white or black sigil. All six must be told apart without colour: look at them with `pnpm shot --screen humours --options '{"boldOrbs":true}' --sight deuteranopia`.
+- Text in the style sheets is sized `calc(16px * var(--type))` up to 19 px, so that larger text reaches it. Canvas text is not.
+- **Off the phone** the field stays a column in the middle. From 960 px wide a screen's card stands beside what it is about, and from 1200 px the pause and the options stand beside the field. A mouse aims by moving and fires by a click. Keys: left and right aim (with shift, slowly), up or space fires, S swaps, 1 to 4 rites, 5 to 7 items, Q a phial, Escape pauses. A phone on its side is asked to turn.
 
 ## 8. Technology
 
 - TypeScript, Vite, Canvas 2D. No runtime dependencies. No downloaded art or audio.
 - **The simulation is pure and deterministic**: no DOM, no clock, seeded randomness. A turn goes in as a command and comes out as a list of events. The renderer plays the events back; bots play thousands of chambers in Node for balance.
 - **Saves** in `localStorage`, versioned and migrated, written after every turn so a closed tab loses nothing.
+- **Backup** (`src/world/backup.ts`): the save as one line of text with a checksum, to a file or copied. It is brought back through the same migrations, and what it replaces is set aside and can be put back. After the first chamber won, the browser is asked to keep what is stored.
 - **Installable**: web app manifest and a service worker, playable offline.
 - **Areas load on demand**: the Chapel comes with the game, and each other area is a chunk of its own, fetched when it is about to be needed (`src/areas`). The service worker fetches them all in the background on the first visit, so that the whole game is playable offline after it.
 - Deployed to GitHub Pages from `main`.

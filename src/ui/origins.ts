@@ -1,5 +1,6 @@
 // Who to be: six cards side by side, to swipe through or to pick from the row of emblems under them.
 import { ORIGINS } from '../data/origins';
+import { look } from '../render/look';
 import { ORIGIN_IDS, STATS, type OriginId } from '../world/types';
 import { PHIAL } from './art';
 import { art, button, el } from './dom';
@@ -78,7 +79,7 @@ export class OriginScreen implements Screen {
   private goTo(i: number): void {
     this.heading = i;
     const card = this.cards[i];
-    this.deck.scrollTo({ left: card.offsetLeft - (this.deck.clientWidth - card.offsetWidth) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    this.deck.scrollTo({ left: card.offsetLeft - (this.deck.clientWidth - card.offsetWidth) / 2, behavior: look.calm ? 'instant' : 'smooth' });
     this.choose(i);
   }
 

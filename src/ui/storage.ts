@@ -1,5 +1,5 @@
 // Storage that never throws, and the options record. The save itself is `src/world/save.ts`.
-import { DEFAULT_LEVELS, type Levels } from '../audio';
+import { readOptions, type Options } from '../core/options';
 import type { StorageLike } from '../world/save';
 
 export const OPTIONS_KEY = 'ashen-vigil:options';
@@ -24,28 +24,37 @@ export function isLasting(storage: StorageLike): boolean {
   }
 }
 
-export interface Options {
-  levels: Levels;
+/** Has the browser promised to keep what is stored, however short of room it is? `null` if it does not say. */
+export async function isKeptForGood(): Promise<boolean | null> {
+  try {
+    return await navigator.storage.persisted();
+  } catch {
+    return null;
+  }
+}
+
+let isAsked = false;
+
+/** Asks for that promise, unless it has been given. Some browsers ask the player, so once is enough; others make up their own mind. */
+export async function askToKeep(): Promise<void> {
+  if (isAsked) return;
+  isAsked = true;
+  if ((await isKeptForGood()) === false) await navigator.storage.persist().catch(() => {});
 }
 
 export function loadOptions(storage: StorageLike): Options {
-  const levels = { ...DEFAULT_LEVELS };
   try {
-    const saved = JSON.parse(storage.getItem(OPTIONS_KEY) ?? '{}')?.levels ?? {};
-    for (const key of Object.keys(levels) as Array<keyof Levels>) {
-      const value: unknown = saved[key];
-      if (typeof value === 'number' && value >= 0 && value <= 1) levels[key] = value;
-    }
+    return readOptions(JSON.parse(storage.getItem(OPTIONS_KEY) ?? 'null'));
   } catch {
     // Unreadable options are not worth more than the defaults.
+    return readOptions(null);
   }
-  return { levels };
 }
 
 export function saveOptions(options: Options, storage: StorageLike): void {
   try {
     storage.setItem(OPTIONS_KEY, JSON.stringify(options));
   } catch {
-    // Full or blocked: the levels still hold until the page closes.
+    // Full or blocked: they still hold until the page closes.
   }
 }
