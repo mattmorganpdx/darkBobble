@@ -245,6 +245,8 @@ async function run() {
   });
   await page.reload();
   await page.waitForFunction(() => window.applyUpdate, null, { timeout: 15_000 });
+  // What the title fetches ahead would be cut short by the reload, and be taken for a failure.
+  await page.waitForLoadState('networkidle');
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.applyUpdate())]);
   await assertBooted(page, takeErrors, 'second');
   const cacheNames = await page.evaluate(() => caches.keys());
