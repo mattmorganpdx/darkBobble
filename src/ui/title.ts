@@ -1,4 +1,4 @@
-import { AREAS } from '../data/areas';
+import { sketchOf } from '../data/areas';
 import type { GameState } from '../world/types';
 import { lanternArt } from './art';
 import { art, button, el } from './dom';
@@ -12,7 +12,7 @@ export interface TitleActions {
 }
 
 export function titleScreen(saved: GameState | null, on: TitleActions): Screen {
-  const where = saved && AREAS[saved.area];
+  const where = saved && sketchOf(saved.area);
   return {
     name: 'title',
     cloth: true,

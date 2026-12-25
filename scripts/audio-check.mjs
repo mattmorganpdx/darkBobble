@@ -46,6 +46,7 @@ try {
 
   await page.evaluate(
     async ({ MUSIC_SECONDS }) => {
+      await import('/src/areas/every.ts');
       const { Rig } = await import('/src/audio/rig.ts');
       const { CuePlayer } = await import('/src/audio/cue-player.ts');
       const { MusicPlayer } = await import('/src/audio/music-player.ts');

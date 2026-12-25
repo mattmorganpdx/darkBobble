@@ -1,13 +1,12 @@
 // What must be true of the looks and the sounds of every registered area. docs/AREAS.md points here.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import * as sounds from '../../audio/areas/registry';
+import { trackOf } from '../../audio/tracks';
 import { rngOf } from '../../core/rng';
 import { ENEMIES } from '../../data/enemies';
 import { REGISTERED } from '../../testing/areas';
 import { shapeCells } from '../../sim/grid';
 import { cellCentre } from '../../sim/types';
 import { artOf, figureOf, themeOf } from './index';
-import * as themes from './registry';
 
 /** Counts what is drawn, and draws nothing. */
 let drawn = 0;
@@ -37,8 +36,9 @@ it('an area nobody has painted looks like the Chapel, and an enemy or a person l
 
 describe.each(REGISTERED.map((area) => [area.id, area] as const))('%s', (id, area) => {
   it('has a theme and music of its own', () => {
-    expect(Object.keys(themes)).toContain(area.theme);
-    expect(Object.keys(sounds)).toContain(area.theme);
+    // One without has the Chapel's.
+    expect(themeOf(area.theme) === themeOf('chapel')).toBe(area.theme === 'chapel');
+    expect(trackOf(area.theme, 'explore')).toBe(area.theme);
   });
 
   it('has a portrait for every enemy in it, in every phase, and for every keeper', async () => {

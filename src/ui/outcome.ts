@@ -1,7 +1,7 @@
 // What is laid over the field when a chamber ends.
 import { WORDS } from '../data/areas';
 import type { RelicKind } from '../sim/types';
-import type { AreaDef, Died, Finished, Found, GameState } from '../world/types';
+import type { AreaSketch, Died, Finished, Found, GameState } from '../world/types';
 import { button, el } from './dom';
 import { itemArt } from './gear-art';
 import { effectsOf, foundLines } from './gear-words';
@@ -83,7 +83,7 @@ export interface ClosingActions {
  * After a boss: what became of it, how the Vigil has gone so far, and the way down, to `below` if there is anything there. The
  * area stays open. After the last boss it is the ending, and the way back to the top.
  */
-export function closingScreen({ area, character, tally, cycle }: GameState, below: AreaDef | null, on: ClosingActions): Screen {
+export function closingScreen({ area, character, tally, cycle }: GameState, below: AreaSketch | null, on: ClosingActions): Screen {
   const { epitaph, descent, ending } = WORDS[area];
   const end = below ? undefined : ending;
   const onward = (label: string, note: string, go: () => void, id: string): HTMLElement =>

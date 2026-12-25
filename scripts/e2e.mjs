@@ -383,6 +383,105 @@ async function turned({ open, game }) {
   pass('the last boss slain, the ending read, and the second cycle begun');
 }
 
+/** An area whose chunk is slow, or does not come: nothing is lost, and the player stays where they are until it does. */
+async function unreachable({ open, game }) {
+  const saves = makeSaves(game);
+  const below = game.areaBelow('chapel');
+  const { arrival } = game.WORDS[below.id];
+  const boss = game.AREAS.chapel.nodes.find((n) => n.kind === 'boss');
+  const all = game.AREAS.chapel.nodes.filter((n) => game.hasChamber(n)).map((n) => n.id);
+  const atTheDoor = saves.at(boss.id, 'bell-rope', { cleared: all, slain: [boss.boss] });
+  const player = await open({ screen: { width: 360, height: 640 }, scale: 1 });
+  const { page } = player;
+  const chunk = `**/assets/${below.id}-*.js`;
+  const panel = (text) => page.locator('.panel', { hasText: text }).waitFor();
+  const REFUSED = 'The light does not reach';
+
+  await page.route(chunk, (route) => route.abort());
+  await player.replaceSave(atTheDoor);
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('go');
+  await panel(REFUSED);
+  await checkTargets(player, 'an area that did not come, at 360x640');
+  await player.tap('no');
+  assert.equal(await page.locator('.panel').count(), 0);
+  await player.tap('go');
+  await panel(REFUSED);
+  await player.tap('yes');
+  // Asked for twice, it may be a new version's doing.
+  await page.locator('[data-id=yes]', { hasText: 'Reload' }).waitFor();
+  assert.deepEqual(await player.save(), atTheDoor, 'the save moved without the area');
+  await Promise.all([page.waitForEvent('load'), player.tap('yes')]);
+  await player.on('title');
+  assert.deepEqual(await player.save(), atTheDoor, 'the save did not outlast the reload');
+  pass('a descent that could not be made changed nothing');
+
+  await page.unroute(chunk);
+  let letThrough;
+  const held = new Promise((done) => (letThrough = done));
+  await page.route(chunk, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('go');
+  await panel('The way is long');
+  await checkTargets(player, 'waiting for an area at 360x640');
+  await player.tap('stay');
+  assert.deepEqual(await player.save(), atTheDoor);
+  await player.tap('go');
+  await panel('The way is long');
+  letThrough();
+  await player.on('lantern');
+  await page.getByText(arrival[0]).waitFor();
+  assert.equal((await player.save()).area, below.id);
+  await page.unroute(chunk);
+  pass('waited for a slow one, and went down when it came');
+
+  // A battle there, and a Lantern there, from a page that has not loaded it.
+  const first = below.nodes.find((n) => game.hasChamber(n));
+  const fighting = saves.begin(saves.inArea(below.id, first.id));
+  await page.route(chunk, (route) => route.abort());
+  await player.replaceSave(fighting);
+  await player.tap('continue');
+  await panel(REFUSED);
+  await player.tap('no');
+  assert.equal(await page.getAttribute('#ui', 'data-screen'), 'title');
+  assert.deepEqual(await player.save(), fighting, 'the battle was lost with the area');
+  await player.tap('continue');
+  await panel(REFUSED);
+  await page.unroute(chunk);
+  await player.tap('yes');
+  await player.on('chamber');
+  await player.ready();
+  assert.deepEqual((await player.save()).battle, fighting.battle);
+
+  const atALantern = saves.progressed(saves.at('door-lantern', null), { kindled: [below.start] }, below.id);
+  await page.route(chunk, (route) => route.abort());
+  await player.replaceSave(atALantern);
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('door-lantern');
+  await player.tap('go');
+  await player.on('lantern');
+  await player.tap('travel');
+  await player.on('travel');
+  await player.tap(`to-${below.start}`);
+  await player.tap('confirm');
+  await panel(REFUSED);
+  await page.unroute(chunk);
+  await player.tap('no');
+  assert.deepEqual(await player.save(), atALantern, 'the player left a Lantern for one that is not there');
+  await player.tap('confirm');
+  await player.on('lantern');
+  assert.deepEqual([(await player.save()).area, (await player.save()).at], [below.id, below.start]);
+  // What was refused is in the console, and nothing else is.
+  assert.deepEqual(player.errors.filter((e) => !/net::ERR_FAILED/.test(e)), [], 'the page had errors without an area');
+  pass('neither a battle nor a Lantern in an area that did not come was lost');
+}
+
 /** With a second area under the first: down to it, and back up by the light. */
 async function below({ open, game }) {
   const saves = makeSaves(game);
@@ -760,6 +859,7 @@ const started = Date.now();
 try {
   await withGame(run);
   await withGame(turned);
+  await withGame(unreachable);
   await withGame(below, { proving: true });
   console.log(`e2e passed in ${Math.round((Date.now() - started) / 1000)} s`);
 } catch (error) {

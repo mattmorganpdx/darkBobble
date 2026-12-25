@@ -1,4 +1,5 @@
 // The game's flow: which screen is up, what a press on it does to the run, and when that is saved.
+import { areasOf, expectAreas, isLoaded, loadAreas } from './areas';
 import { createAudio, type Levels } from './audio';
 import { AREAS, WORDS } from './data/areas';
 import { applyUpdate, UPDATE_READY, updateReady } from './pwa';
@@ -14,9 +15,10 @@ import { lanternScreen, levelScreen } from './ui/lantern';
 import { MapScreen } from './ui/map';
 import { OriginScreen } from './ui/origins';
 import { closingScreen, deathScreen, foundList, TOLD_AFTER, victoryScreen } from './ui/outcome';
+import { reach } from './ui/reach';
 import { Shell, type Screen } from './ui/shell';
 import { soundSliders } from './ui/sound';
-import { loadOptions, openStorage, saveOptions } from './ui/storage';
+import { isLasting, loadOptions, openStorage, saveOptions } from './ui/storage';
 import { titleScreen } from './ui/title';
 import { keeperHere, merchantScreen, smithScreen, talkOf, type Dealing } from './ui/trade';
 import { travelScreen, type Destination } from './ui/travel';
@@ -30,7 +32,7 @@ import { die, enterChamber, finishChamber, newGame, raise, rest, retreat } from 
 import { marksIn, read } from './world/messages';
 import { isKindled, progressIn } from './world/progress';
 import { load, save } from './world/save';
-import { crossTo, descend, wayDown } from './world/travel';
+import { crossTo, descend, litLanterns, wayDown } from './world/travel';
 import type { AreaNode, Arrived, Character, GameState, Item, OriginId, Stat, Travelled } from './world/types';
 import { callOn, giveTo, meet, wandererAt } from './world/wanderers';
 import './ui/ui.css';
@@ -45,17 +47,26 @@ const options = loadOptions(storage);
 const audio = createAudio({ shotSpeed: PACE.shotSpeed });
 audio.setLevels(options.levels);
 
+/** Milliseconds the title may be kept back for the walls behind it. */
+const TITLE_WAITS = 400;
+
 const shell = new Shell(ui, applyUpdate);
 let game = load(storage);
-if (game) shell.theme = AREAS[game.area].theme;
+/** Whether the save in storage is the game as it is. */
+let isKept = game !== null && isLasting(storage);
 
 /** Every change to the run goes through here, so a closed tab loses nothing. */
 function commit(next: GameState): GameState {
   game = next;
   shell.theme = AREAS[next.area].theme;
-  if (!save(next, storage)) shell.say('This browser is not keeping your save.');
+  const isSaved = save(next, storage);
+  isKept = isSaved && isLasting(storage);
+  if (!isSaved) shell.say('This browser is not keeping your save.');
   return next;
 }
+
+/** To be asked, and answered with yes, before anything is done that needs an area other than the one the player is in. */
+const canReach = (areas: string[]): Promise<boolean> => reach(shell, areas, () => (isKept ? applyUpdate : null));
 
 const here = (state: GameState): AreaNode => nodeOf(AREAS[state.area], state.at);
 
@@ -63,7 +74,7 @@ const here = (state: GameState): AreaNode => nodeOf(AREAS[state.area], state.at)
 
 function toTitle(): void {
   audio.music('title');
-  void shell.fadeTo(() => titleScreen(game, { resume, begin: () => void begin(), sound }));
+  void shell.fadeTo(() => titleScreen(game, { resume: () => void resume(), begin: () => void begin(), sound }));
 }
 
 async function begin(): Promise<void> {
@@ -89,8 +100,9 @@ function beginAs(origin: OriginId): void {
   toMap();
 }
 
-function resume(): void {
-  if (!game) return;
+async function resume(): Promise<void> {
+  if (!game || !(await canReach(areasOf(game)))) return;
+  shell.theme = AREAS[game.area].theme;
   if (!game.battle) return toMap();
   if (isPlayable(game, game.battle)) return toChamber(game, game.battle);
   // Saved by a version whose battles this one cannot read. The chamber can be entered afresh.
@@ -139,6 +151,9 @@ function mapOf(state: GameState): Screen {
 
 function toMap(): void {
   audio.music(AREAS[game!.area].theme, 'explore');
+  const boss = AREAS[game!.area].nodes.find((n) => n.kind === 'boss');
+  const below = boss && wayDown(game!, boss);
+  if (below) expectAreas([below.id]);
   void shell.fadeTo(() => mapOf(game!));
 }
 
@@ -184,7 +199,10 @@ async function speak(steps: Travelled[]): Promise<void> {
 
 /** Down the stair behind a dead boss's door, to a Lantern that takes light as the player comes to it. */
 async function goDown(steps: Travelled[]): Promise<void> {
-  const down = descend(steps.length > 0 ? steps[steps.length - 1].state : game!);
+  const from = steps.length > 0 ? steps[steps.length - 1].state : game!;
+  const below = wayDown(from, here(from));
+  if (!below || !(await canReach([below.id]))) return;
+  const down = descend(from);
   if (!down) return;
   audio.ui('travel');
   await map?.walk(steps);
@@ -302,7 +320,9 @@ function win(state: GameState, fight: BattleState): void {
 
 function toClosing(): void {
   audio.music(canTurn(game!, here(game!)) ? 'title' : 'lantern');
-  void shell.fadeTo(() => closingScreen(game!, wayDown(game!, here(game!)), { descend: () => void goDown([]), turn: goUp, stay: toMap }));
+  const below = wayDown(game!, here(game!));
+  if (below) expectAreas([below.id]);
+  void shell.fadeTo(() => closingScreen(game!, below, { descend: () => void goDown([]), turn: goUp, stay: toMap }));
 }
 
 function goBack(state: GameState, fight: BattleState): void {
@@ -406,12 +426,18 @@ function toLantern(news: string[] = [], kindling = false): void {
 }
 
 const lanternOf = (news: string[], kindling = false): Screen =>
-  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, travel: () => void shell.fadeTo(() => travelOf(null)), leave: toMap });
+  lanternScreen(game!, news, kindling, { rest: takeRest, levelUp: () => void shell.fadeTo(() => levelOf('vigor')), equip: toEquipment, travel: toTravel, leave: toMap });
+
+function toTravel(): void {
+  expectAreas(litLanterns(game!).map(({ area }) => area.id));
+  void shell.fadeTo(() => travelOf(null));
+}
 
 const travelOf = (chosen: Destination | null): Screen =>
   travelScreen(game!, chosen, {
     choose: (to) => shell.put(travelOf(to)),
-    go({ area, node }) {
+    async go({ area, node }) {
+      if (!(await canReach([area]))) return;
       const crossed = crossTo(game!, area, node);
       if (!crossed) return;
       audio.ui('travel');
@@ -595,7 +621,18 @@ document.addEventListener('visibilitychange', () => (document.hidden ? audio.sus
 addEventListener(UPDATE_READY, () => shell.offerUpdate(true));
 if (updateReady()) shell.offerUpdate(true);
 
-toTitle();
+void start();
+
+/** The walls behind the title are those of the area the save is in, if they are there soon enough. */
+async function start(): Promise<void> {
+  if (game) {
+    const { area } = game;
+    // Not awaited at the top of the module: the chunk imports this one, and would wait for it to be done.
+    await Promise.race([loadAreas(areasOf(game)).catch(() => {}), wait(TITLE_WAITS)]);
+    if (isLoaded(area)) shell.theme = AREAS[area].theme;
+  }
+  toTitle();
+}
 
 if (import.meta.env.DEV) {
   Object.assign(window, {

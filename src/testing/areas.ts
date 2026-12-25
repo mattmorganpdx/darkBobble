@@ -1,10 +1,10 @@
 // Every area for the tests to go through: the registered ones, and the proving ground, which has all that they do not yet.
-import { areasInOrder, AREAS, enlist } from '../data/areas';
+import { areaOf, areasInOrder, AREAS, enlist } from '../data/areas';
 import { hasChamber } from '../world/area';
 import type { AreaDef } from '../world/types';
 import { proving } from './proving';
 
-export const REGISTERED = areasInOrder();
+export const REGISTERED = areasInOrder().map(({ id }) => areaOf(id));
 enlist(proving());
 export const PROVING = AREAS.proving;
 export const EVERY_AREA = [...REGISTERED, PROVING];

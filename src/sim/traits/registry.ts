@@ -1,4 +1,5 @@
-// Every trait, by its id. One line for each, under the area that brought it, so that areas can be added side by side.
+// Every trait, by its id. Only its names are used by the game: each trait is loaded with its area, which lists it in
+// `src/areas/<id>.ts`. One line for each, under the area that brought it, so that areas can be added side by side.
 // 1. The Sunken Chapel
 export { shed } from './shed';
 // 2. The Tallow Catacombs

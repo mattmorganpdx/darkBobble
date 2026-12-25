@@ -1,4 +1,5 @@
 // What the balance run needs from the game, in one module for Vite to load.
+import '../../src/areas/every';
 export { rngOf } from '../../src/core/rng';
 export { AREAS } from '../../src/data/areas';
 export { CHARMS } from '../../src/data/charms';

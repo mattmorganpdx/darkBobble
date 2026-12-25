@@ -7,9 +7,10 @@ export const PHONE = { width: 390, height: 844 };
 const SAVE_KEY = 'ashen-vigil:save';
 
 /** The game's modules, loaded from source. */
-async function loadModules() {
+export async function loadModules() {
   const vite = await createServer({ server: { middlewareMode: true, ws: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
   const load = (path) => vite.ssrLoadModule(path);
+  await load('/src/areas/every.ts');
   const [sim, ...rest] = await Promise.all(
     ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
@@ -21,7 +22,7 @@ const PROVING_DIR = 'node_modules/.proving';
 
 /**
  * Runs `play` with a page factory, and closes everything after it. With `proving`, the game is built again with a second
- * area under the Chapel, which is in no registry, and both the page and Node have that one.
+ * area under the Chapel, which is not in `src/areas`, and both the page and Node have that one.
  * @param {(tools: { open: (options?: object) => Promise<Player>, game: Record<string, any> }) => Promise<void>} play
  */
 export async function withGame(play, { proving = false } = {}) {

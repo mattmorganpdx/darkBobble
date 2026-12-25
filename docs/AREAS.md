@@ -1,6 +1,6 @@
 # Making an area
 
-Everything about one area lives in files under its own id, and each registry lists it in one line. Two areas can be built at the same time without touching the same files. The Sunken Chapel (`chapel`) is the worked example of all of it: read it beside this.
+Everything about one area lives in files under its own id, and each registry lists it in one line. All of it is one chunk, loaded when the player is about to need it (§2). Two areas can be built at the same time without touching the same files. The Sunken Chapel (`chapel`) is the worked example of all of it: read it beside this.
 
 The ids are settled, because stories already point at them: `catacombs` (depth 2), `archive` (3), `gardens` (4), `foundry` (5), `throne` (6).
 
@@ -19,6 +19,7 @@ The ids are settled, because stories already point at them: `catacombs` (depth 2
 | `src/render/areas/<id>/index.ts` | The `AreaTheme`: those three, the accents, and if wanted, map icons and how its traits look |
 | `src/audio/areas/<id>.ts` | The `AreaSound`: its music, its boss's, and any sounds its enemies have of their own |
 | `src/sim/traits/<name>.ts` and `<name>.test.ts` | A rule that belongs to its boss, if there is one (§5) |
+| `src/areas/<id>.ts` | All of the above in one `parcel`: the pack, the theme, the sound and the traits (§2) |
 | `src/data/wanderers/<id>.ts` | Someone new, if they are first met here (§7) |
 
 An area that exists before its folder does may have its gear waiting in `src/data/areas/<id>-gear.ts` or `src/data/areas/<id>/gear.ts`. Move it into the folder with `git mv` and use it.
@@ -31,13 +32,30 @@ Each has a numbered comment for each area. Put your line under your own comment 
 
 | Registry | Line |
 |---|---|
-| `src/data/areas/registry.ts` | `export { catacombs } from './catacombs';` |
-| `src/render/areas/registry.ts` | `export { catacombs } from './catacombs';` |
-| `src/audio/areas/registry.ts` | `export { catacombs } from './catacombs';` |
+| `src/areas/index.ts` | `catacombs: () => import('./catacombs'),` |
+| `src/areas/every.ts` | An `import`, and its place in the list |
 | `src/sim/traits/registry.ts` | `export { toll } from './toll';` for each trait |
 | `src/data/wanderers/registry.ts` | `export { someone } from './someone';` for each wanderer |
 
-The name exported from the render and audio folders is the area's `theme`. Until they exist the area looks and sounds like the Chapel, and an enemy without a portrait is soot with too many eyes, so the data can be played first and painted after.
+Then `pnpm test -u`, which writes `src/data/areas/sketches.json`. Do it again whenever a place in the area is added, moved in the list or renamed: a test fails until you do.
+
+The parcel puts the area's looks and music under its `theme`. Leave `theme` and `sound` out of it until they exist: the area looks and sounds like the Chapel, and an enemy without a portrait is soot with too many eyes, so the data can be played first and painted after.
+
+### What is loaded when
+
+The Chapel is in the main chunk. Every other area is a chunk of its own, and until it is loaded the game has only its **sketch**: id, name, depth, theme, and the id, kind and name of each place. That is enough to read a save, name the area and find the way to it.
+
+| | Loaded areas | Every area |
+|---|---|---|
+| Ask | `AREAS[id]`, `WORDS[id]`, `ENEMIES[def]`; `areaOf(id)` throws if it is not there | `sketchOf(id)`, `areasInOrder()`, `areaBelow(id)`, `litLanterns(state)` |
+
+- `src/sim` and `src/world` never load anything. They read those tables, and it is for the shell to have filled them.
+- **Before** changing the state to one that needs an area, `src/main.ts` asks `await canReach([id, ...])`. It loads what is missing, tells the player if it takes long or fails, and gives back `false` if they are to stay where they are. Then nothing may be changed, so that a save is never in an area that could not be had. A mode that mixes areas asks for all of them.
+- `areasOf(state)` in `src/areas/index.ts` is what a saved state needs before it can go on. Whatever else comes to need more says so there.
+- `expectAreas([id])` loads what will soon be wanted, and says nothing if it cannot.
+- Without a screen, `await loadAreas([id, ...])` rejects if one cannot be had, and may be called again.
+- In Node every area is loaded: `src/areas/every.ts` does it for the tests and the scripts. The game must not import it.
+- Nothing outside an area's own files may import from them, or they are in the main chunk again. `pnpm size` prints what is in which, and `pnpm check` fails if what loads before the title is over the budget in GDD §8.
 
 ## 3. Numbers
 
@@ -76,7 +94,7 @@ Patterns of actions and phases as in GDD §4. Besides those, each of these is on
 | `poses: 'motes'` | On screen it is that relic, with no intent shown, until its first phase. `belowHealth: 0.99` ends it at the first blow |
 | `shears: 3.4` | While it lives the aim guide is no longer than this, and shows no bounce |
 
-An area's chambers may use enemies from any other area by id. The scale is that of where they are met.
+An area's chambers may use the Chapel's enemies by id, since the Chapel is always loaded. Those of other areas may not be there. The scale is that of where they are met.
 
 Give a new enemy one idea. Say in a comment above it what the player is to learn from it.
 
@@ -176,10 +194,10 @@ The `throne` is marked `last` in its `AreaDef`, and has `ending` in its words. W
 
 | Run | It checks, for every registered area by itself |
 |---|---|
-| `pnpm check` | Types and the build. `src/world/areas.test.ts`: the map, the words, the loot, the wanderers' places, and 250 clots of every chamber. `src/sim/gloam.test.ts`: random battles leave the board whole. `src/render/renderer.test.ts` and `foes.test.ts`: the screen keeps up with the sim from its events. `src/render/areas/areas.test.ts`: a portrait for every enemy in every phase, the walls and the map at three sizes. `src/audio/score.test.ts`: the music |
+| `pnpm check` | Types, the build and its size. `src/areas/areas.test.ts`: that the area has all it needs with only the Chapel beside it. `src/world/areas.test.ts`: the map, the words, the loot, the wanderers' places, and 250 clots of every chamber. `src/sim/gloam.test.ts`: random battles leave the board whole. `src/render/renderer.test.ts` and `foes.test.ts`: the screen keeps up with the sim from its events. `src/render/areas/areas.test.ts`: a portrait for every enemy in every phase, the walls and the map at three sizes. `src/audio/score.test.ts`: the music |
 | `pnpm balance --area <id>` | Win rates at the level it is made for, and what a pass is worth |
 | `pnpm audio-check` | Every track, and every sound of an enemy's own, for loudness |
 | `pnpm shot --area <id> --all` | A picture of the map, every chamber, every person and the ending, in `shots/<id>`. Look at them |
 | `pnpm e2e` and `pnpm check:offline` | That the game still plays |
 
-`src/testing/proving.ts` is an area in no registry, with one of everything. `VITE_PROVING=1 pnpm dev` puts it under the Chapel, and `pnpm shot --proving --area proving --all` takes its picture.
+`src/testing/proving.ts` is an area that is not in `src/areas`, with one of everything. `VITE_PROVING=1 pnpm dev` puts it under the Chapel, and `pnpm shot --proving --area proving --all` takes its picture.

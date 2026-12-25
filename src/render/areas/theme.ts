@@ -32,7 +32,7 @@ export interface Accents {
   seam: string;
 }
 
-/** How an area looks. Everything about one area is in `src/render/areas/<id>`, and one line in ./registry lists it. */
+/** How an area looks. Everything about one area is in `src/render/areas/<id>`, and `src/areas/<id>.ts` loads it. */
 export interface AreaTheme {
   /** By enemy def id. One without a portrait is painted as soot with too many eyes. */
   portraits: Record<string, PortraitArt>;

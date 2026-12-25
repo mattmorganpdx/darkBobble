@@ -1,7 +1,8 @@
 // What must be true of every area, registered or yet to come. docs/AREAS.md points here.
 import { describe, expect, it } from 'vitest';
+import { PARCELS } from '../areas/every';
 import { WORDS } from '../data/areas';
-import * as packs from '../data/areas/registry';
+import { chapel } from '../data/areas/chapel';
 import { DEPTHS } from '../data/tuning-world';
 import { ENEMIES } from '../data/enemies';
 import { WANDERERS } from '../data/wanderers';
@@ -22,9 +23,10 @@ describe('the registry', () => {
   it('has one area at each depth, no two with the same id, and no enemy twice', () => {
     expect(new Set(REGISTERED.map((a) => a.depth)).size).toBe(REGISTERED.length);
     for (const { depth } of REGISTERED) expect(depth >= 1 && depth <= DEPTHS.length && Number.isInteger(depth)).toBe(true);
-    const enemies = Object.values(packs).flatMap((pack) => pack.enemies.map((e) => e.id));
+    const packs = [chapel, ...PARCELS.map((parcel) => parcel.pack)];
+    const enemies = packs.flatMap((pack) => pack.enemies.map((e) => e.id));
     expect(new Set(enemies).size).toBe(enemies.length);
-    expect(Object.values(packs).map((pack) => pack.area.id)).toEqual(expect.arrayContaining(REGISTERED.map((a) => a.id)));
+    expect(packs.map((pack) => pack.area.id)).toEqual(expect.arrayContaining(REGISTERED.map((a) => a.id)));
   });
 });
 

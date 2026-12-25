@@ -1,4 +1,4 @@
-// Proves the built game installs, boots with the server gone, and picks up a new deploy.
+// Proves the built game installs, boots with the server gone, goes down into areas it has never shown, and picks up a new deploy.
 // Usage: pnpm check:offline
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { build, preview } from 'vite';
+import { loadModules, makeSaves, Player } from './lib/game.mjs';
 import { writeWorker } from './pwa/precache.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -111,6 +112,45 @@ async function checkManifest(page, url) {
   pass('Chrome finds nothing against installing it');
 }
 
+/** With the server gone: down from the Chapel into the next area and a chamber there, and then a save in each of the others. */
+async function goBelow(page, takeErrors, game) {
+  const saves = makeSaves(game);
+  const player = new Player(page, game, page.viewportSize());
+  const boss = game.AREAS.chapel.nodes.find((n) => n.kind === 'boss');
+  const [below, ...deeper] = game.areasInOrder().slice(1);
+  const cameByWorker = async (id) => {
+    const { scripts } = await page.evaluate(pageState);
+    const chunk = scripts.find(({ url }) => new URL(url).pathname.includes(`/assets/${id}-`));
+    assert.ok(chunk?.viaWorker, `${id} is not a chunk that came from the worker: ${JSON.stringify(scripts)}`);
+  };
+
+  await player.replaceSave(saves.at(boss.id, 'bell-rope', { slain: [boss.boss], cleared: game.AREAS.chapel.nodes.filter(game.hasChamber).map((n) => n.id) }));
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('go');
+  await player.on('lantern');
+  assert.equal((await player.save()).area, below.id);
+  await cameByWorker(below.id);
+  const first = below.nodes.find(game.hasChamber);
+  await player.replaceSave(saves.begin(saves.inArea(below.id, first.id)));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await player.ready();
+  assert.ok((await player.save()).battle.turn > 0, 'no shot was taken');
+  pass(`offline, down to ${below.name} and a shot in ${first.name}`);
+
+  for (const { id, start, name } of deeper) {
+    await player.replaceSave(saves.inArea(id, start));
+    await player.tap('continue');
+    await player.on('map');
+    await cameByWorker(id);
+    pass(`offline, a save in ${name}`);
+  }
+  assert.deepEqual(takeErrors(), [], 'an area had errors offline');
+}
+
 async function run() {
   await build({ root, logLevel: 'warn', build: { outDir, emptyOutDir: true } });
   const url = await serve();
@@ -137,6 +177,13 @@ async function run() {
   await page.goto(`${url.href}?source=homescreen`);
   await assertBooted(page, takeErrors, 'first');
   pass('boots offline with the server stopped');
+
+  const { modules, close } = await loadModules();
+  try {
+    await goBelow(page, takeErrors, modules);
+  } finally {
+    await close();
+  }
 
   // Chrome looks for a new worker by itself shortly after each navigation. Let that fail while still
   // offline, so that below only the page becoming visible can find the update.

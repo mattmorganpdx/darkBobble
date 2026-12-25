@@ -15,6 +15,15 @@ export function openStorage(): StorageLike {
   }
 }
 
+/** Whether what is put in it is still there after a reload. */
+export function isLasting(storage: StorageLike): boolean {
+  try {
+    return storage === localStorage;
+  } catch {
+    return false;
+  }
+}
+
 export interface Options {
   levels: Levels;
 }
