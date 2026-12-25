@@ -5,6 +5,7 @@ import type { AreaSketch, Died, Finished, Found, GameState } from '../world/type
 import { button, el } from './dom';
 import { itemArt } from './gear-art';
 import { effectsOf, foundLines } from './gear-words';
+import { oathBook } from './oath-book';
 import { row as thing } from './pieces';
 import type { Screen } from './shell';
 import { count, plural } from './words';
@@ -61,6 +62,7 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
           ...emptied(won, relics),
           !!relics.lever && row('The lever', opened ? 'Thrown' : 'Thrown already'),
           opened && row('Shortcut opened', opened.name, 'gold'),
+          !!won.oath && row('Your oath', oathBook().newsWords(won.oath), won.oath.rank === null ? '' : 'gold'),
           row('Motes carried', count(won.state.character.motes), 'sum'),
         ),
         button('Go on', onward, { look: 'main', cue: 'confirm', id: 'onward' }),

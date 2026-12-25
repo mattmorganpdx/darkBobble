@@ -308,6 +308,69 @@ async function met(player, game, saves) {
   pass('travelled from one Lantern to another');
 }
 
+/** An oath sworn, a task of its first rank finished by playing, seen counted, and the oath changed for another. */
+async function sworn(player, game, saves) {
+  const { page } = player;
+  const { name } = game.OATHS.gilders;
+  const [gilt] = game.tasksFor('gilders', 1);
+  const deep = { kindled: ['door-lantern', 'choir-lantern'], cleared: ['narthex', 'nave', 'choir-stair'] };
+  const toStalls = async () => {
+    await player.tap('continue');
+    await player.on('map');
+    await player.tap('unclaimed-stalls');
+    await player.tap('go');
+    await player.on('oaths');
+  };
+  await player.replaceSave(saves.at('choir-lantern', 'choir-stair', deep));
+  await toStalls();
+  await checkTargets(player, 'oaths');
+  await player.tap('oath-gilders');
+  await player.on('oath');
+  await checkTargets(player, 'oath');
+  await player.tap('confirm');
+  await player.on('oaths');
+  await page.locator('.says', { hasText: 'You are sworn to the Gilders.' }).waitFor();
+  const swore = await player.save();
+  assert.deepEqual([swore.character.oath, swore.character.oaths], ['gilders', { gilders: { rank: 0, counts: {} } }]);
+
+  // Three short, and there are three in the last shot.
+  const short = saves.kitted({ ...saves.progressed(swore, { cleared: [] }), at: 'narthex', from: 'door-lantern' }, { oaths: { gilders: { rank: 0, counts: { gilt: gilt.goal - 3 } } } });
+  await player.replaceSave(saves.nearlyWon(short));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await player.on('victory');
+  await page.locator('.tally dl', { hasText: 'Done: match or drop' }).waitFor();
+  const won = await player.save();
+  assert.equal(won.character.oaths.gilders.counts.gilt, gilt.goal);
+  await page.locator('[data-id=onward]').waitFor();
+  await player.tap('onward');
+  await player.on('map');
+  await player.tap('menu');
+  await player.tap('oath');
+  await checkTargets(player, 'the oath, from the map');
+  const task = page.locator('.panel .task', { hasText: game.taskWords(gilt) });
+  assert.match(await task.innerText(), /Done/);
+  assert.ok((await page.locator('.panel').innerText()).includes(name));
+  await player.tap('close');
+
+  const cost = game.oathCost(won.character);
+  await player.replaceSave(saves.withMotes({ ...won, at: 'choir-lantern', from: null }, cost + 5));
+  await toStalls();
+  await player.tap('oath-abstainers');
+  await player.on('oath');
+  await player.tap('confirm');
+  assert.equal((await player.save()).character.oath, 'gilders', 'the oath was changed without a yes');
+  await player.tap('yes');
+  await player.on('oaths');
+  const { character } = await player.save();
+  assert.deepEqual([character.oath, character.motes, character.oaths.gilders], ['abstainers', 5, won.character.oaths.gilders]);
+  await player.tap('leave');
+  await player.on('map');
+  pass('an oath sworn, a task of it finished and counted, and the oath changed');
+}
+
 /** A save as the build before this one left it, in the middle of a battle. */
 async function oldSave(player, game) {
   const { page } = player;
@@ -1012,6 +1075,7 @@ async function run({ open, game }) {
   await gear(player, game, saves);
   await useGear(player, game, saves);
   await met(player, game, saves);
+  await sworn(player, game, saves);
   await oldSave(player, game);
   assert.deepEqual(player.errors, [], 'the page had errors');
   await page.context().close();
@@ -1035,20 +1099,29 @@ async function run({ open, game }) {
   await small.on('equipment');
   await checkTargets(small, 'equipment at 360x640');
   await small.replaceSave(laden(saves));
-  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith'], ['last-pew', 'wanderer']]) {
+  for (const [node, screen] of [['poor-box', 'merchant'], ['cold-forge', 'smith'], ['unclaimed-stalls', 'oaths'], ['last-pew', 'wanderer']]) {
     await small.tap(node === 'poor-box' ? 'continue' : 'leave');
     await small.on('map');
     await small.tap(node);
     await small.tap('go');
     await small.on(screen);
     await checkTargets(small, `${screen} at 360x640`);
+    if (screen !== 'oaths') continue;
+    await small.tap('oath-abstainers');
+    await small.on('oath');
+    await checkTargets(small, 'oath at 360x640');
+    await small.tap('back');
+    await small.on('oaths');
   }
-  await small.replaceSave(saves.nearlySlain(saves.at('chandlers-door', 'bell-rope')));
+  await small.replaceSave(saves.nearlySlain(saves.kitted(saves.at('chandlers-door', 'bell-rope'), { oath: 'gilders', oaths: { gilders: { rank: 1, counts: {} } } })));
   await small.tap('continue');
   await small.on('chamber');
   await small.ready();
   await small.tap('pause');
   await checkTargets(small, 'pause at 360x640');
+  await small.tap('oath');
+  await checkTargets(small, 'the oath at 360x640');
+  await small.tap('close');
   await small.tap('resume');
   assert.equal(await playToEnd(small), 'won');
   await small.page.locator('[data-id=onward]').waitFor();

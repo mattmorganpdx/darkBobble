@@ -24,7 +24,7 @@ The ids are settled, because stories already point at them: `catacombs` (depth 2
 
 An area that exists before its folder does may have its gear waiting in `src/data/areas/<id>-gear.ts` or `src/data/areas/<id>/gear.ts`. Move it into the folder with `git mv` and use it.
 
-All five below the Chapel do: `<id>-gear.ts` has a chest table, the slain, a merchant's stock, and `PRIZES`, one thing each for the elite and the boss to leave. Every sling, rite and charm there is belongs to one area, and `src/world/gear.test.ts` fails if one goes missing or is placed twice, so carry its import along when you move the file.
+All five below the Chapel do: `<id>-gear.ts` has a chest table, the slain, a merchant's stock, and `PRIZES`, one thing each for the elite and the boss to leave. Every sling, rite and charm there is belongs to one area, and `src/world/gear.test.ts` fails if one goes missing or is placed twice, so carry its import along when you move the file. What the orders give (`src/data/oaths.ts`) belongs to them, and to no area.
 
 ## 2. The registries
 
@@ -53,6 +53,7 @@ The Chapel is in the main chunk. Every other area is a chunk of its own, and unt
 - **Before** changing the state to one that needs an area, `src/main.ts` asks `await canReach([id, ...])`. It loads what is missing, tells the player if it takes long or fails, and gives back `false` if they are to stay where they are. Then nothing may be changed, so that a save is never in an area that could not be had. A mode that mixes areas asks for all of them.
 - The Deepwell is no area, but its flow, screens and generator are a chunk that is asked for in the same way, by the id `WELL`. It draws on every area there is, a stretch of five floors at a time: `areasBelow(state)` in `src/world/draws.ts` says which.
 - `areasOf(state)` in `src/areas/index.ts` is what a saved state needs before it can go on. Whatever else comes to need more says so there.
+- What is said and shown of oaths is a chunk too, `src/areas/oaths.ts`, and is asked for in the same way, as `OATH_BOOK`. Its rules are not: the world always has those.
 - `expectAreas([id])` loads what will soon be wanted, and says nothing if it cannot.
 - Without a screen, `await loadAreas([id, ...])` rejects if one cannot be had, and may be called again.
 - In Node every area is loaded: `src/areas/every.ts` does it for the tests and the scripts. The game must not import it.
@@ -175,7 +176,7 @@ An area's chambers, enemies, elite and boss are all drawn on by the Deepwell, wi
 
 ## 7. People and messages
 
-**Keepers** (merchants and smiths) stay where they are: `words.ts` has them by name.
+**Keepers** (merchants, smiths, and Averil, who hears oaths in the Chapel at the one node of kind `oaths`) stay where they are: `words.ts` has them by name.
 
 **Wanderers** are met again further down. A `WandererDef` is a list of stages, each at a node of kind `wanderer`, with what is said there, what is given, asked for or sold, and what must be so before they go on. They never go while the player is standing there. A stage in an area that does not exist is passed over, and told once it does.
 

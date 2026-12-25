@@ -82,6 +82,11 @@ export function itemArt(item: Item): string {
   return svg(('id' in item && THINGS[item.id]) || THINGS[item.kind], item.kind);
 }
 
+/** Adds the icons of things that are not in the main chunk. */
+export const enlistThings = (things: Record<string, string>): void => void Object.assign(THINGS, things);
+/** The mark of an order, by oath id. */
+export const oathArt = (id: string): string => svg(THINGS[id], 'order');
+
 /** An empty slot, or one that is not open yet. */
 export const slotArt = (locked: boolean): string =>
   svg(locked ? '<path class="f" d="M-9 -2 H9 V12 H-9 Z"/><path d="M-6 -2 V-7 A6 6 0 0 1 6 -7 V-2 M0 3 V7"/>' : '<path stroke-dasharray="3 4" d="M0 -17 L17 0 L0 17 L-17 0 Z"/>', 'none');

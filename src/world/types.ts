@@ -52,6 +52,105 @@ export interface Character {
   equippedCharms: string[];
   charmSlots: number;
   inventory: Inventory;
+  /** The oath sworn, by id. It is a key of `oaths`. */
+  oath: string | null;
+  /** How far each oath ever sworn has been kept, by id. One set aside stays as it was. */
+  oaths: Record<string, OathKept>;
+}
+
+/**
+ * What a chamber is watched for while it is fought (`witness` in `src/world/oaths.ts`): plain counts of the battle's events,
+ * all 0 as it begins.
+ */
+export interface Deeds {
+  /** Orbs that fell, the most in one turn, and the turns in which `GREAT_DROP` or more did. */
+  dropped: number;
+  mostDropped: number;
+  greatDrops: number;
+  /** Gloam that died, and those of them that died of falling. */
+  slain: number;
+  felled: number;
+  parries: number;
+  rites: number;
+  /** Gilt orbs matched or dropped, and the most in one turn. */
+  gilt: number;
+  mostGilt: number;
+  /** Caches of motes cut loose. */
+  caches: number;
+  phials: number;
+  /** Times struck. */
+  wounds: number;
+}
+
+/** What an oath's tasks can ask for, and how each is added up. All but a `record` are counted under the oath, in chambers won. */
+export const MEASURES = {
+  dropped: 'sum',
+  mostDropped: 'best',
+  greatDrops: 'sum',
+  felled: 'sum',
+  slain: 'sum',
+  parries: 'sum',
+  /** In one chamber. */
+  mostParries: 'best',
+  rites: 'sum',
+  mostRites: 'best',
+  gilt: 'sum',
+  mostGilt: 'best',
+  caches: 'sum',
+  /** Chambers with Gloam in them, won without being struck. */
+  unhurt: 'sum',
+  /** Chambers won without a phial, and bosses slain so. */
+  dry: 'sum',
+  dryBosses: 'sum',
+  /** Chambers won with no more than `FAINT` of health left. */
+  faint: 'sum',
+  /** Chambers won when one more miss would have brought the Press down. */
+  pressed: 'sum',
+  /** Bosses slain with `BOSS_PARRIES` parries or more, and with `BOSS_RITES` rites or more. */
+  parriedBosses: 'sum',
+  riteBosses: 'sum',
+  /** Chambers won in an area since the last rest in it. */
+  mostUnrested: 'best',
+  /** Times the Vigil has been turned. */
+  cycles: 'sum',
+  /** The deepest floor in `GameState.records`: whenever it was come to, and under whatever oath. */
+  deepest: 'record',
+} as const;
+export type Measure = keyof typeof MEASURES;
+
+export interface OathTask {
+  measure: Measure;
+  goal: number;
+}
+
+/** `src/data/oaths.ts` */
+export interface OathDef {
+  id: string;
+  name: string;
+  /** What is asked for each rank, from the first: a goal for each task. `OATH_RANKS` of them. */
+  ranks: Array<Partial<Record<Measure, number>>>;
+  /** What it does while it is sworn, at each rank from the first. Each takes the place of the last. */
+  bonus: GearPerk[][];
+  /** Given on coming to a rank, and to be had in no other way. */
+  rewards: Array<{ rank: number; item: Extract<Item, { id: string }> }>;
+}
+
+export interface OathKept {
+  /** 0 until the first is earned. It never goes down. */
+  rank: number;
+  /** Since it was first sworn, for as long as it has been. */
+  counts: Partial<Record<Measure, number>>;
+}
+
+/** What has just come of keeping an oath. */
+export interface OathNews {
+  oath: string;
+  /** The tasks finished, of those for the rank being worked at. */
+  tasks: OathTask[];
+  /** The rank come to, if it is a new one. */
+  rank: number | null;
+  /** Given for it. */
+  found: Found[];
 }
 
 /** The fields of a loadout that are one number. */
@@ -227,6 +326,8 @@ export type AreaNode =
   | (NodeBase & { kind: 'lantern' })
   | (NodeBase & { kind: 'merchant'; who: string; stock: Ware[] })
   | (NodeBase & { kind: 'smith'; who: string })
+  /** Where oaths are sworn, and changed. */
+  | (NodeBase & { kind: 'oaths'; who: string })
   | (NodeBase & { kind: 'wanderer'; who: string })
   /** The head of the Deepwell. There is one, in the first area (`src/world/deepwell.ts`). */
   | (NodeBase & { kind: 'well' });
@@ -266,7 +367,7 @@ export interface AreaSketch extends Pick<AreaDef, 'id' | 'name' | 'depth' | 'the
   nodes: Array<Pick<AreaNode, 'id' | 'kind' | 'name'>>;
 }
 
-/** Someone who stays where they are: a merchant or a smith. */
+/** Someone who stays where they are: a merchant, a smith, or whoever hears oaths. */
 export interface Keeper {
   /** What to call them in a sentence. */
   short: string;
@@ -279,7 +380,7 @@ export interface Keeper {
   again: string[][];
   /** And these in turn, once the area's boss is dead. */
   after: string[][];
-  /** When something is bought or mended. */
+  /** When something is bought, mended or sworn. */
   served: string;
   /** When something is sold. */
   paid?: string;
@@ -528,6 +629,8 @@ export interface GameState {
   read: string[];
   /** Since the Vigil began. Turns count once their battle is over. */
   tally: { deaths: number; turns: number };
+  /** Of the battle in progress, or of the last one. */
+  deeds: Deeds;
   /** First-time hints: whether to show them, and the ids of those already shown. */
   hints: { on: boolean; seen: string[] };
   /** While `well.run` is there the player is in the Deepwell, and `area` and `at` are where they will come out. */
@@ -557,6 +660,8 @@ export interface Arrived {
   lantern: string;
   /** The first time in this area. */
   isNew: boolean;
+  /** Of turning the Vigil. */
+  oath?: OathNews | null;
 }
 export interface Met {
   state: GameState;
@@ -579,10 +684,12 @@ export interface Finished {
   found: Found[];
   /** A chest was cut loose, and it is locked. See `unlock` in `src/world/gear.ts`. */
   locked: boolean;
+  /** What the oath gave is in `found` as well. */
+  oath: OathNews | null;
 }
 /** Something gained from a chest, a key relic or the slain. */
 export interface Found {
-  source: 'chest' | 'key' | 'slain' | 'gift';
+  source: 'chest' | 'key' | 'slain' | 'gift' | 'oath';
   /** For `slain`, the enemy's def id. */
   enemy?: string;
   item: Item;
@@ -661,6 +768,13 @@ export interface Sold {
   item: Item;
   /** In motes. */
   gained: number;
+}
+export interface Sworn {
+  state: GameState;
+  /** In motes. The first oath is free. */
+  cost: number;
+  /** An oath may have been kept while it was set aside, by going deeper. */
+  news: OathNews | null;
 }
 export interface Unlocked {
   state: GameState;

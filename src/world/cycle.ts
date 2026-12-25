@@ -1,6 +1,7 @@
 // The Vigil turning (GDD §6.4): the last boss is dead, and it all begins again, harder. In the style of ./run.
 import { AREAS, FIRST_AREA } from '../data/areas';
 import { nodeOf } from './area';
+import { counted, keepOath } from './oaths';
 import { progressIn } from './progress';
 import { restAt } from './run';
 import type { AreaNode, Arrived, GameState } from './types';
@@ -18,5 +19,6 @@ export function turnVigil(state: GameState): Arrived | null {
   if (state.battle || state.well.run || !canTurn(state, nodeOf(AREAS[state.area], state.at))) return null;
   const area = AREAS[FIRST_AREA];
   const next: GameState = { ...state, cycle: state.cycle + 1, area: area.id, progress: {}, met: {}, lockedChests: [] };
-  return { state: restAt(next, area.start).state, area, lantern: area.start, isNew: true };
+  const { state: kept, news } = keepOath(state, counted(next, { cycles: 1 }));
+  return { state: restAt(kept, area.start).state, area, lantern: area.start, isNew: true, oath: news };
 }

@@ -15,6 +15,7 @@
 // `--bot greedy` plays only the one that does not read intents, four times as fast.
 // `--build` is one of the presets in ./balance/builds.mjs, or a Lampwright with one thing: sling:ID, charm:ID or rite:ID.
 // Without it, a plain Lampwright. `pnpm balance:gear` compares them all.
+// `--oath` swears to one, at a rank: rope-cutters:5. Only for chambers played alone.
 // `--levels` spends that many level-ups as the build would, and `--plus` reinforces its sling that many times. Without
 // them, as many as the area is made to be entered with (`DEPTHS` in src/data/tuning-world.ts), which is none for the
 // Chapel. The chamber is the one a player meets in that cycle; only the queue and the Gloam's choices differ from game to game.
@@ -55,17 +56,19 @@ async function main() {
       aim: { type: 'string', default: '0.02' },
       area: { type: 'string', default: 'chapel' },
       build: { type: 'string' },
+      oath: { type: 'string' },
       bot: { type: 'string' },
       bare: { type: 'boolean', default: false },
     },
   });
   const build = values.deepwell ? 'lampwright' : (values.build ?? 'lampwright');
   buildNamed(build);
+  if (values.oath && (values.whole || values.deepwell)) throw new Error('--oath is for chambers played alone');
   if (values.bot) BOTS = BOTS.filter((bot) => bot === values.bot);
   const bundle = await bundleSim();
   const sim = await import(bundle);
   const number = (text) => (text === undefined ? undefined : Number(text));
-  const options = { bundle, games: Number(values.games ?? (values.whole ? 50 : values.deepwell ? 40 : 200)), cycle: Number(values.cycle), aim: Number(values.aim), build, bare: values.bare };
+  const options = { bundle, games: Number(values.games ?? (values.whole ? 50 : values.deepwell ? 40 : 200)), cycle: Number(values.cycle), aim: Number(values.aim), build, bare: values.bare, oath: values.oath };
   const areaNamed = (id) => {
     if (!Object.hasOwn(sim.AREAS, id)) throw new Error(`No area called ${id}. There are: ${Object.keys(sim.AREAS).join(', ')}`);
     return sim.AREAS[id];
@@ -102,7 +105,7 @@ async function chambers(sim, options, area, given, only) {
   const jobs = jobsOf(area, has, only);
   const results = await runJobs(jobs, options);
 
-  console.log(`${options.build}: ${options.games} games a row, ${has.levels} levels bought, sling +${has.plus}, cycle ${options.cycle}, aim error ${options.aim} rad. Turns, hurt and motes are medians.\n`);
+  console.log(`${options.build}${options.oath ? `, sworn to ${options.oath}` : ''}: ${options.games} games a row, ${has.levels} levels bought, sling +${has.plus}, cycle ${options.cycle}, aim error ${options.aim} rad. Turns, hurt and motes are medians.\n`);
   console.log('| Node | Goal | Bot | Won | Turns | Hurt | Phials | Staggers | Motes | Lost to |');
   console.log('|---|---|---|---:|---:|---:|---:|---:|---:|---|');
   jobs.forEach(({ node, goal, bot }, i) => {
@@ -259,13 +262,13 @@ async function runJobs(jobs, options, batch = BATCH) {
 }
 
 async function work() {
-  const { bundle, cycle, aim, bare, build: name } = workerData;
+  const { bundle, cycle, aim, bare, build: name, oath } = workerData;
   const sim = await import(bundle);
   const build = buildNamed(name);
   const seedOf = (i) => 7919 * (i + 1);
 
   const chamberPlayer = ({ area, node, bot, levels, plus }) => {
-    const character = characterOf(sim, build);
+    const character = characterOf(sim, build, oath);
     for (let i = 0; i < levels; i++) character.stats[levelOf(build, i)]++;
     character.level += levels;
     character.sling = { ...character.sling, plus: character.sling.plus + plus };

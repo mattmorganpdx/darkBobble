@@ -2,9 +2,11 @@
 
 import { sketchOf } from '../data/areas';
 import { CHARMS } from '../data/charms';
+import { OATH_RANKS, OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
+import { NO_DEEDS } from './oaths';
 import { GOODS, STATS, type GameState } from './types';
 
 export const SAVE_KEY = 'ashen-vigil:save';
@@ -18,6 +20,13 @@ export interface StorageLike {
 }
 
 type Raw = Record<string, unknown>;
+
+/** To the first version with oaths: nobody has sworn to anything, and nothing has been counted. */
+const withOaths = (old: Raw): Raw => ({
+  ...old,
+  character: isRecord(old.character) && { ...old.character, oath: null, oaths: {} },
+  deeds: NO_DEEDS,
+});
 
 /** `MIGRATIONS[n]` turns a version n save into version n + 1. `visits` is what was under `VISITS_KEY`, parsed. */
 const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
@@ -77,6 +86,7 @@ const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
   }),
   // Version 4 had no Deepwell, and forgot each Vigil when the next began.
   4: (old) => ({ ...old, well: { dug: 0, lit: 0, run: null }, records: { deepest: {}, fromTop: 0, turns: 0, before: { vigils: 0, motes: 0, deaths: 0, cycles: 0 } } }),
+  5: withOaths,
 };
 /** What this build writes: one past the last there is a way up from. */
 export const SAVE_VERSION = Object.keys(MIGRATIONS).length;
@@ -164,6 +174,13 @@ function isGear(c: Raw): boolean {
   );
 }
 
+const isCounts = (v: unknown): boolean => isRecord(v) && Object.values(v).every(isCount);
+/** An oath this build does not have is let be, unless it is the one sworn. */
+function isOaths({ oath, oaths }: Raw): boolean {
+  if (!isRecord(oaths) || !Object.values(oaths).every((kept) => isRecord(kept) && isCount(kept.rank) && kept.rank <= OATH_RANKS && isCounts(kept.counts))) return false;
+  return oath === null || (isIdOf(OATHS)(oath) && isIdOf(oaths)(oath));
+}
+
 /** An area this build does not have is let be: it is in no list and on no map until it is back. */
 const isProgress = ([id, v]: [string, unknown]): boolean =>
   isRecord(v) &&
@@ -206,12 +223,15 @@ function isGameState(v: Raw): v is Raw & GameState {
     isRecord(character.stats) &&
     STATS.every((stat) => isCount((character.stats as Raw)[stat])) &&
     isGear(character) &&
+    isOaths(character) &&
     Array.isArray(v.lockedChests) &&
     v.lockedChests.every((chest) => isRecord(chest) && typeof chest.area === 'string' && sketchOf(chest.area) !== undefined && typeof chest.node === 'string' && isCount(chest.roll)) &&
     isRecord(v.sold) &&
     Object.values(v.sold).every(isCount) &&
     isRecord(v.tally) &&
     [v.tally.deaths, v.tally.turns].every(isCount) &&
+    isRecord(v.deeds) &&
+    Object.keys(NO_DEEDS).every((deed) => isCount((v.deeds as Raw)[deed])) &&
     isRecord(v.hints) &&
     typeof v.hints.on === 'boolean' &&
     isStrings(v.hints.seen) &&

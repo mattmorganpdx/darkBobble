@@ -110,6 +110,15 @@ const defs: RiteDef[] = [
     effect: { kind: 'absolve' },
     attunement: 10,
     price: 700,
+  },  // Given by the Wick-Trimmers, and by nobody else (src/data/oaths.ts).
+  {
+    id: 'compline',
+    name: 'Compline',
+    description: 'The office said last, in the dark, with the snuffer in one hand. It leaves a little quiet over, for whoever is still up.',
+    cost: 31,
+    effect: { kind: 'still', phases: 2 },
+    attunement: 14,
+    price: 1200,
   },
 ];
 

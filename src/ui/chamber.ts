@@ -25,8 +25,8 @@ const HINT_ABOVE_LINE = 1.75;
 const READING = 6;
 
 export interface ChamberHooks {
-  /** A command changed the battle. The screen has yet to show it. */
-  acted(battle: BattleState): void;
+  /** A command changed the battle, by these events. The screen has yet to show it. */
+  acted(battle: BattleState, events: BattleEvent[]): void;
   /** The end is now on screen. */
   ended(phase: Exclude<BattlePhase, 'playing'>): void;
   pause(): void;
@@ -154,7 +154,7 @@ export class Chamber implements Screen {
     this.dropMessage();
     this.renderer.play(events, this.state!);
     if (this.state!.phase !== 'playing') this.el.classList.add('over');
-    this.on.acted(this.state!);
+    this.on.acted(this.state!, events);
     this.describe();
     return true;
   }

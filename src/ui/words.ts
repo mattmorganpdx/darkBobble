@@ -22,6 +22,7 @@ export const KINDS: Record<AreaNode['kind'], string> = {
   boss: 'Sealed door',
   merchant: 'Merchant',
   smith: 'Smith',
+  oaths: 'Oaths',
   wanderer: 'Wanderer',
   well: 'Well-head',
 };

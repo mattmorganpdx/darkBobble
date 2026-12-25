@@ -21,7 +21,7 @@ it('sketches.json says what the areas do. If one has changed, `pnpm test -u` wri
 /** The modules as they are when the page opens. */
 async function fresh() {
   vi.resetModules();
-  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save, scale] = await Promise.all([
+  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save, scale, book, art] = await Promise.all([
     import('./index'),
     import('../data/areas'),
     import('../render/areas'),
@@ -32,8 +32,10 @@ async function fresh() {
     import('../world/run'),
     import('../world/save'),
     import('../world/scale'),
+    import('../ui/oath-book'),
+    import('../ui/gear-art'),
   ]);
-  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save, ...scale };
+  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save, ...scale, ...book, ...art };
 }
 type World = Awaited<ReturnType<typeof fresh>>;
 let world: World;
@@ -127,6 +129,23 @@ describe('loadAreas', () => {
     } finally {
       vi.doUnmock('./foundry');
     }
+  });
+
+  it('brings the book of oaths, for whoever has ever sworn to one', async () => {
+    const state = world.newGame('lampwright', 7);
+    expect(world.areasOf(state)).toEqual(['chapel']);
+    const sworn = { ...state, character: { ...state.character, oath: 'gilders', oaths: { gilders: { rank: 3, counts: {} } } } };
+    expect(world.load(stored(sworn))).toEqual(sworn);
+    expect(world.areasOf(sworn)).toEqual(['chapel', world.OATH_BOOK]);
+    const tip = { kind: 'charm', id: 'gilders-tip' } as const;
+    const unknown = world.itemArt({ kind: 'charm', id: 'unheard-of' });
+    expect([world.isLoaded(world.OATH_BOOK), world.itemArt(tip), world.figureOf('Averil, Who Witnesses')]).toEqual([false, unknown, undefined]);
+    expect(world.oathBook).toThrow(/not loaded/);
+    await world.loadAreas(world.areasOf(sworn));
+    expect(world.isLoaded(world.OATH_BOOK)).toBe(true);
+    expect(world.itemArt(tip)).not.toBe(unknown);
+    expect(world.figureOf('Averil, Who Witnesses')).toBeDefined();
+    expect(world.oathBook().aboutOf('gilders')).toContain('Leaf');
   });
 
   it('rejects for an area there is not', async () => {

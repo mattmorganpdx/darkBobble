@@ -12,6 +12,7 @@ export const NAMES = {
   'choir-lantern': 'Lantern Under the Choir',
   'poor-box': 'The Poor-Box',
   'cold-forge': 'The Cold Forge',
+  'unclaimed-stalls': 'The Unclaimed Stalls',
   font: 'The Font Without a Floor',
   'sextons-walk': "The Sexton's Walk",
   'bell-rope': 'The Bell-Rope Room',
@@ -54,6 +55,22 @@ export const CHAPEL_WORDS: AreaWords = {
         ['The iron rings truer since the Chandler went.', 'Or I am going deaf. Give it here.'],
       ],
       served: 'Marl turns it over once, and hands it back.',
+    },
+    'Averil, Who Witnesses': {
+      short: 'Averil',
+      seen: 'Six carved seats, and somebody dusting.',
+      about: 'The trades swore their new hands in here. Averil held the book, and still does.',
+      first: ['Six trades. They had a stall each, and none of them would share a cushion.', 'You may sit in one, if you will do as they did. I only write down who.'],
+      again: [
+        ['Still warm, that one. No. It is only where I was sitting.', 'Read what they ask before you say yes. Hardly anybody did.'],
+        ['I trim the pen every morning. It is down to about an inch.', 'It will see you out. I did not mean that how it sounded.'],
+        ['There was a seventh trade. They made the stalls.', 'Nobody thought to carve them one.'],
+      ],
+      after: [
+        ['The Chandler was sworn in here. I looked. It is quite a nice hand.', 'It says nothing about candles.'],
+        ['I put a line through the Chandler this morning, and then I went over it, to be sure.', 'Sit where you like. There is less of a draught.'],
+      ],
+      served: 'Averil writes your name down, and blows on the ink.',
     },
   },
   messages: [

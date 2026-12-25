@@ -50,10 +50,16 @@ export function buildNamed(name) {
 /** The stat a build buys `n`th, from 0. */
 export const levelOf = ({ levels = ['vigor', 'might'] }, n) => levels[n % levels.length];
 
-export function characterOf(sim, { origin, sling, rites, charms }) {
+/** `oath` is `ID:RANK`, or nothing. */
+export function characterOf(sim, { origin, sling, rites, charms }, oath) {
   const character = sim.newCharacter(origin);
   if (sling) character.sling = sling;
   if (rites) character.equippedRites = character.rites = rites;
   if (charms) character.equippedCharms = character.charms = charms;
+  if (oath) {
+    const [id, rank] = oath.split(':');
+    if (!Object.hasOwn(sim.OATHS, id) || !sim.OATHS[id].bonus[rank - 1]) throw new Error(`No oath ${oath}. It is ID:RANK, with rank 1 to 5. There are: ${Object.keys(sim.OATHS).join(', ')}`);
+    Object.assign(character, { oath: id, oaths: { [id]: { rank: Number(rank), counts: {} } } });
+  }
   return character;
 }
