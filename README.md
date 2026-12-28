@@ -4,6 +4,8 @@ A dark-fantasy orb-shooter RPG for the phone. Aim, bank shots off the walls, mat
 
 **Play it: https://mattmorganpdx.github.io/darkBobble/**
 
+**Wiki: https://mattmorganpdx.github.io/ashenVigilWiki/** (unofficial: every item, enemy, boss, area and rule)
+
 It runs in a phone browser, can be added to the home screen, and plays offline after the first visit. On a desktop, the mouse aims and a click fires.
 
 <p>
@@ -109,7 +111,7 @@ No stat is wasted: past level 12, every level also adds a little health and harm
 
 - **Slings** change how a shot behaves, not only how hard it hits: one shatters what it touches, one pierces, one fires two orbs in a V, one lobs over the front row. The smith reinforces them from +1 to +10.
 - **Rites** are spells, charged by freeing orbs and used from the buttons at the lower right: load a burning orb, free every orb of one humour, make the enemies skip a turn, push the clot back up.
-- **Charms** are passive trinkets, two slots at first and up to four. Many give something and take something.
+- **Charms** are passive trinkets, two slots. Many give something and take something.
 - **Items**: pitch flasks that burst, a wick that takes you back to the Lantern with your motes, a cure for curse.
 
 Gear comes from chests, bosses, the merchant and the wanderers you meet.
