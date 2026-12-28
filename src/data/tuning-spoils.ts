@@ -12,6 +12,9 @@ export const BANDS: Array<{ from: number; gear: Array<Extract<Item, { id: string
 /** How often a warden leaves any of it, while there is any to leave. */
 export const GEAR_CHANCE = 0.4;
 
+/** The first warden beaten this deep or deeper leaves a phial, once for a character. */
+export const PHIAL_FROM = 25;
+
 /** Lees, from every warden this deep and deeper: one, and one more for each so many floors after. */
 export const LEES = { from: 25, oneMoreEach: 50 };
 /** For working something into a sling, or something else in its place. */

@@ -1,14 +1,15 @@
 // What is laid over the field when a chamber ends.
 import { WORDS } from '../data/areas';
 import type { RelicKind } from '../sim/types';
-import type { AreaSketch, Died, Finished, Found, GameState } from '../world/types';
+import type { AreaSketch, Died, Finished, Found, Gain, GameState } from '../world/types';
+import { PHIAL } from './art';
 import { button, el } from './dom';
-import { itemArt } from './gear-art';
+import { itemArt, slotArt } from './gear-art';
 import { effectsOf, foundLines } from './gear-words';
 import { oathBook } from './oath-book';
 import { row as thing } from './pieces';
 import type { Screen } from './shell';
-import { count, plural } from './words';
+import { count, GAINS, plural } from './words';
 
 /** Milliseconds the banner has the screen to itself. */
 export const TOLD_AFTER = { won: 1100, slain: 3800, lost: 2300 };
@@ -32,6 +33,15 @@ export const foundList = (found: Found[]): HTMLElement =>
     ),
   );
 
+/** What is had for good: a card for each, over anything else that was found. */
+const gainCards = (gains: Gain[]): HTMLElement[] =>
+  gains.map((gain) => {
+    const { name, does } = GAINS[gain];
+    const card = thing({ icon: gain === 'phial' ? PHIAL : slotArt(false), name, lines: [does] });
+    card.classList.add('gain');
+    return card;
+  });
+
 /** What to say of a chest or a key that was cut loose and gave nothing. */
 function emptied({ found, locked }: Finished, relics: Victory['relics']): HTMLElement[] {
   const had = (source: Found['source']): boolean => found.some((f) => f.source === source);
@@ -47,12 +57,13 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
     name: 'victory',
     el: el(
       'div',
-      { class: `screen outcome victory ${slain ? 'boss' : ''} ${won.found.length > 0 ? 'finds' : ''}`, style: `--after:${slain ? TOLD_AFTER.slain : TOLD_AFTER.won}ms` },
+      { class: `screen outcome victory ${slain ? 'boss' : ''} ${won.found.length + won.gains.length > 0 ? 'finds' : ''}`, style: `--after:${slain ? TOLD_AFTER.slain : TOLD_AFTER.won}ms` },
       el('div', { class: 'banner gold' }, el('h1', {}, slain ? 'Vigil Kept' : 'Chamber Stilled'), el('p', {}, chamber)),
       el(
         'section',
         { class: 'tally' },
         reclaimed > 0 && el('p', { class: 'banner pale' }, 'Motes Reclaimed'),
+        ...gainCards(won.gains),
         won.found.length > 0 && foundList(won.found),
         el(
           'dl',
@@ -61,6 +72,7 @@ export function victoryScreen({ chamber, won, relics }: Victory, onward: () => v
           reclaimed > 0 && row('From your remnant', count(reclaimed), 'pale'),
           !!relics.motes && row('Caches cut loose', count(relics.motes)),
           ...emptied(won, relics),
+          won.phialLeft && row('The phial', 'Hanging there still'),
           !!relics.lever && row('The lever', opened ? 'Thrown' : 'Thrown already'),
           opened && row('Shortcut opened', opened.name, 'gold'),
           !!won.oath && row('Your oath', oathBook().newsWords(won.oath), won.oath.rank === null ? '' : 'gold'),

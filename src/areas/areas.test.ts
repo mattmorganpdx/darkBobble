@@ -1,11 +1,12 @@
 // The other tests have every area loaded (`setupFiles`). These begin with a world as a player's is: the Chapel, and sketches.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AreaDef, AreaSketch, GameState } from '../world/types';
+import V7 from '../world/fixtures/save-v7.json';
 import { PARCELS } from './every';
 
 const IDS = PARCELS.map(({ pack }) => pack.area.id);
 
-const sketch = ({ id, name, depth, theme, start, last, nodes }: AreaDef): AreaSketch => ({ id, name, depth, theme, start, ...(last && { last }), nodes: nodes.map(({ id, kind, name }) => ({ id, kind, name })) });
+const sketch = ({ id, name, depth, theme, start, last, nodes }: AreaDef): AreaSketch => ({ id, name, depth, theme, start, ...(last && { last }), nodes: nodes.map((node) => ({ id: node.id, kind: node.kind, name: node.name, ...('phial' in node && { phial: node.phial }), ...('slot' in node && { slot: node.slot }) })) });
 /** A place to a line. */
 const written = (): string =>
   `{\n${PARCELS.map(({ pack }) => {
@@ -21,7 +22,7 @@ it('sketches.json says what the areas do. If one has changed, `pnpm test -u` wri
 /** The modules as they are when the page opens. */
 async function fresh() {
   vi.resetModules();
-  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save, scale, book, art] = await Promise.all([
+  const [areas, data, looks, tracks, traits, { ENEMIES }, travel, run, save, scale, book, art, gains] = await Promise.all([
     import('./index'),
     import('../data/areas'),
     import('../render/areas'),
@@ -34,8 +35,9 @@ async function fresh() {
     import('../world/scale'),
     import('../ui/oath-book'),
     import('../ui/gear-art'),
+    import('../world/gains'),
   ]);
-  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save, ...scale, ...book, ...art };
+  return { ...areas, ...data, ...looks, ...tracks, ...traits, ENEMIES, ...travel, ...run, ...save, ...scale, ...book, ...art, ...gains };
 }
 type World = Awaited<ReturnType<typeof fresh>>;
 let world: World;
@@ -66,6 +68,14 @@ describe('before anything is loaded', () => {
     expect(world.load(good)).toEqual(state);
     expect([...good.kept.keys()]).toEqual([world.SAVE_KEY]);
     expect(world.load(stored({ ...state, at: 'nowhere' }))).toBeNull();
+  });
+
+  it('gives an older save what it has earned in areas that are not there, and says where the rest is', () => {
+    const old = world.load(stored(V7))!;
+    expect(Object.keys(world.AREAS)).toEqual(['chapel']);
+    expect(old.character).toMatchObject({ charmSlots: 3, phialsMax: 5, once: ['catacombs/bearers-turning', 'archive/readers-door'] });
+    expect(world.shutSlots(old.character)).toHaveLength(1);
+    expect(world.shutSlots(world.newGame('wretch', 1).character)).toHaveLength(2);
   });
 
   it('asks as much in the Chapel of someone who has been to the bottom', () => {

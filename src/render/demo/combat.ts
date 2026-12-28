@@ -96,22 +96,22 @@ const hurt = (enemy: number, amount: number, health: number, over: Partial<Extra
 const act = (enemy: number, action: EnemyAction, cells: Array<[CellRef, Cell]> = []): BattleEvent => ({ kind: 'act', enemy, action, cells: cells.map(([ref, cell]) => ({ at: ref, cell })) });
 const next = (enemy: number, kind: ActionKind, countdown: number): BattleEvent => ({ kind: 'intent', enemy, intent: intent(kind), countdown });
 
-// Gear, by hand, so that a scene stays as it is when the numbers in the data change.
+// Gear, by hand. The costs are those of src/data/rites.ts, since these scenes are in the README.
 const RITES: Record<string, EquippedRite> = Object.fromEntries(
   (
     [
-      ['kindle', 16, { kind: 'load', shot: 'ember' }],
-      ['accord', 22, { kind: 'load', shot: 'wild' }],
+      ['kindle', 28, { kind: 'load', shot: 'ember' }],
+      ['accord', 36, { kind: 'load', shot: 'wild' }],
       ['unbind', 48, { kind: 'unbind' }],
-      ['stillness', 24, { kind: 'still', phases: 1 }],
-      ['lamplight', 12, { kind: 'lamplight', depth: 3 }],
-      ['reprieve', 30, { kind: 'reprieve', rows: 2 }],
-      ['lance', 34, { kind: 'bolt', power: 4 }],
-      ['ward', 20, { kind: 'ward' }],
-      ['mending', 28, { kind: 'mend', share: 0.3, turns: 3 }],
-      ['absolve', 18, { kind: 'absolve' }],
+      ['stillness', 20, { kind: 'still', phases: 1 }],
+      ['lamplight', 14, { kind: 'lamplight', depth: 3 }],
+      ['reprieve', 18, { kind: 'reprieve', rows: 2 }],
+      ['lance', 18, { kind: 'bolt', power: 4 }],
+      ['ward', 34, { kind: 'ward' }],
+      ['mending', 34, { kind: 'mend', share: 0.3, turns: 3 }],
+      ['absolve', 14, { kind: 'absolve' }],
       ['vespers', 44, { kind: 'still', phases: 3 }],
-      ['sentence', 46, { kind: 'bolt', power: 10 }],
+      ['sentence', 56, { kind: 'bolt', power: 10 }],
     ] as Array<[string, number, RiteEffect]>
   ).map(([id, cost, effect]) => [id, { id, cost, effect }]),
 );
@@ -242,7 +242,7 @@ Object.assign(SCENES, {
   'gear-more': () => ({ state: geared(clot(), ['ward', 'mending', 'kindle'], { charge: 23, items: { pitch: 1, cure: 0, wick: 1 } }) }),
   'gear-one': () => ({ state: geared(clot(), ['kindle'], { charge: 9 }) }),
   tip: () => handled(geared(clot(), FULL, { charge: 50, items: HELD }), { pressed: { kind: 'rite', slot: 1 }, tip: { of: { kind: 'rite', slot: 1 } } }),
-  refused: () => handled(geared(clot(), FULL, { charge: 13, items: HELD }), { tip: { of: { kind: 'rite', slot: 2 }, why: '13 of 24 charge. Free more souls.' } }),
+  refused: () => handled(geared(clot(), FULL, { charge: 13, items: HELD }), { tip: { of: { kind: 'rite', slot: 2 }, why: '13 of 20 charge. Free more souls.' } }),
   leaving: () => handled(geared(clot(), FULL, { charge: 50, items: HELD }), { leaving: true }),
   'choose-humour': () => choosing('unbind', clot(), ['ember', 'tide', 'moss', 'gilt', 'dusk', 'bone'], null),
   'choose-tide': () => choosing('unbind', clot(), ['ember', 'tide', 'moss', 'gilt', 'dusk', 'bone'], 'tide'),

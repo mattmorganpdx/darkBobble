@@ -1,9 +1,10 @@
-// What a warden of the Deepwell leaves besides shards: gear that is nowhere else, and lees. In the style of ./loot.
+// What a warden of the Deepwell leaves besides shards: gear that is nowhere else, lees, and once a phial. In the style of ./loot.
 import { rngOf, seedFrom } from '../core/rng';
-import { BANDS, GEAR_CHANCE, LEES } from '../data/tuning-spoils';
+import { BANDS, GEAR_CHANCE, LEES, PHIAL_FROM } from '../data/tuning-spoils';
+import { give } from './gains';
 import { gain, ownsGear } from './loot';
 import { WELL } from './place';
-import type { Character, Found, GameState, Item } from './types';
+import type { Character, Found, Gain, GameState, Item } from './types';
 
 /** What a warden on this floor could still leave: of their own band and those above it, what is not owned. The deeper band counts for more. */
 export function gearAt(character: Character, floor: number): Array<{ item: Extract<Item, { id: string }>; weight: number }> {
@@ -13,7 +14,7 @@ export function gearAt(character: Character, floor: number): Array<{ item: Extra
 export const leesAt = (floor: number): number => (floor < LEES.from ? 0 : 1 + Math.floor((floor - LEES.from) / LEES.oneMoreEach));
 
 /** `roll` is the warden's own, from `BattleState.loot`: the same one in the same save always comes to the same thing. */
-export function takeSpoils({ character, seed }: Pick<GameState, 'character' | 'seed'>, floor: number, warden: string, roll: number): { character: Character; found: Found[] } {
+export function takeSpoils({ character, seed }: Pick<GameState, 'character' | 'seed'>, floor: number, warden: string, roll: number): { character: Character; found: Found[]; gains: Gain[] } {
   const rng = rngOf({ rng: seedFrom(`${seed}/${WELL}/${floor}/spoils/${roll}`) });
   const items: Item[] = [];
   const left = gearAt(character, floor);
@@ -23,5 +24,7 @@ export function takeSpoils({ character, seed }: Pick<GameState, 'character' | 's
   }
   const lees = leesAt(floor);
   if (lees > 0) items.push({ kind: 'lees', count: lees });
-  return { character: items.reduce((c, item) => gain(c, item).character, character), found: items.map((item) => ({ source: 'slain', enemy: warden, item })) };
+  const gains: Gain[] = floor >= PHIAL_FROM && !character.once.includes(WELL) ? ['phial'] : [];
+  const paid = gains.reduce((c, one) => give(c, one, WELL), character);
+  return { character: items.reduce((c, item) => gain(c, item).character, paid), gains, found: items.map((item) => ({ source: 'slain', enemy: warden, item })) };
 }

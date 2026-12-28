@@ -20,6 +20,8 @@ export const LUCK = { at10: 1, perPoint: 0.04, least: 0.5 };
 /** Slots to begin with, and the most there can be. */
 export const CHARM_SLOTS = 2;
 export const MAX_CHARM_SLOTS = 4;
+/** Phials there are to find, on top of what an origin begins with. Two hang in the areas, and a warden of the Deepwell has the last. */
+export const PHIALS_TO_FIND = 3;
 
 /** In motes, each. */
 export const GOODS_PRICE: Record<Goods, number> = { shards: 260, keys: 500, lees: 1200, pitch: 90, cure: 120, wick: 150 };

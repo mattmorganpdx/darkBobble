@@ -48,7 +48,7 @@ The Lanterns that guided the dead have gone out. Souls that cannot pass on harde
 | Chains | A chained orb | Needs two matches: the first breaks the chain |
 | Burning orb | An ember orb | Pops its six neighbours when it goes |
 | Star | A wild orb | Counts as any humour |
-| Chest, key, lever, blue flame | A relic | Can't be popped. Drop it to collect it |
+| Chest, key, lever, flask, blue flame | A relic | Can't be popped. Drop it to collect it |
 
 <br clear="right">
 
@@ -63,7 +63,7 @@ Enemies live in the clot. Each wears a tag showing **what it will do** and **in 
 
 **Bosses** are rooted: they can't be dropped, and they change their pattern as their health falls. Each has one trick of its own to learn.
 
-**You** have health, and **phials** that heal (tap the flask; it doesn't use your turn). **Curse** halves your maximum health when its bar fills, until you rest.
+**You** have health, and **phials** that heal (tap the flask; it doesn't use your turn). There are three more phials to find. **Curse** halves your maximum health when its bar fills, until you rest.
 
 ## Death, and getting it back
 
@@ -111,7 +111,7 @@ No stat is wasted: past level 12, every level also adds a little health and harm
 
 - **Slings** change how a shot behaves, not only how hard it hits: one shatters what it touches, one pierces, one fires two orbs in a V, one lobs over the front row. The smith reinforces them from +1 to +10.
 - **Rites** are spells, charged by freeing orbs and used from the buttons at the lower right: load a burning orb, free every orb of one humour, make the enemies skip a turn, push the clot back up.
-- **Charms** are passive trinkets, two slots. Many give something and take something.
+- **Charms** are passive trinkets, worn two at a time to begin with. Two of the bosses leave room for one more each. Many give something and take something.
 - **Items**: pitch flasks that burst, a wick that takes you back to the Lantern with your motes, a cure for curse.
 
 Gear comes from chests, bosses, the merchant and the wanderers you meet.

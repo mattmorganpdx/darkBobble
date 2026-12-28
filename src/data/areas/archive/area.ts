@@ -218,6 +218,7 @@ export const ARCHIVE: AreaDef = {
       kind: 'boss',
       name: NAMES['readers-door'],
       boss: 'reader',
+      slot: { hint: 'Look where the stair goes under the water.' },
       x: 0.8,
       y: 0.92,
       chamber: {

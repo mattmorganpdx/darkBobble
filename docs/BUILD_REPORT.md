@@ -37,7 +37,7 @@ Because the simulation is pure, bots can play it in Node. That is what made bala
 | Tests | 1,615 in 64 files |
 | Download before the title | 276 kB (98 kB gzipped) of a 400 kB budget that `pnpm check` enforces |
 | Everything | 644 kB (235 kB gzipped) in 14 chunks |
-| Save version | 7, with a migration and a fixture for each earlier one |
+| Save version | 8, with a migration and a fixture for each earlier one |
 
 ## How it went
 

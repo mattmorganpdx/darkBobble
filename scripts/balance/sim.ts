@@ -18,6 +18,7 @@ export { chamberFor, nodeOf } from '../../src/world/area';
 export { chamberProblems } from '../../src/world/chamber';
 export { floating } from '../../src/world/grid';
 export { turnVigil } from '../../src/world/cycle';
+export { earned, give } from '../../src/world/gains';
 export { buy, equipCharm, equipRite, equipSling, offers, reinforce, reinforceCost, unlock } from '../../src/world/gear';
 export { progressIn } from '../../src/world/progress';
 export { levelAfter, levelsAt } from '../../src/world/scale';

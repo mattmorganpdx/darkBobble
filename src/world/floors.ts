@@ -173,7 +173,7 @@ export function floorChamber(seed: number, { number, params, scale }: Floor, rem
   const due = params.enemies.reduce((sum, { def, place }) => sum + (place === 'pair' && ENEMIES[def].shape.length === 0 ? 2 : 1), 0);
   for (let go = 0; ; go++) {
     const isLast = go === TRIES;
-    const make = (motes: number): ChamberDef => generateChamber(id, floorName(number), isLast ? plain : { ...params, relics }, seedFrom(`${id}/${go}`), motes);
+    const make = (motes: number): ChamberDef => generateChamber(id, floorName(number), isLast ? plain : { ...params, relics }, seedFrom(`${id}/${go}`), { remnant: motes });
     // Judged without the remnant, so that one hanging there changes nothing else.
     const made = make(0);
     if (isLast || (made.enemies.length === due && chamberProblems(made).length === 0)) return { ...(remnant > 0 ? make(remnant) : made), scale };

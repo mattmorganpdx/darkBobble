@@ -978,7 +978,9 @@ export class Renderer {
   private collect(event: Extract<BattleEvent, { kind: 'collect' }>): void {
     const p = this.onScreen(event.from);
     const own = event.relic === 'remnant';
-    for (let i = 0; i < (own ? 16 : 7); i++) this.effects.spark(p, motesAt(this.layout), i * 0.035, own ? 'pale' : 'gold', 0.8, own ? 30 : 20, 110);
+    const { phials } = this.layout;
+    const to = event.relic === 'phial' ? { x: phials.x + 21, y: phials.y + phials.h / 2 } : motesAt(this.layout);
+    for (let i = 0; i < (own ? 16 : 7); i++) this.effects.spark(p, to, i * 0.035, own ? 'pale' : 'gold', 0.8, own ? 30 : 20, 110);
     if (!own) return;
     const u = this.layout.unit;
     this.effects.ring(p.x, p.y, u * 0.4, u * 2.6, u * 0.16, '#a9ffe8', 0.6);

@@ -44,7 +44,7 @@ export const laterChamber: LaterChamber = (area, node, cycle, options) => {
   const { chamber } = node;
   const relics = chamber.relics.map((r) => (r.value === undefined ? r : { ...r, value: Math.round(r.value * scale.motes) }));
   const params: ChamberParams = { ...area.style, ...chamber, relics, ...(sunk > 0 && { sunk: Math.min(MOST_SUNK, (chamber.sunk ?? 0) + sunk) }) };
-  const make = (strays: ChamberParams['enemies']): ChamberDef => generateChamber(id, node.name, { ...params, enemies: [...chamber.enemies, ...strays] }, seed, options.remnant);
+  const make = (strays: ChamberParams['enemies']): ChamberDef => generateChamber(id, node.name, { ...params, enemies: [...chamber.enemies, ...strays] }, seed, options);
   let made = company > 0 && isOrdinary(node) ? make(strayFor(area, params, seed)) : null;
   // Where one more would leave something that cannot be won, there is not one more.
   if (!made || chamberProblems(made).length > 0) made = make([]);

@@ -7,8 +7,11 @@ import { OATH_RANKS, OATHS } from '../data/oaths';
 import { ORIGINS } from '../data/origins';
 import { RITES } from '../data/rites';
 import { SLINGS } from '../data/slings';
+import { PHIAL_FROM } from '../data/tuning-spoils';
+import { earned, give, topped } from './gains';
 import { NO_DEEDS } from './oaths';
-import { GOODS, STATS, type GameState } from './types';
+import { WELL } from './place';
+import { GOODS, STATS, type Carried, type Character, type GameState } from './types';
 
 export const SAVE_KEY = 'ashen-vigil:save';
 export const BACKUP_KEY = 'ashen-vigil:save:unreadable';
@@ -34,6 +37,28 @@ const withLees = (old: Raw): Raw => ({
   ...old,
   character: isRecord(old.character) && { ...old.character, inventory: isRecord(old.character.inventory) && { ...old.character.inventory, lees: 0 } },
 });
+
+/**
+ * To the first version where some places give a phial, or room for a charm, for good. Whoever is past one of them has what it
+ * gives, and the phials are full. A battle that is on keeps what it was begun with.
+ */
+function withGains(old: Raw): Raw {
+  const { character, cycle, progress, well, carried } = old;
+  // Then it is no save, which is for `isGameState` to say.
+  if (!isRecord(character) || !isRecord(progress) || !Object.entries(progress).every(isProgress) || !isWell(well) || !isCarried(carried) || !isIdOf(ORIGINS)(character.origin)) return old;
+  const { lit, run } = well;
+  const had = earned(Number(cycle), progress as GameState['progress']);
+  // A Lantern under a floor is lit by beating its warden. The records may be those of somebody else, in a Vigil before this one.
+  if (lit >= PHIAL_FROM) had.push({ gain: 'phial', from: WELL });
+  const gains = had.map(({ gain }) => gain);
+  const fill = (what: Carried): Carried => topped(what, gains);
+  return {
+    ...old,
+    character: had.reduce((c, { gain, from }) => give(c, gain, from), { ...character, once: [] } as unknown as Character),
+    carried: fill(carried),
+    well: { ...well, run: run && { ...run, outside: fill(run.outside) } },
+  };
+}
 
 /** `MIGRATIONS[n]` turns a version n save into version n + 1. `visits` is what was under `VISITS_KEY`, parsed. */
 const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
@@ -95,6 +120,7 @@ const MIGRATIONS: Record<number, (old: Raw, visits: unknown) => Raw> = {
   4: (old) => ({ ...old, well: { dug: 0, lit: 0, run: null }, records: { deepest: {}, fromTop: 0, turns: 0, before: { vigils: 0, motes: 0, deaths: 0, cycles: 0 } } }),
   5: withOaths,
   6: withLees,
+  7: withGains,
 };
 /** What this build writes: one past the last there is a way up from. */
 export const SAVE_VERSION = Object.keys(MIGRATIONS).length;
@@ -179,6 +205,7 @@ function isGear(c: Raw): boolean {
     [rites, equippedRites].every((ids) => Array.isArray(ids) && ids.every(isGearOf(RITES, FAR_IDS.rites))) &&
     [charms, equippedCharms].every((ids) => Array.isArray(ids) && ids.every(isGearOf(CHARMS, FAR_IDS.charms))) &&
     isCount(c.charmSlots) &&
+    isStrings(c.once) &&
     isRecord(inventory) &&
     GOODS.every((kind) => isCount(inventory[kind]))
   );
@@ -202,9 +229,9 @@ const isReached = (v: unknown): boolean => isRecord(v) && [v.floor, v.began].eve
 const isRecords = (v: unknown): boolean =>
   isRecord(v) && isRecord(v.deepest) && Object.entries(v.deepest).every(([origin, reached]) => isIdOf(ORIGINS)(origin) && isReached(reached)) && [v.fromTop, v.turns].every(isCount) && isRecord(v.before) && [v.before.vigils, v.before.motes, v.before.deaths, v.before.cycles].every(isCount);
 
-const isCarried = (v: unknown): boolean => isRecord(v) && [v.health, v.phials, v.curse].every(isCount);
+const isCarried = (v: unknown): v is Carried => isRecord(v) && [v.health, v.phials, v.curse].every(isCount);
 const isRun = (v: unknown): boolean => isRecord(v) && Number.isFinite(v.seed) && [v.level, v.began, v.cleared, v.turns].every(isCount) && isCarried(v.outside);
-const isWell = (v: unknown): boolean => isRecord(v) && [v.dug, v.lit].every(isCount) && (v.run === null || isRun(v.run));
+const isWell = (v: unknown): v is GameState['well'] => isRecord(v) && [v.dug, v.lit].every(isCount) && (v.run === null || isRun(v.run));
 
 /** Enough to know the world code will not trip over it. A battle is only checked for being there or not. */
 function isGameState(v: Raw): v is Raw & GameState {

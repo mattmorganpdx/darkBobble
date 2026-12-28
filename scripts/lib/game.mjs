@@ -13,7 +13,7 @@ export async function loadModules() {
   const load = (path) => vite.ssrLoadModule(path);
   await load('/src/areas/every.ts');
   const [sim, ...rest] = await Promise.all(
-    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'data/oaths', 'ui/oath-words', 'world/oaths', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'world/deepwell', 'world/spoils', 'world/place', 'world/floors', 'world/draws', 'world/records', 'data/deepwell', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
+    ['sim/battle', 'data/slings', 'data/rites', 'data/charms', 'data/oaths', 'data/enemies', 'ui/oath-words', 'world/oaths', 'world/run', 'world/area', 'world/gear', 'world/types', 'world/progress', 'world/gains', 'world/travel', 'world/wanderers', 'world/messages', 'world/scale', 'world/deepwell', 'world/spoils', 'world/place', 'world/floors', 'world/draws', 'world/records', 'data/deepwell', 'data/wanderers/index', 'data/origins', 'ui/gear-words', 'data/areas/index', 'world/character', 'sim/types', 'sim/grid', 'render/layout', 'input/aim'].map((m) => load(`/src/${m}.ts`)),
   );
   return { modules: { ...Object.assign({}, ...rest), battle: sim.battle }, close: () => vite.close() };
 }
@@ -228,17 +228,23 @@ export function makeSaves(game) {
   /** In the Chapel, with the first Lantern lit. What an area keeps may be given with the rest. */
   const at = (node, from, { kindled = ['door-lantern'], cleared = [], shortcuts = [], slain = [], opened = [], ...over } = {}) =>
     progressed({ ...newGame('lampwright', 7), at: node, from, ...over }, { kindled, cleared, shortcuts, slain, opened });
+  /** With what is given once in all the areas above this one: nobody comes to it without. */
+  const comeBy = (character, area) => {
+    const above = Object.values(game.AREAS).filter(({ depth }) => depth < game.AREAS[area].depth);
+    const past = { kindled: [], cleared: [], shortcuts: [], slain: ['its boss'], opened: [] };
+    return game.earned(1, Object.fromEntries(above.map(({ id }) => [id, past]))).reduce((c, { gain, from }) => game.give(c, gain, from), character);
+  };
   /** Come to a place in any area by the shortest way, at the level and with the sling the area is made for, with nothing on and no hints. */
   const inArea = (area, node, { kindled = [], cleared = [], shortcuts = [], slain = [], opened = [], progress = {}, ...over } = {}) => {
     const { start, edges } = game.AREAS[area];
     const state = newGame('lampwright', 7);
-    const { character } = state;
+    const character = comeBy(state.character, area);
     for (character.level = 1; character.level < game.levelsAt(game.AREAS[area]).enter; character.level++) character.stats[character.level % 2 ? 'vigor' : 'might']++;
     character.sling = { ...character.sling, plus: game.levelsAt(game.AREAS[area]).plus };
     const from = edges.flatMap(([a, b]) => (b === node ? [a] : a === node ? [b] : []))[0];
     const { maxHealth } = game.loadoutOf(character);
     return progressed(
-      { ...state, area, at: node, from: node === start ? null : from, lastLantern: start, carried: { ...state.carried, health: maxHealth }, hints: { on: false, seen: [] }, progress, ...over },
+      { ...state, character, area, at: node, from: node === start ? null : from, lastLantern: start, carried: { ...state.carried, health: maxHealth, phials: character.phialsMax }, hints: { on: false, seen: [] }, progress, ...over },
       { kindled: [...new Set([start, ...kindled])], cleared, shortcuts, slain, opened },
     );
   };
@@ -280,6 +286,16 @@ export function makeSaves(game) {
     Object.assign(next.battle, { rows: [ceiling, under], enemies: [], scroll: 0, pressed: 0, loaded: { kind: 'orb', humour: 'gilt' } });
     return next;
   };
+  /** As `nearlyWon`, but it is won by a cache hung from those two, and the phial of the place still hangs in the corner. */
+  const phialLeft = (state) => {
+    const next = nearlyWon(state);
+    next.battle.rows[0][0] = { kind: 'orb', humour: 'tide' };
+    next.battle.rows[1] = new Array(rowLength(1)).fill(null);
+    next.battle.rows[1][0] = { kind: 'relic', relic: 'phial', value: 0 };
+    next.battle.rows[1][3] = { kind: 'relic', relic: 'motes', value: 50 };
+    Object.assign(next.battle, { goal: { kind: 'reach', relic: 'motes' } });
+    return next;
+  };
   /** The clot one row off the vigil line, and a stone in the sling, which frees nothing. */
   const nearlyLost = (state) => {
     const next = begin(state);
@@ -295,5 +311,5 @@ export function makeSaves(game) {
     next.battle.enemies[0].health = 1;
     return next;
   };
-  return { pastTheChandler, inWell, nearlySlain, progressed, inArea, kitted, chestLoose, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
+  return { pastTheChandler, inWell, nearlySlain, progressed, inArea, kitted, chestLoose, phialLeft, fresh: () => newGame('lampwright', 7), at, withMotes, begin, nearlyWon, nearlyLost, travel };
 }

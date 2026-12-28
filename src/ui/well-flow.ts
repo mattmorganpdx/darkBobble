@@ -20,7 +20,7 @@ import { oathBook } from './oath-book';
 import { deathScreen, TOLD_AFTER, victoryScreen } from './outcome';
 import { shareSheet } from './share-card';
 import type { Screen, Shell } from './shell';
-import { count, midway, plural, relicsTaken } from './words';
+import { count, gainLine, midway, plural, relicsTaken } from './words';
 
 /** What a chamber screen is opened with, wherever the chamber is. */
 export interface Fight {
@@ -135,8 +135,8 @@ export function wellFlow(host: WellHost) {
     commit(won.state);
     host.whenOver(() => {
       audio.music('victory');
-      if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
-      shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
+      if (won.reclaimed > 0 || won.gains.length > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
+      shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${gainLine(won.gains)}${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
       const onward = (): void => {
         if (!lantern) return toFloor();
         broken = [...recordLines(lantern.records, floor.number, won.state.well.run!.turns), ...milestoneLines(state, won.state)];

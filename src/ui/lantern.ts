@@ -2,7 +2,7 @@ import { AREAS } from '../data/areas';
 import { nodeOf } from '../world/area';
 import { canLevelUp, levelCost } from '../world/character';
 import { isKindled } from '../world/progress';
-import { STATS, type GameState, type Stat } from '../world/types';
+import { STATS, type Character, type GameState, type Stat } from '../world/types';
 import { lanternArt } from './art';
 import { art, button, el } from './dom';
 import type { Screen } from './shell';
@@ -18,11 +18,14 @@ export interface LanternActions {
   leave(): void;
 }
 
+/** A slot stands empty, and there is something to put in it. */
+const hasRoom = ({ charms, equippedCharms, charmSlots }: Character): boolean => equippedCharms.length < Math.min(charmSlots, charms.length);
+
 /** `news` is what has just happened: a waking, a rest. `kindling` plays the lighting and its banner. */
 export function lanternScreen(game: GameState, news: string[], kindling: boolean, on: LanternActions): Screen {
   const node = nodeOf(AREAS[game.area], game.at);
   const lit = isKindled(game, node);
-  const words = news.length > 0 ? news : [lit ? 'The flame leans toward you.' : 'The oil is old, but there is oil.'];
+  const words = news.length > 0 ? news : [lit && hasRoom(game.character) ? 'You have room to wear one charm more.' : lit ? 'The flame leans toward you.' : 'The oil is old, but there is oil.'];
   return {
     name: 'lantern',
     cloth: true,

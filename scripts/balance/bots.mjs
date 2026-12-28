@@ -22,6 +22,8 @@ const SCORE = {
   slain: 15,
   relic: 4,
   goalRelic: 60,
+  /** Had for good, so worth a turn or two. */
+  phial: 30,
   won: 1000,
   lost: -1000,
   /** Resting against an orb of the same humour, when nothing goes free. */
@@ -53,7 +55,7 @@ function value(before, events, sim, readsIntents) {
     // One called this very turn was not there before it, and a charm may have hurt it already.
     else if (e.kind === 'hurt') score += (Math.min(e.amount, before.enemies[e.enemy]?.health ?? e.amount) / before.loadout.power) * (e.source === 'drop' ? 0 : SCORE.hurt);
     else if (e.kind === 'slain') score += SCORE.slain;
-    else if (e.kind === 'collect') score += before.goal.relic === e.relic ? SCORE.goalRelic : SCORE.relic;
+    else if (e.kind === 'collect') score += before.goal.relic === e.relic ? SCORE.goalRelic : (SCORE[e.relic] ?? SCORE.relic);
     else if (e.kind === 'end') score += e.phase === 'won' ? SCORE.won : e.cause === 'vigil' ? SCORE.lost : 0;
   }
   score -= cursePrice(before, events);

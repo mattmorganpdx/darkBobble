@@ -3,7 +3,10 @@ import type { RelicKind } from '../sim/types';
 import { diamond, linear, radial, TAU, type Ctx } from './canvas';
 import { alpha, INK } from './palette';
 
-const LIGHT: Record<RelicKind, string> = { motes: '#ffe9b0', chest: '#ffb35c', key: '#ffe08a', lever: '#d0b48a', remnant: '#c4fff0' };
+const LIGHT: Record<RelicKind, string> = { motes: '#ffe9b0', chest: '#ffb35c', key: '#ffe08a', lever: '#d0b48a', phial: '#ffc27a', remnant: '#c4fff0' };
+
+const FLASK = new Path2D('M-3 -12 V-5 C-12 0 -10 12 0 12 C10 12 12 0 3 -5 V-12 Z M-4.5 -13.5 H4.5');
+const OIL = new Path2D('M-9 1 H9 C9.5 7 6 11 0 11 C-6 11 -9.5 7 -9 1 Z');
 
 function bronze(ctx: Ctx, r: number): CanvasGradient {
   return linear(ctx, -r, -r, r, r, [
@@ -85,6 +88,20 @@ function glyph(ctx: Ctx, kind: RelicKind, r: number): void {
       ctx.beginPath();
       ctx.arc(r * 0.32, -r * 0.42, r * 0.17, 0, TAU);
       ctx.fill();
+      return;
+    case 'phial':
+      // As it is on its button, with the oil lit.
+      ctx.scale(r * 0.041, r * 0.041);
+      ctx.translate(0, 0.5);
+      ctx.shadowColor = LIGHT.phial;
+      ctx.shadowBlur = r * 0.4;
+      ctx.fillStyle = '#ff9a3c';
+      ctx.fill(OIL);
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#fff0d0';
+      ctx.stroke(FLASK);
       return;
     case 'remnant':
       return;

@@ -180,6 +180,8 @@ export const CATACOMBS: AreaDef = {
       id: 'bearers-turning',
       kind: 'elite',
       name: NAMES['bearers-turning'],
+      // Under the one who stands there, so that it comes down with them if it has not before.
+      phial: 0.8,
       x: 0.72,
       y: 0.7,
       chamber: {

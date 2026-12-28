@@ -85,7 +85,7 @@ describe('the chamber generator', { timeout: 120_000 }, () => {
           const features = FEATURES.filter((_, i) => (seed >> i) & 1).map((kind): Feature => ({ kind, share: 0.05 + 0.1 * (seed % 5) }));
           const small = rows < 10;
           const params = paramsFor({ outline, rows, features, humours: HUMOURS.slice(0, 3 + (seed % (small ? 2 : 3))), density: seed % 2 ? 0.75 : 1, stone: seed % 3 ? 0.15 : 0, clump: 1 + (seed % 5) });
-          for (const remnant of [0, 50]) expect(chamberProblems(generateChamber('test', 'Test', params, seed, remnant)), `seed ${seed}, ${rows} rows, remnant ${remnant}`).toEqual([]);
+          for (const remnant of [0, 50]) expect(chamberProblems(generateChamber('test', 'Test', params, seed, { remnant, ...(remnant > 0 && { phial: (seed % 10) / 10 }) })), `seed ${seed}, ${rows} rows, remnant ${remnant}`).toEqual([]);
         }
       }
     });

@@ -231,6 +231,7 @@
 .locked { list-style: none; margin: 0; padding: 0 2px; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: calc(14px * var(--type)); color: var(--ash); }
 .locked li { display: flex; align-items: center; gap: 4px; }
 .locked .thing { width: 24px; height: 24px; color: #7d7364; }
+.locked.told { flex-direction: column; font-style: italic; }
 .standing { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; padding: 2px; font-size: calc(15px * var(--type)); }
 .standing div { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid rgba(201, 164, 92, 0.12); }
 .standing dt { color: #b5ab9c; }
@@ -384,6 +385,9 @@
 .tally .found { flex: 0 1 auto; min-height: 66px; overflow-y: auto; touch-action: pan-y; }
 .found .row { background: linear-gradient(rgba(54, 42, 24, 0.96), rgba(24, 19, 15, 0.96)); border-color: rgba(240, 213, 150, 0.45); }
 .panel .found { margin-top: 14px; }
+.row.gain { border-color: var(--gold-bright); background: linear-gradient(rgba(74, 56, 28, 0.97), rgba(40, 29, 14, 0.97)); box-shadow: 0 0 22px rgba(255, 154, 60, 0.22); }
+.gain .glyph { width: 44px; height: 44px; color: var(--gold-bright); }
+.gain .name { color: var(--gold-bright); }
 .pack { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; margin: 12px -8px 0; padding: 0 8px; }
 .pack .row { min-height: 0; padding: 7px 10px 7px 8px; gap: 10px; }
 .pack .thing { width: 36px; height: 36px; }

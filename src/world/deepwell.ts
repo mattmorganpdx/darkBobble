@@ -7,6 +7,7 @@ import { LONG_WAY } from '../data/tuning-spoils';
 import { LIFETIME_CAP } from '../data/tuning-character';
 import type { BattleState } from '../sim/types';
 import { addLifetime, loadoutOf } from './character';
+import { isHanging, topped } from './gains';
 import { floorAt, floorChamber, floorId, shardsOn, underTurns } from './floors';
 import { resolveFrom, type Source } from './loot';
 import { scratched, type Mark } from './messages';
@@ -15,7 +16,7 @@ import { hasLantern, isWellOpen, WELL, wellRemnant } from './place';
 import { measured } from './records';
 import { carriedFrom, restAt, tallied, withItems } from './run';
 import { takeSpoils } from './spoils';
-import type { AreaLoot, Carried, Character, Entered, Floor, FloorWon, Found, GameState, WellDeath, WellRetreat } from './types';
+import type { AreaLoot, Carried, Character, Entered, Floor, FloorWon, Found, Gain, GameState, WellDeath, WellRetreat } from './types';
 
 const rested = ({ character }: GameState): Carried => ({ health: loadoutOf(character).maxHealth, phials: character.phialsMax, curse: 0 });
 
@@ -73,7 +74,7 @@ const held = (motes: number): number => Math.min(LIFETIME_CAP, motes);
 function after(state: GameState, battle: BattleState, died = 0): { state: GameState; freed: number; collected: boolean } {
   const run = state.well.run!;
   const own = remnantOn(state, run.cleared + 1);
-  const collected = own > 0 && !battle.rows.flat().some((cell) => cell?.kind === 'relic' && cell.relic === 'remnant');
+  const collected = own > 0 && !isHanging(battle, 'remnant');
   const freed = battle.player.motes - (collected ? own : 0);
   return {
     state: {
@@ -90,7 +91,7 @@ function after(state: GameState, battle: BattleState, died = 0): { state: GameSt
 }
 
 /** Everything found on a floor of the Deepwell that was won. A chest there is full each time it is come to. */
-function takeWellLoot(state: GameState, { number, warden }: Floor, battle: BattleState): { character: Character; found: Found[] } {
+function takeWellLoot(state: GameState, { number, warden }: Floor, battle: BattleState): { character: Character; found: Found[]; gains: Gain[] } {
   let { character } = state;
   const found: Found[] = [];
   const loot: AreaLoot = { ...WELL_LOOT, named: { ...WELL_LOOT.named, ...(warden && { [warden]: WARDEN_LOOT }) } };
@@ -101,9 +102,9 @@ function takeWellLoot(state: GameState, { number, warden }: Floor, battle: Battl
     if (resolved.found) found.push(resolved.found);
   }
   const last = warden && battle.loot.find((roll) => roll.enemy === warden);
-  if (!last) return { character, found };
+  if (!last) return { character, found, gains: [] };
   const spoils = takeSpoils({ character, seed: state.seed }, number, warden, last.roll);
-  return { character: spoils.character, found: [...found, ...spoils.found] };
+  return { ...spoils, found: [...found, ...spoils.found] };
 }
 
 /** On the last floor before a Lantern, the player goes on to it and sits down, which is a rest. */
@@ -115,13 +116,15 @@ export function finishFloor(state: GameState, battle: BattleState): FloorWon | n
   // Winning the floor wins back a remnant still hanging in it, as in any chamber.
   const reclaimed = remnantOn(state, number);
   const motes = freed + reclaimed;
-  const { character, found } = takeWellLoot(spent, floor, battle);
+  const { character, found, gains } = takeWellLoot(spent, floor, battle);
   const { run, lit } = spent.well;
   let next: GameState = {
     ...spent,
     character: { ...character, motes: held(character.motes + motes) },
     remnant: reclaimed > 0 ? null : state.remnant,
-    well: { ...spent.well, run: { ...run!, cleared: number } },
+    carried: topped(spent.carried, gains),
+    // A phial is as full on the way out as it was when it was found.
+    well: { ...spent.well, run: { ...run!, cleared: number, outside: topped(run!.outside, gains) } },
   };
   let lantern: FloorWon['lantern'] = null;
   if (hasLantern(number)) {
@@ -131,7 +134,7 @@ export function finishFloor(state: GameState, battle: BattleState): FloorWon | n
   }
   const slain = floor.isBoss ? floor.warden! : null;
   const { state: kept, news } = keepOath(state, counted(next, worthOf(next.deeds, battle, { isBoss: floor.isBoss, unrested: ((number - 1) % STRETCH) + 1 })));
-  return { won: { state: kept, motes, reclaimed, opened: null, slain, found: [...found, ...(news?.found ?? [])], locked: false, oath: news }, floor: number, lantern };
+  return { won: { state: kept, motes, reclaimed, opened: null, slain, found: [...found, ...(news?.found ?? [])], locked: false, oath: news, gains, phialLeft: false }, floor: number, lantern };
 }
 
 /** The run is over. Everything carried is left on the floor, and the player wakes where they last rested, outside. */
