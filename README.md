@@ -4,6 +4,8 @@ A dark-fantasy orb-shooter RPG for the phone. Aim, bank shots off the walls, mat
 
 **Play it: https://mattmorganpdx.github.io/darkBobble/**
 
+**Wiki: https://mattmorganpdx.github.io/ashenVigilWiki/** (unofficial: every item, enemy, boss, area and rule)
+
 It runs in a phone browser, can be added to the home screen, and plays offline after the first visit. On a desktop, the mouse aims and a click fires.
 
 <p>
