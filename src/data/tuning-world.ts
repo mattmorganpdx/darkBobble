@@ -23,24 +23,25 @@ export interface Depth extends Scale {
  * by the strike and half an orb's worth beside it, and strikes grow with Finesse and levels alone: worth 0.6 of an orb to a
  * new character, and 0.25 to one at level 36. What is written for the Chapel counts on the first, and what is written for
  * the Throne on the second. So from one cycle to the next each area's health rises by as much as that wear does for whoever
- * comes to it, which is least at the top, and a little more for the charms and rites they did not have the first time.
+ * comes to it, which is least at the top, and more for what they did not have the first time: rites, two charms more to wear
+ * and two or three phials. From the fourth area on, health and harm have a little over for the first of those as well.
  * `src/world/scale.test.ts` holds it to that.
  */
 export const DEPTHS: Depth[] = [
-  { enter: 1, leave: 8, plus: 0, health: 1, harm: 1, guard: 1, motes: 1, healthAgain: 6.4, shards: 1 },
-  { enter: 8, leave: 15, plus: 3, health: 1.5, harm: 1.25, guard: 1.4, motes: 3, healthAgain: 7.1, shards: 1 },
-  { enter: 15, leave: 22, plus: 6, health: 2.5, harm: 1.65, guard: 2.3, motes: 5.6, healthAgain: 7, shards: 2 },
-  { enter: 22, leave: 29, plus: 8, health: 4, harm: 2.35, guard: 3.7, motes: 9, healthAgain: 7.1, shards: 2 },
-  { enter: 29, leave: 36, plus: 9, health: 5.4, harm: 2.95, guard: 5.4, motes: 13, healthAgain: 6.9, shards: 3 },
-  { enter: 36, leave: 43, plus: 9, health: 6.4, harm: 3.6, guard: 6.9, motes: 18, healthAgain: 6.9, shards: 3 },
+  { enter: 1, leave: 8, plus: 0, health: 1, harm: 1, guard: 1, motes: 1, healthAgain: 7.2, shards: 1 },
+  { enter: 8, leave: 15, plus: 3, health: 1.5, harm: 1.25, guard: 1.4, motes: 3, healthAgain: 8, shards: 1 },
+  { enter: 15, leave: 22, plus: 6, health: 2.5, harm: 1.65, guard: 2.3, motes: 5.6, healthAgain: 8.3, shards: 2 },
+  { enter: 22, leave: 29, plus: 8, health: 4.2, harm: 2.4, guard: 3.7, motes: 9, healthAgain: 8.8, shards: 2 },
+  { enter: 29, leave: 36, plus: 9, health: 5.8, harm: 3.05, guard: 5.4, motes: 13, healthAgain: 8.5, shards: 3 },
+  { enter: 36, leave: 43, plus: 9, health: 6.9, harm: 3.75, guard: 6.9, motes: 18, healthAgain: 8.6, shards: 3 },
 ];
 
 /**
  * Added to an area's own numbers for each cycle after the first, so that the second begins a little past where the first ended.
- * Health is by depth, in `DEPTHS`. Harm stays a hair under what a character's health has grown by, or the blow that would
- * have left them standing in the first cycle does not.
+ * Health is by depth, in `DEPTHS`. Harm keeps to what a character's health has grown by, or the blow that would have left them
+ * standing in the first cycle does not. In the Chapel it is a little over, for whoever comes back to it with six phials or more.
  */
-export const CYCLE_STEP: Omit<Scale, 'health'> = { harm: 3.3, guard: 8, motes: 18 };
+export const CYCLE_STEP: Omit<Scale, 'health'> = { harm: 3.6, guard: 8, motes: 18 };
 /**
  * How much of a step each cycle past `after` adds. By then every stat bought is past its second soft cap, and a cycle is worth
  * less to a character than the one before it was. It is worth less still to what a strike does.

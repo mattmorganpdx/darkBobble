@@ -1,7 +1,7 @@
 // The Deepwell as a player goes down it: from the first floor to a death, with health and phials carried from floor to
 // floor, and at every Lantern as many levels bought as the motes will pay for.
 import { play } from './bots.mjs';
-import { characterOf, levelOf } from './builds.mjs';
+import { characterOf, comeBy, levelOf } from './builds.mjs';
 
 /** Floors after which a run is called off. No bot has come near it. */
 const MOST_FLOORS = 1000;
@@ -11,7 +11,9 @@ const MOST_FLOORS = 1000;
  * went, and the motes it gave.
  */
 export function playWell(sim, build, seed, { level, plus, began = 0 }, aim, readsIntents) {
-  const character = characterOf(sim, build);
+  // Somebody of this level has been to the bottom of every area that is left by it.
+  const areas = sim.areasInOrder().filter((area) => sim.levelsAt(area).leave <= level).length;
+  const character = comeBy(sim, characterOf(sim, build), build, { areas });
   for (; character.level < level; character.level++) character.stats[levelOf(build, character.level - 1, character)]++;
   character.sling = { ...character.sling, plus };
   const fresh = sim.newGame(build.origin, seed);

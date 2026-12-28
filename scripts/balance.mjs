@@ -27,7 +27,7 @@ import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { play } from './balance/bots.mjs';
-import { buildNamed, characterOf, levelOf } from './balance/builds.mjs';
+import { buildNamed, characterOf, comeBy, levelOf } from './balance/builds.mjs';
 import { CYCLES, dealFor } from './balance/deals.mjs';
 import { playWell } from './balance/deepwell.mjs';
 import { bundleSim } from './balance/load.mjs';
@@ -169,17 +169,17 @@ async function wholeRuns(sim, options, areas) {
   const spread = (all) => (all.length ? `${median(all)} (${quantile(all, 0.25)} to ${quantile(all, 0.75)})` : '-');
 
   console.log(`${options.build}: ${options.games} whole games a bot, aim error ${options.aim} rad. Medians, with the middle half in brackets.\n`);
-  if (options.cycle > 1) chambersTried(runs.flat(), areas);
+  chambersTried(runs.flat(), areas);
   runs.forEach((games, i) => {
     console.log(`**${BOTS[i]}**\n`);
-    console.log('| Area | Boss slain | Level on entry | Level at the kill | Sling on entry | Deaths | Chambers | Turns | Motes on levels | Motes lost |');
-    console.log('|---|---:|---|---|---|---|---|---|---:|---:|');
+    console.log('| Area | Boss slain | Level on entry | Level at the kill | Sling on entry | Deaths | Chambers | Turns | Motes on levels | Motes lost | Phials, charms worn at the kill |');
+    console.log('|---|---:|---|---|---|---|---|---|---:|---:|---|');
     const places = games.reduce((longest, legs) => (legs.length > longest.length ? legs : longest), []);
     places.forEach((place, n) => {
       const legs = games.flatMap((all) => (all[n] ? [all[n]] : []));
       const of = (key) => legs.map((leg) => leg[key]);
       const kills = of('kill').filter((level) => level !== null);
-      console.log(`| ${name(place)} | ${kills.length} of ${legs.length} | ${spread(of('enter'))} | ${spread(kills)} | +${spread(of('plus'))} | ${spread(of('deaths').map((d) => d.length))} | ${spread(of('chambers'))} | ${spread(of('turns'))} | ${median(of('banked'))} | ${median(of('lost'))} |`);
+      console.log(`| ${name(place)} | ${kills.length} of ${legs.length} | ${spread(of('enter'))} | ${spread(kills)} | +${spread(of('plus'))} | ${spread(of('deaths').map((d) => d.length))} | ${spread(of('chambers'))} | ${spread(of('turns'))} | ${median(of('banked'))} | ${median(of('lost'))} | ${mean(of('phials'))}, ${mean(of('slots'))} |`);
     });
     console.log('\n| Where they died, a game | | Slings in hand at the end |');
     console.log('|---|---|---|');
@@ -304,7 +304,10 @@ async function work() {
   const seedOf = (i) => 7919 * (i + 1);
 
   const chamberPlayer = ({ area, node, bot, levels, plus }) => {
-    const character = characterOf(sim, build, oath);
+    const { depth } = sim.AREAS[area];
+    // At the boss's door with the phial that hangs on the way to it, and anywhere else with what is given above.
+    const isDoor = sim.nodeOf(sim.AREAS[area], node).kind === 'boss';
+    const character = comeBy(sim, characterOf(sim, build, oath), build, { areas: isDoor ? depth : depth - 1, slain: !isDoor, cycle });
     for (let i = 0; i < levels; i++) character.stats[levelOf(build, i)]++;
     character.level += levels;
     character.sling = { ...character.sling, plus: character.sling.plus + plus };
@@ -331,6 +334,8 @@ function quantile(numbers, share) {
   const sorted = [...numbers].sort((a, b) => a - b);
   return sorted[Math.round(share * (sorted.length - 1))];
 }
+
+const mean = (numbers) => (numbers.reduce((sum, n) => sum + n, 0) / numbers.length).toFixed(1);
 
 function median(numbers) {
   const sorted = [...numbers].sort((a, b) => a - b);

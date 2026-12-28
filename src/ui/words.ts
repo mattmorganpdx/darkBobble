@@ -3,7 +3,7 @@ import { ENEMIES } from '../data/enemies';
 import { RITE_SLOTS_AT } from '../data/tuning-gear';
 import type { BattleState, ChamberDef, Goal, Loadout, RelicKind } from '../sim/types';
 import { levelUp, loadoutOf, riteSlots } from '../world/character';
-import type { AreaNode, Character, LoadoutStat, Stat } from '../world/types';
+import type { AreaNode, Character, Gain, LoadoutStat, Stat } from '../world/types';
 
 export const count = (n: number): string => Math.round(n).toLocaleString('en-US');
 export const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
@@ -27,7 +27,16 @@ export const KINDS: Record<AreaNode['kind'], string> = {
   well: 'Well-head',
 };
 
-const RELICS: Record<RelicKind, string> = { motes: 'cache of motes', chest: 'chest', key: 'key', lever: 'lever', remnant: 'remnant' };
+const RELICS: Record<RelicKind, string> = { motes: 'cache of motes', chest: 'chest', key: 'key', lever: 'lever', phial: 'phial', remnant: 'remnant' };
+
+/** What to say of something had for good. */
+export const GAINS: Record<Gain, { name: string; does: string }> = {
+  phial: { name: 'One phial more', does: 'Stoppered, and still full. It is yours from now on.' },
+  slot: { name: 'Room for one charm more', does: 'It is yours from now on. Wear another at any Lantern.' },
+};
+
+/** The same, to be read out after something else. */
+export const gainLine = (gains: Gain[]): string => gains.map((gain) => ` ${GAINS[gain].name}.`).join('');
 
 export function goalOf(goal: Goal, boss?: string): string {
   switch (goal.kind) {

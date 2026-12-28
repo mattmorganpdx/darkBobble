@@ -397,6 +397,50 @@ async function oldSave(player, game) {
   pass('a save from before there were many areas plays on');
 }
 
+/** What is given once: to an older save that is past it, in a battle that was on before any of it was, and at a Lantern after. */
+async function given(player, game, saves) {
+  const { page } = player;
+  const old = JSON.parse(await readFile(new URL('../src/world/fixtures/save-v7.json', import.meta.url), 'utf8'));
+  await player.replaceSave(old);
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await page.waitForFunction((turn) => JSON.parse(localStorage.getItem('ashen-vigil:save')).battle?.turn !== turn, old.battle.turn);
+  const now = await player.save();
+  assert.deepEqual([now.character.charmSlots, now.character.phialsMax, now.character.once], [3, 5, ['catacombs/bearers-turning', 'archive/readers-door']]);
+
+  // The same place again, with a phial in it, two orbs from being won.
+  await player.replaceSave(saves.nearlyWon({ ...now, battle: null }));
+  await player.tap('continue');
+  await player.on('chamber');
+  await player.ready();
+  await player.shoot();
+  await player.on('victory');
+  await page.locator('.gain', { hasText: 'One phial more' }).waitFor();
+  const won = await player.save();
+  assert.deepEqual([won.character.phialsMax, won.character.once.at(-1)], [6, 'gardens/hedge']);
+
+  // A third charm on, and the last slot shut.
+  await player.replaceSave({ ...won, at: 'sundial-lantern', from: null });
+  await player.tap('continue');
+  await player.on('map');
+  await player.tap('sundial-lantern');
+  await player.tap('go');
+  await player.on('lantern');
+  await player.tap('equipment');
+  await player.on('equipment');
+  assert.equal(await page.locator('.locked.told li').count(), 1);
+  await player.tap('charm-2');
+  await player.on('pick');
+  await player.tap('sextons-prop');
+  await player.tap('confirm');
+  await player.on('equipment');
+  await checkTargets(player, 'equipment with a third charm');
+  assert.deepEqual((await player.save()).character.equippedCharms, ['last-wick', 'plumb-weight', 'sextons-prop']);
+  pass('an older save given what it had earned, a phial won, and a third charm worn');
+}
+
 /** The last boss dead, the ending, and the next cycle from the first Lantern, on the smallest phone. */
 async function turned({ open, game }) {
   const saves = makeSaves(game);
@@ -1553,6 +1597,7 @@ async function run({ open, game }) {
   await met(player, game, saves);
   await sworn(player, game, saves);
   await oldSave(player, game);
+  await given(player, game, saves);
   assert.deepEqual(player.errors, [], 'the page had errors');
   await page.context().close();
 

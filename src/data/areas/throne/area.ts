@@ -195,6 +195,7 @@ export const THRONE: AreaDef = {
       kind: 'boss',
       name: NAMES.seat,
       boss: 'first-lampwright',
+      slot: { hint: 'The last is kept at the very bottom.' },
       x: 0.5,
       y: 0.92,
       chamber: {

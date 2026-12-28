@@ -28,7 +28,7 @@ import { keeperHere, merchantScreen, smithScreen, talkOf, type Dealing } from '.
 import { travelScreen, type Destination } from './ui/travel';
 import { wandererScreen, type Talk } from './ui/wanderer';
 import type { Fight, WellFlow } from './ui/well-flow';
-import { count, goalOf, plural, relicsTaken } from './ui/words';
+import { count, gainLine, goalOf, plural, relicsTaken } from './ui/words';
 import { chamberFor, hasChamber, nodeOf } from './world/area';
 import { loadoutOf } from './world/character';
 import { buy, offers, reinforce, sell, sellPrice, unlock } from './world/gear';
@@ -374,8 +374,8 @@ function win(state: GameState, fight: BattleState): void {
   commit(won.state);
   outcome = () => {
     audio.music('victory');
-    if (won.reclaimed > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
-    shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
+    if (won.reclaimed > 0 || won.gains.length > 0) void wait(won.slain ? TOLD_AFTER.slain : TOLD_AFTER.won).then(() => audio.ui('reclaim'));
+    shell.say(`${won.slain ? 'Vigil kept' : 'Chamber stilled'}. ${plural(won.motes, 'mote')}.${gainLine(won.gains)}${won.oath ? ` ${oathBook().newsLine(won.oath)}` : ''}`);
     shell.put(victoryScreen({ chamber: node.name, won, relics }, () => {
       // There is something to lose now.
       void askToKeep();

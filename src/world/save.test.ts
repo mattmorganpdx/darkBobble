@@ -8,6 +8,7 @@ import V3 from './fixtures/save-v3.json';
 import V4 from './fixtures/save-v4.json';
 import V5 from './fixtures/save-v5.json';
 import V6 from './fixtures/save-v6.json';
+import V7 from './fixtures/save-v7.json';
 import { newCharacter } from './character';
 import { enterWell } from './deepwell';
 import { NO_WELL } from './place';
@@ -16,6 +17,7 @@ import { enterChamber, finishChamber, newGame, travel } from './run';
 import { NO_DEEDS, swear } from './oaths';
 import { BACKUP_KEY, load, migrate, save, SAVE_KEY, SAVE_VERSION, VISITS_KEY, type StorageLike } from './save';
 import { done } from './test-kit';
+import type { GameState } from './types';
 import { callOn } from './wanderers';
 
 function fakeStorage(initial: Record<string, string> = {}): StorageLike & { data: Record<string, string> } {
@@ -99,7 +101,7 @@ describe('saves', () => {
       expect(version).toBe(3);
       expect(opened).toEqual(['chapel/almonry/1:chest']);
       const { progress, met, read, battle: now, version: is, well, records, ...rest } = state;
-      expect(rest).toEqual({ ...kept, character: { ...kept.character, inventory: { ...kept.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS });
+      expect(rest).toEqual({ ...kept, character: { ...kept.character, inventory: { ...kept.character.inventory, lees: 0 }, oath: null, oaths: {}, once: [] }, deeds: NO_DEEDS });
       expect([well, records]).toEqual([NO_WELL, NO_RECORDS]);
       expect(is).toBe(SAVE_VERSION);
       expect(progress).toEqual({ chapel: { kindled, cleared, shortcuts, slain: bossesSlain, opened: ['almonry:chest'] } });
@@ -133,7 +135,7 @@ describe('saves', () => {
 
     it('keep everything, with a well nobody has been down and no records', () => {
       expect(V4.version).toBe(4);
-      expect(state).toEqual({ ...V4, version: SAVE_VERSION, character: { ...V4.character, inventory: { ...V4.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS, well: NO_WELL, records: NO_RECORDS });
+      expect(state).toEqual({ ...V4, version: SAVE_VERSION, character: { ...V4.character, inventory: { ...V4.character.inventory, lees: 0 }, oath: null, oaths: {}, once: [] }, deeds: NO_DEEDS, well: NO_WELL, records: NO_RECORDS });
       expect(migrate(JSON.parse(JSON.stringify(state)))).toEqual(state);
     });
 
@@ -150,7 +152,7 @@ describe('saves', () => {
   it('from version 5 have sworn to nothing, and may', () => {
     expect(V5.version).toBe(5);
     const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V5) }))!;
-    expect(state).toEqual({ ...V5, version: SAVE_VERSION, character: { ...V5.character, inventory: { ...V5.character.inventory, lees: 0 }, oath: null, oaths: {} }, deeds: NO_DEEDS });
+    expect(state).toEqual({ ...V5, version: SAVE_VERSION, character: { ...V5.character, inventory: { ...V5.character.inventory, lees: 0 }, oath: null, oaths: {}, once: [] }, deeds: NO_DEEDS });
     expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
     const out = { ...state, battle: null, well: { ...state.well, run: null }, area: 'chapel', at: 'unclaimed-stalls', from: null, lastLantern: 'door-lantern' };
     const sworn = swear(out, 'wick-trimmers')!.state;
@@ -162,13 +164,68 @@ describe('saves', () => {
   it('from version 6 have no lees, finish the battle they were in as it began, and find the next changed', () => {
     expect(V6.version).toBe(6);
     const state = load(fakeStorage({ [SAVE_KEY]: JSON.stringify(V6) }))!;
-    expect(state).toEqual({ ...V6, version: SAVE_VERSION, character: { ...V6.character, inventory: { ...V6.character.inventory, lees: 0 } } });
+    // And all that there is to be given once, having been to the bottom and past floor 25 of the well.
+    const once = ['catacombs/bearers-turning', 'archive/readers-door', 'gardens/hedge', 'throne/seat', 'deepwell'];
+    expect(state).toEqual({ ...V6, version: SAVE_VERSION, character: { ...V6.character, inventory: { ...V6.character.inventory, lees: 0 }, charmSlots: 4, phialsMax: 7, once }, carried: { ...V6.carried, phials: 7 } });
     const entered = enterChamber({ ...state, battle: null })!;
     // So that the game knows it for the chamber the player is in.
     expect(entered.chamber.id).toBe(state.battle!.chamber);
     expect(battle.act(structuredClone(state.battle!), { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
     expect(state.battle!.scale.health).toBe(8.7);
-    expect([entered.chamber.sunk, entered.chamber.scale!.health]).toEqual([1, 7.4]);
+    expect([entered.chamber.sunk, entered.chamber.scale!.health]).toEqual([1, 8.2]);
+  });
+
+  // Written by the build before anything was given once: a Lampwright at level 26 with the Reader dead, 2 of 5 phials drunk since the
+  // last rest, two turns into the Hedge, where a phial hangs from now on.
+  describe('from version 7', () => {
+    type Old = typeof V7;
+    const read = (old: object): GameState => load(fakeStorage({ [SAVE_KEY]: JSON.stringify(old) }))!;
+    const { battle: _, ...resting } = V7;
+    const at = (over: Partial<Record<keyof Old, unknown>>): GameState => read({ ...resting, battle: null, ...over });
+    const { chapel, catacombs, archive, gardens } = V7.progress;
+    const given = ({ character: { once, charmSlots, phialsMax }, carried }: GameState) => ({ once, charmSlots, phialsMax, phials: carried.phials });
+    const [bearers, reader, hedge, seat] = ['catacombs/bearers-turning', 'archive/readers-door', 'gardens/hedge', 'throne/seat'];
+
+    it('keep everything, have what they are past, and no more', () => {
+      expect(V7.version).toBe(7);
+      const state = read(V7);
+      expect(state).toEqual({ ...V7, version: SAVE_VERSION, character: { ...V7.character, charmSlots: 3, phialsMax: 5, once: [bearers, reader] }, carried: { ...V7.carried, phials: 4 } });
+      expect(read(state)).toEqual(state);
+    });
+
+    it('play on in the battle they were in, and have its phial for winning it, there being none in the clot', () => {
+      const state = read(V7);
+      const fight = structuredClone(state.battle!);
+      expect(fight).toEqual(V7.battle);
+      expect(enterChamber({ ...state, battle: null })!.chamber.id).toBe(fight.chamber);
+      expect(battle.act(fight, { kind: 'fire', angle: 0.2 }).at(-1)?.kind).toBe('queue');
+      const won = finishChamber(state, { ...fight, phase: 'won' })!;
+      expect(won).toMatchObject({ gains: ['phial'], phialLeft: false });
+      expect(given(won.state)).toEqual({ once: [bearers, reader, hedge], charmSlots: 3, phialsMax: 6, phials: fight.player.phials + 1 });
+    });
+
+    it.each([
+      ['that has been nowhere yet', { progress: { chapel }, area: 'chapel', at: 'door-lantern', from: null, lastLantern: 'door-lantern' }, [], 2, 4, 3],
+      ['in the Catacombs, short of the Bearers', { progress: { chapel, catacombs: { ...catacombs, cleared: ['curtained-walk'], shortcuts: [], slain: [] } } }, [], 2, 4, 3],
+      ['with the Bearers slain since the last rest', { progress: { chapel, catacombs: { ...catacombs, cleared: ['curtained-walk', 'bearers-turning'], shortcuts: [], slain: [] } } }, [bearers], 2, 5, 4],
+      ['with the hoist down, and rested since', { progress: { chapel, catacombs: { ...catacombs, cleared: [], slain: [] } } }, [bearers], 2, 5, 4],
+      ['in the Archive, its boss alive', { progress: { chapel, catacombs, archive: { ...archive, cleared: ['book-lift'], slain: [] } } }, [bearers], 2, 5, 4],
+      ['with the barrow gate open', { progress: { chapel, catacombs, archive, gardens: { ...gardens, shortcuts: ['gardens-gate'] } } }, [bearers, reader, hedge], 3, 6, 5],
+      ['with the last boss dead', { progress: { chapel, catacombs, archive, gardens: { ...gardens, slain: ['mother-of-moths'] }, throne: { ...gardens, kindled: ['stair-lantern'], cleared: ['seat'], slain: ['first-lampwright'] } } }, [bearers, reader, hedge, seat], 4, 6, 5],
+      ['in the second cycle, having done nothing in it', { cycle: 2, progress: {}, area: 'chapel', at: 'door-lantern', from: null, lastLantern: 'door-lantern' }, [bearers, reader, hedge, seat], 4, 6, 5],
+      ['with the Lantern under floor 25 lit', { well: { ...V7.well, lit: 25 } }, [bearers, reader, 'deepwell'], 3, 6, 5],
+      ['with floor 25 died on, and its warden alive', { well: { ...V7.well, lit: 20 }, records: { ...V7.records, deepest: { lampwright: { floor: 25, began: 0 } } } }, [bearers, reader], 3, 5, 4],
+      ['with a record from the Vigil before', { well: { ...V7.well, lit: 0 }, records: { ...V7.records, deepest: { lampwright: { floor: 80, began: 0 } } } }, [bearers, reader], 3, 5, 4],
+    ])('%s', (_, over, once, charmSlots, phialsMax, phials) => {
+      expect(given(at(over))).toEqual({ once, charmSlots, phialsMax, phials });
+    });
+
+    it('down the well come out with what they went in with, and the phials they had earned', () => {
+      const run = { seed: 5, level: 26, began: 25, cleared: 27, turns: 40, outside: { health: 90, phials: 2, curse: 0 } };
+      const state = at({ well: { dug: 3, lit: 25, run } });
+      expect(state.well.run).toEqual({ ...run, outside: { ...run.outside, phials: 4 } });
+      expect(state.carried.phials).toBe(5);
+    });
   });
 
   it('keep what has been worked into a sling, and gear of the far end that is not loaded', () => {
@@ -201,6 +258,7 @@ describe('saves', () => {
     ['sworn to nobody there is', JSON.stringify({ ...good, character: { ...good.character, oath: 'tinkers', oaths: { tinkers: { rank: 0, counts: {} } } } })],
     ['sworn with nothing kept of it', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders' } })],
     ['of a rank there is not', JSON.stringify({ ...good, character: { ...good.character, oath: 'gilders', oaths: { gilders: { rank: 6, counts: {} } } } })],
+    ['with no account of what was given once', JSON.stringify({ ...good, character: { ...good.character, once: undefined } })],
     ['with a tally that is not a count', JSON.stringify({ ...good, tally: { deaths: -1, turns: 0 } })],
     ['with progress that is not a list', JSON.stringify({ ...good, progress: { chapel: { kindled: 'all' } } })],
     ['with a chamber cleared that does not exist', JSON.stringify({ ...good, progress: done({ cleared: ['nowhere'] }) })],

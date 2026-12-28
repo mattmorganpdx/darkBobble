@@ -313,7 +313,7 @@ export function makeSprites(unitPx: number): Sprites {
     orbs: each(HUMOURS, (h) => orbSprite(unitPx, h)),
     wild: HUMOURS.map((h) => sprite(unitPx, (ctx) => drawGlass(ctx, r, { ...GLASS[h], sigil: '#ffffff' }, 'wild'))),
     stone: overlay(drawStone),
-    relics: each(['motes', 'chest', 'key', 'lever', 'remnant'] as const, (k) => sprite(unitPx, (ctx) => drawRelic(ctx, r, k))),
+    relics: each(['motes', 'chest', 'key', 'lever', 'phial', 'remnant'] as const, (k) => sprite(unitPx, (ctx) => drawRelic(ctx, r, k))),
     fogged: overlay(drawFogged),
     over: { fog: overlay(drawVeil), cursed: overlay(drawCurse), chained: overlay(drawChain), ember: overlay(drawCoal) },
     glows: each([...HUMOURS, 'wild'] as const, (n) => softGlow(unitPx, GLASS[n].glow)),

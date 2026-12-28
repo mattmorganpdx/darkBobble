@@ -3,6 +3,7 @@ import { GOODS_WORDS } from '../data/goods';
 import { RITES } from '../data/rites';
 import { RITE_SLOTS_AT } from '../data/tuning-gear';
 import { loadoutOf, riteSlots } from '../world/character';
+import { shutSlots } from '../world/gains';
 import { equipCharm, equipRite, equipSling, removeCharm, removeRite } from '../world/gear';
 import { GOODS, type Character, type Equipped, type GameState, type Inventory, type Item, type OwnedSling } from '../world/types';
 import { art, button, el } from './dom';
@@ -44,11 +45,15 @@ function slots(character: Character, on?: (slot: Slot) => RowPress): HTMLElement
   const locked = RITE_SLOTS_AT.slice(open);
   const fill = (kind: 'charm' | 'rite', worn: string[], count: number): HTMLElement[] =>
     Array.from({ length: count }, (_, slot) => (worn[slot] ? gearRow({ kind, id: worn[slot] }, on?.({ kind, slot })) : empty(kind === 'charm' ? 'No charm' : 'No rite', on?.({ kind, slot }))));
+  const shut = shutSlots(character);
   return [
     heading('Sling'),
     slingRow(character, sling, on?.({ kind: 'sling' })),
     heading('Charms', `${equippedCharms.length} of ${charmSlots} worn`),
     ...fill('charm', equippedCharms, charmSlots),
+    ...(shut.length > 0
+      ? [el('ul', { class: 'locked told' }, ...shut.map((hint, i) => el('li', { 'aria-label': `Slot ${charmSlots + i + 1} is shut. ${hint}` }, art(slotArt(true)), `Shut. ${hint}`)))]
+      : []),
     heading('Rites', open > 0 ? `${equippedRites.length} of ${open} held` : rites.length > 0 ? 'No slots yet' : ''),
     ...fill('rite', equippedRites, open),
     ...(locked.length > 0

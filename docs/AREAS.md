@@ -71,34 +71,35 @@ Write every enemy, and every cache of motes, **as if the area were the Chapel**,
 | 1 | 1 to 8 | +0 | 1 | 1 | 1 | 1 | 1 |
 | 2 | 8 to 15 | +3 | 1.5 | 1.25 | 1.4 | 3 | 1 |
 | 3 | 15 to 22 | +6 | 2.5 | 1.65 | 2.3 | 5.6 | 2 |
-| 4 | 22 to 29 | +8 | 4 | 2.35 | 3.7 | 9 | 2 |
-| 5 | 29 to 36 | +9 | 5.4 | 2.95 | 5.4 | 13 | 3 |
-| 6 | 36 to 43 | +9 | 6.4 | 3.6 | 6.9 | 18 | 3 |
+| 4 | 22 to 29 | +8 | 4.2 | 2.4 | 3.7 | 9 | 2 |
+| 5 | 29 to 36 | +9 | 5.8 | 3.05 | 5.4 | 13 | 3 |
+| 6 | 36 to 43 | +9 | 6.9 | 3.75 | 6.9 | 18 | 3 |
 
 - **Health** also multiplies what `mend` gives back and what `explodes` does. **Harm** is strikes. **Guard** is poise and armour. **Motes** are for orbs, the slain and caches, and merchants' prices go up by the same (GDD §5.6). **Shards** multiply each lot found.
 - The first three follow what the character who enters has grown to, with the level and the sling in the table (GDD §5.1). So an enemy written for one area can be met in another. Keep it so. If health runs ahead of what a character does, an enemy that can be dropped hides it, and a **rooted** one becomes a wall. If guard runs ahead of what an orb does, by however little, a parry takes four orbs in place of three: `src/world/scale.test.ts` fails if it does.
 - What is counted in cells, rows or turns is never scaled.
 - Each cycle after the first adds `CYCLE_STEP` to harm, guard and motes, and `healthAgain` to health, which is by depth. Past the third, `CYCLE_TAPER` has each add less.
 - **What is rooted** is worn down, not dropped: on most turns by the strike and about half an orb's worth beside it. Strikes grow with Finesse and levels alone. They are worth 0.6 of an orb to a new character and 0.25 to one at level 36, so health that keeps up with what an orb does runs ahead of what wears a rooted enemy down, and the Sexton was a wall in the second cycle. `healthAgain` follows the wear, for whoever comes to that area, and `src/world/scale.test.ts` holds it to that.
-- **Harm** stays a hair under what health has grown by. At a hair over, the fourth blow of two Gutterings killed somebody who would have stood it in the first cycle.
+- From the fourth area on, health and harm are a few parts in a hundred over what levels alone would have them, for the third charm and the phials that somebody has by then (below, *What is given once*).
+- **Harm** otherwise stays a hair under what health has grown by. At a hair over, the fourth blow of two Gutterings killed somebody who would have stood it in the first cycle.
 - **How a clot hangs** matters more than any of this: the same Gloam at the same scale may be won once in ten times or nine. The first cycle's clots were looked at. Those of the next six are chosen by `pnpm balance --deals`, which prints `FAIR_DEALS` for `src/data/cycle-changes.ts`. Run it again when the numbers of an area, or a cycle's rules, have moved.
 - An area whose chambers give 4500 to 5200 motes in its own numbers when each is won once is worth about seven levels, with something over for merchants. `pnpm balance --area <id>` ends by saying what yours is worth.
 
 Aim for the Chapel's win rates: the first chamber gentle, ordinary ones 75 to 90% for the greedy bot, an elite 50 to 65%, the boss 20 to 35% at the level of entry and 60 to 75% five levels on.
 
-What came out for the greedy bot, 240 games a chamber (`pnpm balance --all`), and for a Lampwright on 40 whole games who buys, mends and wears what is found (`pnpm balance --whole`, medians):
+What came out for the greedy bot, 200 games a chamber (`pnpm balance --all`: no charms, and the phials found by then), and for a Lampwright on 50 whole games who buys, mends and wears what is found (`pnpm balance --whole`, medians):
 
 | Area | Ordinary | Elite | Boss | Five levels on | Level on entry | At the kill | Deaths |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Chapel | 68 to 84% | 60% | 28% | 71% | 1 | 3 | 2 |
-| Catacombs | 72 to 95% | 52% | 29% | 71% | 6 | 15 | 4 |
-| Archive | 70 to 86% | 57% | 19% | 63% | 16 | 20 | 1 |
-| Gardens | 63 to 91% | 59% | 30% | 61% | 21 | 27 | 2 |
-| Foundry | 71 to 87% | 55% | 30% | 62% | 29 | 33 | 3 |
-| Throne | 72 to 91% | 52% | 25% | 65% | 34 | 40 | 5 |
-| Chapel, cycle 2 | | | | | 43 | 46 | 1 |
+| Catacombs | 72 to 95% | 53% | 37% | 83% | 6 | 15 | 4 |
+| Archive | 70 to 88% | 56% | 19% | 65% | 16 | 19 | 1 |
+| Gardens | 56 to 90% | 59% | 35% | 68% | 20 | 25 | 3 |
+| Foundry | 60 to 88% | 45% | 34% | 68% | 27 | 31 | 2 |
+| Throne | 71 to 96% | 59% | 23% | 52% | 32 | 39 | 4 |
+| Chapel, cycle 2 | | | | | 43 | 45 | 0 |
 
-With `--bare`, levels and nothing else, the Chapel costs four deaths and the Chandler falls at level 6. A whole game is kinder than the chambers one by one because of charms and rites, which `DEPTHS` does not count.
+With `--bare`, levels and nothing else, the Chapel costs four deaths and the Chandler falls at level 6. A whole game is kinder than the chambers one by one because of charms and rites, which `DEPTHS` hardly counts.
 
 The bots know what a player knows. What fog hides is hidden from them, curse frightens them more the more of it there is, and a shot strays by as much more as the aim guide shows less of its way. So fog, `shears` and `snuff` cost them something, and a low miss limit costs more beside either.
 
@@ -175,6 +176,28 @@ Several bosses in one chamber are allowed: all must die. The wide bar is for the
 `sunk: 1`, up to 3, begins a chamber already pressed that many rows nearer the vigil line. A large clear takes them back.
 
 `stone` still scatters single stones. A chamber with an enemy that has a `weakness` or a `shield` needs that humour, or its test fails.
+
+### What is given once
+
+A phial more, or room for a charm more, is had once by a character and kept for good (`src/world/gains.ts`). An area says where on the node itself, outside its `chamber`:
+
+| Field | On | Does |
+|---|---|---|
+| `phial: 0.8` | An elite's or a treasure's chamber | Until it has been cut loose, a phial hangs this far down, in place of one orb. The rest of the clot is as it is without it |
+| `slot: { hint: '...' }` | The boss's door | Room for a charm, the first time it is slain. The hint is what the equipment screen says of the slot while it is shut: where to look, and not who for |
+
+| Depth | Gives | From |
+|---:|---|---|
+| 2 | A phial | The elite |
+| 3 | The third charm slot | The boss |
+| 4 | A phial | The elite |
+| 6 | The fourth charm slot | The boss |
+
+A third phial is left by the first warden beaten at floor 25 of the Deepwell or deeper (`PHIAL_FROM` in `src/data/tuning-spoils.ts`). That is all there may be (`PHIALS_TO_FIND` and `MAX_CHARM_SLOTS` in `src/data/tuning-gear.ts`), and `src/world/gains.test.ts` fails if there are more or fewer.
+
+- Hang a phial under a rooted enemy, so that it comes down with it if it was not cut loose before.
+- Its chamber must be on the only way to the boss and to the lever. A save from before there were phials is given those it is past, and that is how it is known.
+- Both are written into `sketches.json`, since the hints and old saves need them before the area is loaded.
 
 ### In the Deepwell
 

@@ -9,7 +9,7 @@ const BED = { goal: { kind: 'slay' }, shapes: [], density: 1, clump: 3, stone: 0
 /** For islands. In small patches there is always one to cut loose ten by: the single orb they hang from takes two shots. */
 const SMALL = { clump: 2 };
 const spot = (id: keyof typeof NAMES, x: number, y: number) => ({ id, name: NAMES[id], x, y });
-const bed = (id: keyof typeof NAMES, x: number, y: number, params: Params, kind: 'chamber' | 'elite' = 'chamber'): ChamberNode => ({ ...spot(id, x, y), kind, chamber: { ...BED, ...params } });
+const bed = (id: keyof typeof NAMES, x: number, y: number, params: Params, kind: 'chamber' | 'elite' = 'chamber'): Exclude<ChamberNode, { kind: 'boss' }> => ({ ...spot(id, x, y), kind, chamber: { ...BED, ...params } });
 const one = (def: string, depth: number) => ({ def, depth, place: 'centre' as const });
 const two = (def: string, depth: number) => ({ def, depth, place: 'pair' as const });
 const motes = (value: number, depth: number, place: 'centre' | 'pair' = 'centre') => ({ relic: 'motes' as const, value, depth, place });
@@ -101,7 +101,7 @@ export const GARDENS: AreaDef = {
       enemies: [two('moth-keeper', 0.5), one('miller', 0.8)],
       relics: [motes(50, 0.2)],
     }),
-    bed('hedge', 0.42, 0.7, {
+    { ...bed('hedge', 0.42, 0.7, {
       outline: 'masses',
       features: [{ kind: 'curse', share: 0.08 }],
       rows: 15,
@@ -112,7 +112,7 @@ export const GARDENS: AreaDef = {
       stone: 0.04,
       enemies: [one('pleacher', 0.6)],
       relics: [motes(50, 0.2)],
-    }, 'elite'),
+    }, 'elite'), phial: 0.8 },
     bed('hives', 0.8, 0.8, {
       goal: { kind: 'reach', relic: 'lever' },
       ...SMALL,

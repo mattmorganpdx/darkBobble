@@ -40,7 +40,7 @@ function playArea(sim, build, from, aim, readsIntents, isBare) {
   const way = WAYS[area.id];
   if (!way) throw new Error(`Nobody has said how to go down ${area.id}: see scripts/balance/ways.mjs`);
   const door = way.at(-1);
-  const leg = { area: area.id, cycle: game.cycle, enter: 0, kill: null, plus: 0, sling: '', deaths: [], tries: [], chambers: 0, turns: 0, banked: 0, lost: 0 };
+  const leg = { area: area.id, cycle: game.cycle, enter: 0, kill: null, plus: 0, sling: '', deaths: [], tries: [], phials: 0, slots: 0, chambers: 0, turns: 0, banked: 0, lost: 0 };
   /** Deaths at the boss since the last level. */
   let beaten = 0;
 
@@ -152,7 +152,7 @@ function playArea(sim, build, from, aim, readsIntents, isBare) {
       const won = sim.finishChamber(state, fight.state);
       game = won.state;
       if (won.locked) game = sim.unlock(game)?.state ?? game;
-      if (won.slain) leg.kill = game.character.level;
+      if (won.slain) Object.assign(leg, { kill: game.character.level, phials: game.character.phialsMax, slots: game.character.equippedCharms.length });
     } else {
       // A battle that never ends is a loss too: the player would walk away.
       const died = sim.die(state, fight.state);

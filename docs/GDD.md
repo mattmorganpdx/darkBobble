@@ -89,7 +89,7 @@ Swapping and drinking a phial are free actions.
 | Chained orb | Needs to be in two matches: the first breaks the chain |
 | Ember orb | When popped, bursts and frees its six neighbours. One thrown from the sling bursts where it lands, matched or not |
 | Wild orb | Counts as any humour |
-| Relic | A chest, a key, a cache of motes or your remnant. Cannot be popped. Cut it loose to collect it |
+| Relic | A chest, a key, a lever, a phial, a cache of motes or your remnant. Cannot be popped. Cut it loose to collect it |
 | Gloam | An enemy. See §4 |
 
 ### 3.6 Goals
@@ -101,7 +101,7 @@ Each chamber has one: **Free them all** (clear the clot), **Slay** (kill every G
 ### 4.1 You
 
 - **Health.** Enemy strikes reduce it. At zero you die. The vigil line kills outright.
-- **Phials.** Tap to drink: restores a share of health. Free action. Three to start; more can be found.
+- **Phials.** Tap to drink: restores a share of health. Free action. Three to start (a Lampwright has four), and three more to find, each once for a character. Two hang in the first cycle, one in each half of it, in the chamber of an elite on the way to the boss. A warden of the Deepwell leaves the third: the first beaten at floor 25 or deeper. One that is found is full, and is kept through every cycle.
 - **Curse** builds up from cursed orbs and some enemies. When the bar fills you are hollowed: max health halved until you rest or use a cure.
 
 ### 4.2 Hurting the Gloam
@@ -183,7 +183,7 @@ Twelve in all: cheap ones to use as a habit, dear ones to save for a moment. An 
 
 ### 5.5 Charms
 
-Passive, two slots to start, up to four. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift, and eleven more that only the orders give (§6.5), eight that only the Deepwell does, and six that are for sale once the Vigil has turned (§6.4).
+Passive. Two slots to start, and two more to be won for good: the boss of the third area leaves the third and the last boss the fourth, each the first time it is slain, so that the second cycle is played with four. The equipment screen shows those still shut, and hints where to look. Examples: more health but a shorter guide; motes on parry; a phial sip on every 10-orb clear; the first death in a chamber leaves you at 1 health instead. Twenty-four in all, several with a cost as well as a gift, and eleven more that only the orders give (§6.5), eight that only the Deepwell does, and six that are for sale once the Vigil has turned (§6.4).
 
 ### 5.6 Consumables
 
@@ -223,7 +223,7 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
 
 ### 6.4 No end
 
-- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, and each cycle up to the seventh changes one thing for good and puts one new charm on Osk's shelf, which answers it. After that only numbers climb, and the game says so. The second cycle begins a little past where the first ended. By the bots, an area costs one to three deaths in it, and the Throne ten; in the seventh they cost up to fifteen, and the Throne twenty.
+- **The Vigil turns.** Beating the last boss starts the next cycle with your character intact. Enemies scale, and each cycle up to the seventh changes one thing for good and puts one new charm on Osk's shelf, which answers it. After that only numbers climb, and the game says so. The second cycle begins a little past where the first ended. By the bots, an area costs up to three deaths in it, and the Throne about seven; in the seventh they cost up to fifteen, and the Throne twenty.
 
 | Cycle | Changed for good | For sale at the Poor-Box |
 |---:|---|---|
@@ -241,7 +241,7 @@ Each area has its own humour of trouble, its own shapes of clot, and its own loo
   - A floor comes from the well's seed and its number. For the first twenty each five are of one area; after that two areas mix on every floor. The last before a Lantern has a **warden**: an elite, or from floor 25 perhaps a boss.
   - Only a quarter of what a level puts somebody further down counts toward how hard the first floor is, so a stronger character has a longer way to go before the well catches up with them. What the floors pay goes by all of it. From the first floor it gets harder without end, and the deeper it is, the less your level says about it.
   - A **turn of the well** is a standing rule for the five floors to the next Lantern: one from floor 6, two at once from 61, three from 151.
-  - **Wardens leave what is found nowhere else**: from floor 10 perhaps a sling, a rite or a charm of the well's own, and never one that is owned. There are five depths of it, at 10, 25, 50, 100 and 200. From floor 25 every warden leaves lees as well (§5.3), and more the deeper they are.
+  - **Wardens leave what is found nowhere else**: from floor 10 perhaps a sling, a rite or a charm of the well's own, and never one that is owned. There are five depths of it, at 10, 25, 50, 100 and 200. From floor 25 every warden leaves lees as well (§5.3), and more the deeper they are. The first of them leaves a phial too (§4.1).
   - **The long way down**: each floor won since the run began makes motes from orbs and the slain worth 2% more, up to double, until the run ends. So a run from the top has something that one from a Lantern has not, and it goes past more wardens.
   - Dying ends the run, and the motes carried hang on that floor. Until they are fetched or lost, the next run is down the same well. Otherwise it is a new one each time.
 - **Records**: the deepest floor for each origin, and from which Lantern; the deepest in one run from the top; the most turns in one; and motes, deaths and cycles. They outlast a Vigil begun over.

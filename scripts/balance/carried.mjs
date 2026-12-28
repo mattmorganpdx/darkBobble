@@ -1,5 +1,5 @@
 // Somebody who has finished one cycle and begins the next, for `--whole --cycle N` and for `--deals`.
-import { characterOf, levelOf } from './builds.mjs';
+import { characterOf, comeBy, levelOf } from './builds.mjs';
 import { CHARMS, RITES } from './outfit.mjs';
 
 /** The level a Lampwright comes to each area at, from the top, by cycle: medians of whole games from the very beginning (`--areas 42`). */
@@ -19,11 +19,11 @@ const levelled = (build, character, level) => {
 
 /** With all that the bot would wear, for it to choose from, a sling mended to the last, and what it carries to throw and drink. */
 export function carriedOver(sim, build, cycle) {
-  const character = levelled(build, characterOf(sim, build), LEVELS[Math.min(7, cycle)][0]);
+  const character = comeBy(sim, levelled(build, characterOf(sim, build), LEVELS[Math.min(7, cycle)][0]), build, { cycle });
   return { ...character, charms: [...new Set([...character.charms, ...CHARMS])], rites: [...new Set([...character.rites, ...RITES])], inventory: { ...character.inventory, pitch: 2, cure: 1 } };
 }
 
-/** The same on coming to an area, wearing what it would have chosen by then. */
+/** The same on coming to an area, wearing what it would have chosen by then, in two slots: a clot is dealt to be fair to somebody without all there is to be given. */
 export function comeTo(sim, build, cycle, area) {
   const character = levelled(build, characterOf(sim, build), LEVELS[cycle][area.depth - 1]);
   const rite = RITES.find((id) => character.stats.attunement >= sim.RITES[id].attunement);

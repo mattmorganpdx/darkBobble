@@ -55,8 +55,44 @@ function placesIn(game, id) {
     const isOut = node.kind === 'wanderer' && !game.wandererAt(save);
     return [save, on('map', async (p) => (await p.tap(node.id), isOut || (await p.tap('go'), await p.on(node.kind))))];
   };
+  const door = begin(inArea(id, boss.id, open));
+  // One that hangs near the top of a long clot is only seen with most of the rest gone.
+  const lowest = Math.max(...door.battle.enemies.flatMap((e) => e.cells.map((c) => c.row)));
+  if (door.battle.rows.length - lowest > game.REST_ROW) {
+    door.battle.rows = door.battle.rows.slice(0, lowest + 3);
+    door.battle.scroll = door.battle.rows.length - 1 - game.REST_ROW;
+  }
+  const phases = game.ENEMIES[boss.boss].phases ?? [];
+  /** The boss in each phase after the first: its health put a hair over where that one begins, and then hit. */
+  const roused = (phase) => async (p) => {
+    const put = async (save) => (await p.replaceSave(save), await p.tap('continue'), await p.on('chamber'), await p.ready());
+    // Nobody is to die of having a picture taken.
+    const healed = (save) => (Object.assign(save.battle.player, { health: save.battle.player.maxHealth, phials: save.character.phialsMax }), save);
+    for (let next = 1; next <= phase; next++) {
+      const save = healed(await p.save());
+      const [one] = save.battle.enemies;
+      one.health = Math.ceil(one.maxHealth * phases[next - 1].belowHealth) + 1;
+      await put(save);
+      for (;;) {
+        await p.shoot((after, events) => freed(after, events) / 1000 - after.enemies[0].health);
+        await p.ready();
+        const now = await p.save();
+        if (now.battle.enemies[0].phase >= next) break;
+        if (now.battle.player.health < now.battle.player.maxHealth / 2 || now.battle.pressed > 1) await put({ ...healed(now), battle: { ...now.battle, scroll: now.battle.scroll + now.battle.pressed, pressed: 0 } });
+      }
+    }
+    // One that hides is shown shut in its second phase, and open in the others.
+    const { hides } = game.ENEMIES[boss.boss];
+    const isShut = async () => (await p.save()).battle.enemies[0].countdown > hides;
+    for (let turn = 0; hides && turn < 4 && (await isShut()) !== (phase === 1); turn++) (await p.shoot(), await p.ready());
+  };
+  const dim = begin(inArea(id, chambers[0].id));
+  dim.battle.snuffed = true;
   return {
     map: [inArea(id, area.start, open), on('map')],
+    'map-over': [inArea(id, boss.id, { ...open, cleared: chambers.map((n) => n.id), slain: [boss.boss] }), on('map')],
+    ...Object.fromEntries([0, ...phases.keys().map((i) => i + 1)].map((phase) => [`boss-${phase + 1}`, [door, on('chamber', async (p) => (await p.ready(), await roused(phase)(p)))]])),
+    'guide-out': [dim, on('chamber', async (p) => (await p.ready(), await p.page.mouse.move(width * 0.62, height * 0.5, { steps: 4 })))],
     'map-first': [inArea(id, area.start), on('map')],
     ...Object.fromEntries(area.nodes.filter((n) => !game.hasChamber(n)).map((n) => [n.id, visit(n)])),
     ...Object.fromEntries(chambers.map((n) => [n.id, [begin(inArea(id, n.id, n === boss ? open : {})), on('chamber', (p) => p.ready())]])),
@@ -74,7 +110,7 @@ function placesIn(game, id) {
 function screens(game) {
   const { SLINGS, RITES, CHARMS } = game;
   const saves = makeSaves(game);
-  const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose } = saves;
+  const { at: taught, withMotes, begin, nearlyWon, nearlyLost, kitted, chestLoose, phialLeft } = saves;
   // Without the first-time hints, but for the pictures of them.
   const at = (node, from, over = {}) => taught(node, from, { hints: { on: false, seen: [] }, ...over });
   /** A hint over the field, every one before it already seen. */
@@ -180,7 +216,7 @@ function screens(game) {
   const inFloor = (cleared, began) => [begin(under(cleared, began)), goTo('chamber', (p) => p.ready())];
   const records = async (p) => (await p.tap('records'), await p.page.locator('.records').waitFor());
   const full = (state) => ({ ...state, character: { ...state.character, lifetimeMotes: 999_999_999 } });
-  const well = {
+  const well = () => ({
     'title-well': [outside, async () => {}],
     'map-well': [outside, goTo('map', (p) => p.tap('well-head'))],
     'map-well-shut': [midway, goTo('map', (p) => p.tap('well-head'))],
@@ -206,23 +242,23 @@ function screens(game) {
     records: [outside, records],
     'records-full': [full(outside), records],
     'records-none': [midway, records],
-  };
+  });
   // The far end: somebody who has turned the Vigil, and been deep.
   const old = { level: 58, stats: { vigor: 38, might: 38, finesse: 12, insight: 14, attunement: 14, fortune: 11 }, sling: { id: 'censer-sling', plus: 10, infused: 'warm' }, slings: [{ id: 'windlass', plus: 3 }], charms: ['last-wick', 'cracked-mask', 'heel-of-bread', 'counted-stone'], equippedCharms: ['last-wick', 'heel-of-bread'], rites: ['rebuke', 'long-watch'], equippedRites: ['long-watch'], inventory: { shards: 31, pitch: 2, cure: 1, wick: 1, lees: 7 }, oath: 'gilders', oaths: { gilders: { rank: 3, counts: { gilt: 900 } } } };
   const farther = { ...been, deepest: { ...been.deepest, lampwright: { floor: 112, began: 0 } }, fromTop: 112 };
   const turnedTo = (cycle, over = {}) => ({ ...kitted(withMotes(at('choir-lantern', 'choir-stair', deep), 18_240, 4_120_906), old), cycle, records: farther, ...over });
   const deepUnder = (cleared, began = 0) => ({ ...saves.inWell({ ...turnedTo(3), well: { ...outside.well, lit: 110 } }, cleared, began) });
-  const spoiled = (() => {
+  const spoiled = () => {
     const state = nearlyWon(deepUnder(54));
     const { warden } = game.floorOf(state);
     // The first roll that leaves gear as well as lees.
     const roll = [...Array(99).keys()].find((n) => game.takeSpoils(state, 55, warden, n).found.length > 1);
     state.battle.loot = [{ source: 'slain', enemy: warden, roll }];
     return state;
-  })();
+  };
   const ended = (cycle) => ({ ...saves.inArea('throne', 'seat', { kindled: ['stair-lantern', 'last-lantern'], cleared: ['seat'], slain: ['first-lampwright'] }), cycle, tally: { deaths: 44, turns: 6120 } });
   const toCard = async (p) => (await p.tap('card'), await p.page.locator('.shared img').waitFor());
-  const far = {
+  const far = () => ({
     'title-cycle': [turnedTo(3), async () => {}],
     'title-cycle-late': [turnedTo(9), async () => {}],
     'closing-turn': [ended(2), resume(async (p) => (await p.on('map'), await p.tap('seat'), await p.tap('go'), await p.on('closing'), await p.page.waitForTimeout(1200)))],
@@ -232,13 +268,29 @@ function screens(game) {
     infuse: [turnedTo(2), speak('cold-forge', async (p) => (await p.tap('infuse'), await p.on('infuse'), await p.tap('lees-heavy')))],
     'infuse-done': [turnedTo(2), speak('cold-forge', async (p) => (await p.tap('infuse'), await p.on('infuse'), await p.tap('lees-heavy'), await p.tap('confirm')))],
     'chamber-hushed': [begin({ ...kitted(at('nave', 'narthex', { cleared: ['narthex'] }), old), cycle: 3 }), resume(async (p) => (await p.on('chamber'), await p.ready()))],
-    'well-spoils': [spoiled, win],
+    'well-spoils': [spoiled(), win],
+    'well-phial': [((state) => (state.battle.loot.push({ source: 'slain', enemy: game.floorOf(state).warden, roll: 7 }), state))(nearlyWon(under(24))), win],
     'floor-long': [deepUnder(52), goTo('floor')],
     'well-marks': [{ ...turnedTo(3), well: { ...outside.well, lit: 110 } }, look],
     'well-milestone': [{ ...nearlyWon(deepUnder(24)), records: been.deepest && { ...been, deepest: { lampwright: { floor: 24, began: 0 } } } }, async (p) => (await win(p), await p.tap('onward'), await p.on('lantern'))],
     'records-marks': [turnedTo(3), records],
     card: [turnedTo(3), async (p) => (await records(p), await toCard(p))],
     'card-death': [nearlyLost(deepUnder(112)), async (p) => (await lose(p), await toCard(p))],
+  });
+  /** What is given once, in the areas that give it. */
+  const givers = () => {
+    /** Where the first phial hangs. */
+    const turning = withMotes(saves.inArea('catacombs', 'bearers-turning', { kindled: ['larder-lantern'] }), 1900, 38_400);
+    /** With a slot more than they have filled. */
+    const roomy = kitted(withMotes(saves.inArea('gardens', 'stile-lantern'), 900, 160_300), { charms: ['last-wick', 'oil-soaked-rag', 'plumb-weight'], equippedCharms: ['last-wick', 'plumb-weight'] });
+    const sitDown = (then) => async (p) => (await p.tap('continue'), await p.on('map'), await p.tap('stile-lantern'), await p.tap('go'), await p.on('lantern'), await then?.(p));
+    return {
+      'victory-phial': [nearlyWon(turning), win],
+      'victory-phial-left': [phialLeft(turning), win],
+      'victory-slot': [nearlyWon(withMotes(saves.inArea('archive', 'readers-door', { kindled: ['reading-lantern'] }), 9100, 141_200)), win],
+      'equipment-slots': [roomy, sitDown(async (p) => (await p.tap('equipment'), await p.on('equipment'), await p.page.locator('.locked.told').scrollIntoViewIfNeeded()))],
+      'lantern-room': [roomy, sitDown()],
+    };
   };
   return {
     title: [midway, async () => {}],
@@ -346,8 +398,8 @@ function screens(game) {
       { ...nearlyWon(withMotes(at('chandlers-door', 'bell-rope', { cleared: [...all, 'bell-rope'] }), 2900, 31_450)), tally: { deaths: 6, turns: 341 } },
       async (p) => (await win(p), await p.tap('onward'), await p.on(game.areaBelow('chapel') ? 'descent' : 'closing')),
     ],
-    ...well,
-    ...far,
+    // The proving ground has none of the areas these need.
+    ...(!game.AREAS.proving && { ...well(), ...far(), ...givers() }),
     'hint-aim': hinted(begin(taught('narthex', 'door-lantern')), 'Drag to aim'),
     'hint-intent': hinted(begin(taught('nave', 'narthex')), 'The tag at its foot', ['aim']),
     'hint-parry': hinted(atHand(begin(taught('nave', 'narthex'))), 'It acts after', ['aim', 'intent']),

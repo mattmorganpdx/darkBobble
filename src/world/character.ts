@@ -36,6 +36,7 @@ export function newCharacter(origin: OriginId): Character {
     charms: [...charms],
     equippedCharms: [...charms],
     charmSlots: CHARM_SLOTS,
+    once: [],
     inventory: { shards: 0, keys: 0, lees: 0, pitch: 0, cure: 0, wick: 0, ...goods },
     oath: null,
     oaths: {},

@@ -33,7 +33,7 @@ export interface CellRef {
 }
 
 export type OrbMod = 'fog' | 'cursed' | 'chained' | 'ember';
-export type RelicKind = 'motes' | 'chest' | 'key' | 'lever' | 'remnant';
+export type RelicKind = 'motes' | 'chest' | 'key' | 'lever' | 'phial' | 'remnant';
 
 export type Cell =
   | { kind: 'orb'; humour: Humour; mod?: OrbMod }

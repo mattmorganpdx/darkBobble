@@ -10,6 +10,9 @@ export type Stats = Record<Stat, number>;
 export const ORIGIN_IDS = ['lampwright', 'bellfounder', 'glasscutter', 'votary', 'gleaner', 'wretch'] as const;
 export type OriginId = (typeof ORIGIN_IDS)[number];
 
+/** What is given once to a character and is theirs for good, in every cycle: one phial more, or room to wear one charm more. */
+export type Gain = 'phial' | 'slot';
+
 /** Things that are only counted. The last three are used in battle. Lees come from the Deepwell alone. */
 export const GOODS = ['shards', 'keys', 'lees', 'pitch', 'cure', 'wick'] as const;
 export type Goods = (typeof GOODS)[number];
@@ -52,7 +55,10 @@ export interface Character {
   charms: string[];
   /** The charms worn, in slot order. No gaps, and no more than `charmSlots`. */
   equippedCharms: string[];
+  /** 2 to begin with, and up to `MAX_CHARM_SLOTS`. */
   charmSlots: number;
+  /** The places that have given what they only give once: `<area id>/<node id>`, or `WELL` for the Deepwell. */
+  once: string[];
   inventory: Inventory;
   /** The oath sworn, by id. It is a key of `oaths`. */
   oath: string | null;
@@ -329,8 +335,22 @@ interface NodeBase {
 }
 /** A node with a battle in it. */
 export type ChamberNode = NodeBase & { chamber: ChamberParams } & (
-    | { kind: 'chamber' | 'elite' | 'treasure'; /** A chest cut loose here stays shut until a key is used on it. */ locked?: boolean }
-    | { kind: 'boss'; boss: string }
+    | {
+        kind: 'chamber' | 'elite' | 'treasure';
+        /** A chest cut loose here stays shut until a key is used on it. */
+        locked?: boolean;
+        /**
+         * A phial hangs here until it is cut loose, once for a character (`src/world/gains.ts`): this far down, as `Placement.depth`.
+         * It is no part of `chamber`, so the clot is the same without it, and the Deepwell does not draw on it.
+         */
+        phial?: number;
+      }
+    | {
+        kind: 'boss';
+        boss: string;
+        /** The first time it is slain it leaves room for one charm more. `hint` is said of the slot while it is shut: where to look, and not who for. */
+        slot?: { hint: string };
+      }
   );
 /** `who` is the keeper found there, by name (`AreaWords.keepers`), or the wanderer who may be, by id. Nothing bars the way through any of these. */
 export type AreaNode =
@@ -376,7 +396,7 @@ export interface AreaDef {
 
 /** What is known of an area before it is loaded (`src/data/areas/sketches.json`). Every `AreaDef` is one. */
 export interface AreaSketch extends Pick<AreaDef, 'id' | 'name' | 'depth' | 'theme' | 'start' | 'last'> {
-  nodes: Array<Pick<AreaNode, 'id' | 'kind' | 'name'>>;
+  nodes: Array<Pick<AreaNode, 'id' | 'kind' | 'name'> & { phial?: number; slot?: { hint: string } }>;
 }
 
 /** Someone who stays where they are: a merchant, a smith, or whoever hears oaths. */
@@ -712,6 +732,10 @@ export interface Finished {
   locked: boolean;
   /** What the oath gave is in `found` as well. */
   oath: OathNews | null;
+  /** Had for good, from now on. */
+  gains: Gain[];
+  /** The phial that hangs in this chamber was not cut loose. It will hang there again. */
+  phialLeft: boolean;
 }
 /** Something gained from a chest, a key relic or the slain. */
 export interface Found {

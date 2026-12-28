@@ -16,7 +16,15 @@ type Board = Grid<Cell | null>;
 /** Fewest orbs of a humour a chamber may start with: one match. */
 const MIN_PER_HUMOUR = 3;
 
-export function generateChamber(id: string, name: string, params: ChamberParams, seed: number, remnant = 0): ChamberDef {
+/** What hangs in a chamber for one player and not for another. */
+export interface Hung {
+  /** Motes in a remnant lying there. */
+  remnant?: number;
+  /** How far down a phial hangs, as `Placement.depth`. */
+  phial?: number;
+}
+
+export function generateChamber(id: string, name: string, params: ChamberParams, seed: number, { remnant = 0, phial }: Hung = {}): ChamberDef {
   const rng = rngOf({ rng: seed });
   const outline = drawSilhouette(params, rng);
   const board: Board = makeGrid<Cell | null>(params.rows, null);
@@ -31,8 +39,10 @@ export function generateChamber(id: string, name: string, params: ChamberParams,
   for (const { stone, share, rng: own } of features) stone?.({ board, share, rng: own, suits: (c) => suitsStone(board, outline, enemies, c), most });
   paint(board, outline, params, rng);
   for (const { mark, share, rng: own } of features) mark?.({ board, share, rng: own });
-  // Its own generator, so the rest of the chamber is the same with or without it.
-  if (remnant > 0) placeRemnant(board, outline, enemies, remnant, rngOf({ rng: seed ^ 0x5eed }));
+  // Each with its own generator, so the rest of the chamber is the same with or without it.
+  const last = board.length - 1;
+  if (phial !== undefined) hang(board, outline, enemies, { kind: 'relic', relic: 'phial', value: 0 }, { row: phial * last, within: 1 }, rngOf({ rng: seed ^ 0x0117 }));
+  if (remnant > 0) hang(board, outline, enemies, { kind: 'relic', relic: 'remnant', value: remnant }, { row: last / 2, within: board.length / 6 }, rngOf({ rng: seed ^ 0x5eed }));
   return { id, name, goal: params.goal, rows: board, enemies, humours: [...params.humours], missLimit: params.missLimit, ...(params.sunk && { sunk: params.sunk }) };
 }
 
@@ -196,22 +206,21 @@ function grow(start: CellRef, size: number, rows: number, rng: Rng, allowed: (c:
   return patch;
 }
 
-/** Swaps an orb near the middle rows for the remnant, never one a rooted enemy holds up, so it can always be cut loose. */
-function placeRemnant(board: Board, { necks }: Silhouette, enemies: ChamberDef['enemies'], motes: number, rng: Rng): void {
+/** Swaps an orb about this row for a relic, never one a rooted enemy holds up, so it can always be cut loose. */
+function hang(board: Board, { necks }: Silhouette, enemies: ChamberDef['enemies'], relic: Extract<Cell, { kind: 'relic' }>, about: { row: number; within: number }, rng: Rng): void {
   const counts = countHumours(board);
-  const middle = (board.length - 1) / 2;
   const sitesWhere = (suits: (c: CellRef, humour: Humour) => boolean) =>
     allCells(board.length).flatMap((c) => {
       const cell = board[c.row][c.col];
       if (c.row === 0 || cell?.kind !== 'orb' || !suits(c, cell.humour) || touchesRooted(board, c, enemies)) return [];
-      return [{ c, off: Math.max(0, Math.abs(c.row - middle) - board.length / 6) }];
+      return [{ c, off: Math.max(0, Math.abs(c.row - about.row) - about.within) }];
     });
   const good = sitesWhere((c, humour) => !necks[c.row][c.col] && counts[humour]! > MIN_PER_HUMOUR);
   // In a very small clot, anywhere it can fall from.
   const sites = good.length > 0 ? good : sitesWhere(() => true);
   const nearest = Math.min(...sites.map((s) => s.off));
   const { c } = rng.pick(sites.filter((s) => s.off === nearest));
-  board[c.row][c.col] = { kind: 'relic', relic: 'remnant', value: motes };
+  board[c.row][c.col] = relic;
 }
 
 function countHumours(board: Board): Partial<Record<Humour, number>> {

@@ -6,6 +6,7 @@ import { AREAS, FIRST_AREA } from '../data/areas';
 import { ITEM_KINDS, type BattleState } from '../sim/types';
 import { chamberFor, hasChamber, nodeOf, openEdges } from './area';
 import { addLifetime, levelCost, levelUp, loadoutOf, newCharacter } from './character';
+import { dueAt, give, isHanging, phialAt, placeId, topped } from './gains';
 import { takeLoot } from './loot';
 import { atWellLantern, NO_WELL } from './place';
 import { counted, keepOath, NO_DEEDS, worthOf } from './oaths';
@@ -69,7 +70,7 @@ function remnantHere(state: GameState): number {
 
 /** Whether the battle's motes already include the remnant: it was here, and is no longer in the clot. */
 function hasCollected(state: GameState, battle: BattleState): boolean {
-  return remnantHere(state) > 0 && !battle.rows.flat().some((cell) => cell?.kind === 'relic' && cell.relic === 'remnant');
+  return remnantHere(state) > 0 && !isHanging(battle, 'remnant');
 }
 
 /** Pass the result to `BattleApi.start`, then put the battle in `state.battle`. */
@@ -77,9 +78,11 @@ export function enterChamber(state: GameState): Entered | null {
   if (state.battle || state.well.run || isPassable(state, state.at)) return null;
   const attempts = state.attempts + 1;
   const { pitch, cure, wick } = state.character.inventory;
+  const area = AREAS[state.area];
+  const node = nodeOf(area, state.at);
   return {
     state: { ...state, attempts, deeds: NO_DEEDS },
-    chamber: chamberFor(AREAS[state.area], state.at, state.cycle, { remnant: remnantHere(state) }),
+    chamber: chamberFor(area, node.id, state.cycle, { remnant: remnantHere(state), phial: phialAt(state.character, area, node.id) }),
     loadout: loadoutOf(state.character),
     carried: { ...state.carried, items: { pitch, cure, wick } },
     seed: seedFrom(`${state.seed}/${attempts}`),
@@ -100,7 +103,11 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   const slain = node.kind === 'boss' ? node.boss : null;
   // What was used is gone before what was found comes in.
   const taken = takeLoot({ ...state, character: withItems(state.character, battle) }, node, battle);
-  const character = addLifetime(taken.character, freed);
+  // Like the chest and the key, it is only had by winning.
+  const due = dueAt(taken.character, area, node.id);
+  const phialLeft = due === 'phial' && isHanging(battle, 'phial');
+  const gains = due && !phialLeft ? [due] : [];
+  const character = addLifetime(gains.reduce((c, gain) => give(c, gain, placeId(area.id, node.id)), taken.character), freed);
   const won: GameState = {
     ...state,
     character: { ...character, motes: character.motes + motes },
@@ -110,7 +117,7 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
       slain: slain ? [...dead, slain] : dead,
       opened: taken.opened,
     }),
-    carried: carriedFrom(battle),
+    carried: topped(carriedFrom(battle), gains),
     remnant: reclaimed ? null : state.remnant,
     lockedChests: taken.lockedChests,
     tally: tallied(state, battle),
@@ -119,7 +126,7 @@ export function finishChamber(state: GameState, battle: BattleState): Finished |
   // Bosses stay dead over a rest. The one just slain counts, and those before it do not.
   const unrested = 1 + cleared.filter((id) => nodeOf(area, id).kind !== 'boss').length;
   const { state: next, news } = keepOath(state, counted(won, worthOf(won.deeds, battle, { isBoss: slain !== null, unrested })));
-  return { state: next, motes, reclaimed, opened, slain, found: [...taken.found, ...(news?.found ?? [])], locked: taken.locked, oath: news };
+  return { state: next, motes, reclaimed, opened, slain, found: [...taken.found, ...(news?.found ?? [])], locked: taken.locked, oath: news, gains, phialLeft };
 }
 
 export function carriedFrom({ player }: BattleState): GameState['carried'] {

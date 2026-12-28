@@ -17,8 +17,8 @@ export const BUILDS = {
   'lampwright-charms': { origin: 'lampwright', charms: ['last-wick', 'oil-soaked-rag'] },
   // With what the Sexton and the Chandler always leave, as anyone has who can go down the Deepwell.
   'past-the-chandler': { origin: 'lampwright', charms: ['last-wick', 'sextons-prop'] },
-  // What a Lampwright has by the end of the first cycle that is of use in the Deepwell.
-  'cycle-1-gear': { origin: 'lampwright', charms: ['last-wick', 'plumb-weight'], rites: ['kindle'] },
+  // What a Lampwright has by the end of the first cycle that is of use in the Deepwell, and in as many slots as they have by then.
+  'cycle-1-gear': { origin: 'lampwright', charms: ['last-wick', 'plumb-weight'], more: ['cracked-mask', 'ossuary-tooth'], rites: ['kindle'] },
   'votary-unbind': { origin: 'votary', rites: ['unbind', 'stillness'], charms: ['drowned-bead'] },
 };
 
@@ -57,6 +57,19 @@ export function levelOf({ levels = ['vigor', 'might'] }, n, character) {
 }
 /** As in src/data/tuning-character.ts. */
 const STAT_CAP = 99;
+
+/**
+ * The character with what is given once in the first `areas` areas, the phial that hangs before the boss of the last of them
+ * included and what the boss leaves not, unless `slain`; or with all of it, past the first cycle. What a build has `more` of goes in
+ * the slots.
+ */
+export function comeBy(sim, character, build, { areas = 0, slain = true, cycle = 1 }) {
+  const none = { kindled: [], cleared: [], shortcuts: [], slain: [], opened: [] };
+  const progress = Object.fromEntries(sim.areasInOrder().slice(0, areas).map(({ id }, i) => [id, i < areas - 1 || slain ? { ...none, slain: ['its boss'] } : { ...none, shortcuts: ['its own'] }]));
+  const next = sim.earned(cycle, progress).reduce((c, { gain, from }) => sim.give(c, gain, from), character);
+  const charms = [...next.charms, ...(build.more ?? [])];
+  return { ...next, charms, equippedCharms: [...next.equippedCharms, ...(build.more ?? [])].slice(0, next.charmSlots) };
+}
 
 /** `oath` is `ID:RANK`, or nothing. */
 export function characterOf(sim, { origin, sling, rites, charms }, oath) {

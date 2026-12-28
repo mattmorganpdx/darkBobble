@@ -216,6 +216,8 @@ const latch: Note[] = [
   { voice: 'tick', at: 0, length: 0.07, gain: 0.22, midi: 69, wet: 0.2 },
   { voice: 'tick', at: 0.09, length: 0.09, gain: 0.24, midi: 62, wet: 0.2 },
 ];
+/** A small thing with a catch to it, and glass: a key, and a phial. */
+const clasp: Note[] = [...latch, { voice: 'glass', at: 0.18, length: 0.9, gain: 0.12, midi: 86, wet: 0.4 }];
 const COLLECTS: Record<RelicKind, (value: number) => Note[]> = {
   motes: (value) => [{ voice: 'glass', at: 0, length: 0.8, gain: 0.12, midi: 81, wet: 0.4 }, ...grains(value, 0.05)],
   remnant: (value) => [
@@ -224,7 +226,8 @@ const COLLECTS: Record<RelicKind, (value: number) => Note[]> = {
     ...grains(value, 0.1),
   ],
   chest: () => [...latch, { voice: 'glass', at: 0.2, length: 0.9, gain: 0.13, midi: 74, wet: 0.4 }, { voice: 'glass', at: 0.28, length: 1, gain: 0.13, midi: 81, wet: 0.4 }],
-  key: () => [...latch, { voice: 'glass', at: 0.18, length: 0.9, gain: 0.12, midi: 86, wet: 0.4 }],
+  key: () => clasp,
+  phial: () => clasp,
   lever: () => [...latch, { voice: 'grind', at: 0.15, length: 0.8, gain: 0.28, midi: 52, to: 57, wet: 0.35 }, { voice: 'thud', at: 0.85, length: 0.5, gain: 0.3, midi: 45, to: 33, wet: 0.4 }],
 };
 

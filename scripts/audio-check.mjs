@@ -81,7 +81,7 @@ try {
         'fall 1': fall(1),
         'fall 6': fall(6),
         'fall 25': fall(25),
-        ...Object.fromEntries(['motes', 'chest', 'key', 'lever', 'remnant'].map((relic) => [`collect ${relic}`, { kind: 'collect', relic, value: 80, from: at }])),
+        ...Object.fromEntries(['motes', 'chest', 'key', 'lever', 'phial', 'remnant'].map((relic) => [`collect ${relic}`, { kind: 'collect', relic, value: 80, from: at }])),
         hurt: hurt({}),
         'hurt crit': hurt({ crit: true }),
         'hurt weak': hurt({ weak: true }),
